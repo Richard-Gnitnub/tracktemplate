@@ -4874,16 +4874,24 @@ The panel recommendation is **Proceed with bounded conditions**.
 Phase 9B is Open at 3/6. The compatibility contract lists five qualified host profiles.
 The [decision register](gate-decisions.json) has the exact owner statement.
 
-## ZY input requests on GitHub — 2026-11-28
+## ZY inputs on GitHub — 2026-11-28
 
-This Level 2 change supports the readiness check for Exit 9B-3.
+This Level 2 change is for the `readiness` check of `to-zy-generation`.
+The check is part of the work for Exit 9B-3.
 The [first check](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46190023044) stopped before FreeCAD started.
-The GitHub API returned HTTP 403 with a rate limit of 60 and no remaining requests.
+The GitHub API gave `HTTP 403`.
+The values of `X-RateLimit-Limit` and `X-RateLimit-Remaining` were 60 and 0.
 
-During ZY readiness input acquisition, two requests to the GitHub API use the read-only `GITHUB_TOKEN`.
-The request to the asset storage server has no `GITHUB_TOKEN`.
-The input archive must have the approved SHA-256 value.
+To get the ZY input file, the workflow uses `GITHUB_TOKEN` with `contents: read` for two `GET` operations at the GitHub API.
+If the GitHub API gives a permitted `Location` value, the workflow uses that value to get the file without `GITHUB_TOKEN`.
+If the `SHA-256` value of the file is different from the approved value, the workflow stops.
 
-The project owner authorises one more readiness check after offline tests, independent review, CI and backup verification pass.
-Use the input and resource limits of [D-P9-030](#to-zy-replacement-readiness-panel).
-Use attempt 1. Stop after this check. Model construction and the host matrix stay blocked.
+The project owner gives project authority for one new `readiness` check.
+Before the check, get PASS results from the tests in standalone Python and from CI for the same source.
+Do the tests in standalone Python without a network connection.
+Get an independent review of the change. An independent reviewer must validate the recovery copy.
+
+Use the input files and limits in [D-P9-030](#to-zy-replacement-readiness-panel).
+Do the check once on protected `main` with `github.run_attempt == 1`.
+Preserve the result as D-P9-030 requires.
+Do not run the host matrix. Do not construct a model.
