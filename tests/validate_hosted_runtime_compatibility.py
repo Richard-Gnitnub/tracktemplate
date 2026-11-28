@@ -534,14 +534,14 @@ class MatrixTests(unittest.TestCase):
             str(self.work / 'straight.json'), '--headless-receipt',
             str(self.work / 'native.json')])
 
-    def test_matrix_adaptation_keeps_series_and_repairs_generate_refusals(self):
+    def test_matrix_adaptation_keeps_series_and_repairs_scoped_checks(self):
         manifest = {'source_files': []}
         tree = self.work / 'assessment'
         (tree / '_assessment').mkdir(parents=True)
         (tree / '_assessment/adaptations.diff').write_text('')
         originals = {}
         native = {row['path']: row['sha256'] for row in self.capsule['native_entries']
-                  if row['id'] in ('native-22', 'native-23', 'native-24')}
+                  if row['id'] in ('native-22', 'native-23', 'native-24', 'native-40')}
         source_pins = [*matrix.SERIES.values(), *native.items()]
         for name, expected_hash in source_pins:
             path = tree / name
@@ -551,7 +551,9 @@ class MatrixTests(unittest.TestCase):
             path.write_bytes(raw)
             original = matrix.identity(path)
             if name in native:
-                raw = raw.replace(matrix.assessment.PREVIOUS_114.encode(),
+                profile = (matrix.assessment.PREVIOUS_113 if name == matrix.NATIVE40_TEST
+                           else matrix.assessment.PREVIOUS_114)
+                raw = raw.replace(profile.encode(),
                                   matrix.assessment.CANDIDATE_PROFILE.encode(), 1)
                 if name == matrix.NATIVE24_TEST:
                     raw, receipt = matrix.diagnostics.transform_source(name, raw)
@@ -570,6 +572,33 @@ class MatrixTests(unittest.TestCase):
             before = ast.parse(originals[row['path']])
             after = ast.parse((tree / row['path']).read_text())
             self.assertTrue(row['adapted'])
+            if row['path'] == matrix.NATIVE40_TEST:
+                self.assertEqual(row['assessment'], matrix.identity(tree / row['path']))
+                original_functions, updated_functions = (
+                    {node.name: node for node in syntax.body
+                     if isinstance(node, ast.FunctionDef)}
+                    for syntax in (before, after)
+                )
+                self.assertEqual(original_functions.keys(), updated_functions.keys())
+                self.assertEqual(
+                    {name for name, node in original_functions.items()
+                     if ast.dump(node) != ast.dump(updated_functions[name])},
+                    {'_selected_plan', '_failure_witness', 'validate'},
+                )
+                planner = updated_functions['_selected_plan']
+                self.assertEqual([arg.arg for arg in planner.args.kwonlyargs], ['atomic'])
+                self.assertIs(ast.literal_eval(planner.args.kw_defaults[0]), False)
+                validate = updated_functions['validate']
+                export_plans = [node for node in ast.walk(validate)
+                                if isinstance(node, ast.Call)
+                                and isinstance(node.func, ast.Name)
+                                and node.func.id == '_selected_plan']
+                self.assertEqual(len(export_plans), 3)
+                for plan in export_plans:
+                    keyword, = plan.keywords
+                    self.assertEqual(keyword.arg, 'atomic')
+                    self.assertIs(ast.literal_eval(keyword.value), True)
+                continue
             if row['path'] in native:
                 self.assertEqual(row['assessment'], matrix.identity(tree / row['path']))
                 imported = next(node for node in after.body
@@ -613,7 +642,8 @@ class MatrixTests(unittest.TestCase):
 
         for test, label in ((matrix.NATIVE22_TEST, 'Native 22'),
                             (matrix.NATIVE23_TEST, 'Native 23'),
-                            (matrix.NATIVE24_TEST, 'Native 24')):
+                            (matrix.NATIVE24_TEST, 'Native 24'),
+                            (matrix.NATIVE40_TEST, 'Native 40')):
             for name, source in originals.items():
                 (tree / name).write_text(source)
             path = tree / test

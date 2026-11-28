@@ -150,6 +150,13 @@ NATIVE24_ORIGINAL_SHA256 = (
 NATIVE24_DIAGNOSTIC_SHA256 = (
     '9afe8c78da9b7eae0e94723237fc506e01cf42e86c183bd1c0708b4bed63b8b0'
 )
+NATIVE40_TEST = 'tests/freecad_validate_phase8_crossover_selected_export.py'
+NATIVE40_ORIGINAL_SHA256 = (
+    'dfd2f72262bf438ebd75e1e97aa9fd0c99edb70f7350d6ff944e2697ef6dbc26'
+)
+NATIVE40_ASSESSMENT_SHA256 = (
+    '7d62a0d0c054d6e69198878594f41f4e9c0b265e47c2b0d2f56a541d8b67a46c'
+)
 _CROSSOVER_GUARD_IMPORT = (
     'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n',
     'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n'
@@ -205,6 +212,115 @@ _NATIVE24_REFUSAL_EDITS = (
         indent(_GENERATE_REFUSAL_TEMPLATE.format(
             workflow='workflow', host='detached_host',
         ), '        '),
+    ),
+)
+_NATIVE40_EXPORT_EDITS = (
+    ('import tempfile\n', 'import tempfile\nfrom unittest import mock\n'),
+    (
+        'from tracktemplate import api  # noqa: E402\n',
+        'from tracktemplate import api  # noqa: E402\n'
+        'from tracktemplate.adapters.export import core_layout_set  # noqa: E402\n'
+        'from tracktemplate.compatibility.selected_export_policy import (  # noqa: E402\n'
+        '    SelectedExportConfiguration,\n'
+        ')\n',
+    ),
+    (
+        'def _selected_plan(module, document, output_directory):\n',
+        'def _selected_plan(module, document, output_directory, *, atomic=False):\n',
+    ),
+    (
+        '    export_records, skipped = module.selected_export_records_for_formats(\n',
+        '    if atomic:\n'
+        '        config = SelectedExportConfiguration(config, {})\n'
+        '    export_records, skipped = module.selected_export_records_for_formats(\n',
+    ),
+    (
+        '''def _failure_witness(summary, marker, directory):
+    assert summary["successful_files"] == 0, summary
+    assert summary["failed_files"] == 1, summary
+''',
+        '''def _failure_witness(summary, marker, directory, *, failed_files):
+    assert summary["publication_state"] == "not-published", summary
+    assert summary["successful_files"] == 0, summary
+    assert summary["failed_files"] == failed_files, summary
+''',
+    ),
+    (
+        '''                    module, document, directory,
+                )
+                warning = [
+''',
+        '''                    module, document, directory, atomic=True,
+                )
+                child = pathlib.Path(plan["output_directory"])
+                assert child.parent == directory and not child.exists()
+                warning = [
+''',
+    ),
+    (
+        '''                assert summary["successful_files"] == 2, summary
+''',
+        '''                assert summary["publication_state"] == "published", summary
+                assert summary["output_directory"] == str(child)
+                assert summary["successful_files"] == 2, summary
+''',
+    ),
+    (
+        '''                outputs.append(_output_witness(
+                    module, directory, plan, outline,
+                ))
+''',
+        '''                assert list(directory.iterdir()) == [child]
+                outputs.append(_output_witness(module, child, plan, outline))
+''',
+    ),
+    (
+        '                module, document, failure_directory,\n',
+        '                module, document, failure_directory, atomic=True,\n',
+    ),
+    (
+        '            _failure_witness(summary, EXPORT_FAULT, failure_directory)\n',
+        '            _failure_witness(summary, EXPORT_FAULT, failure_directory, failed_files=1)\n',
+    ),
+    (
+        '                module, document, commit_directory,\n',
+        '                module, document, commit_directory, atomic=True,\n',
+    ),
+    (
+        '''            original_commit = module.commit_staged_export_entries
+            replace_calls = []
+
+            def fail_second_replace(entries, overwrite_existing):
+                original_replace = module.os.replace
+
+                def injected_replace(source_path, target_path):
+                    replace_calls.append(str(target_path))
+                    if len(replace_calls) == 2:
+                        raise RuntimeError(COMMIT_FAULT)
+                    return original_replace(source_path, target_path)
+
+                module.os.replace = injected_replace
+                try:
+                    return original_commit(entries, overwrite_existing)
+                finally:
+                    module.os.replace = original_replace
+
+            module.commit_staged_export_entries = fail_second_replace
+            try:
+                summary = _export(module, document, config, plan, skipped)
+            finally:
+                module.commit_staged_export_entries = original_commit
+            assert len(replace_calls) == 2, replace_calls
+            _failure_witness(summary, COMMIT_FAULT, commit_directory)
+''',
+        '''            with mock.patch.object(
+                core_layout_set, "_rename_noreplace", side_effect=OSError(COMMIT_FAULT),
+            ) as publish:
+                summary = _export(module, document, config, plan, skipped)
+            publish.assert_called_once()
+            assert publish.call_args.args[2] == pathlib.Path(plan["output_directory"]).name
+            _failure_witness(summary, COMMIT_FAULT, commit_directory, failed_files=2)
+''',
     ),
 )
 ENTRY_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY='
@@ -286,10 +402,11 @@ def selected_entries(capsule, stage):
 
 
 def adapt_matrix_tests(manifest, tree):
-    """Apply the exact series launch and detached Generate test corrections.
+    """Apply the exact hosted launch and test corrections.
 
     The series callback retains the original comparisons. Native 22–24
     keep their refusal checks and assert the crossover guard's specific error.
+    Native 40 exercises the accepted atomic selected-export route.
     """
     changed = json.loads(json.dumps(manifest))
     extra_diff = []
@@ -299,10 +416,12 @@ def adapt_matrix_tests(manifest, tree):
     edits[NATIVE22_TEST] = (NATIVE22_ORIGINAL_SHA256, _NATIVE22_REFUSAL_EDITS)
     edits[NATIVE23_TEST] = (NATIVE23_ORIGINAL_SHA256, _NATIVE23_REFUSAL_EDITS)
     edits[NATIVE24_TEST] = (NATIVE24_ORIGINAL_SHA256, _NATIVE24_REFUSAL_EDITS)
-    refusal_pins = {
+    edits[NATIVE40_TEST] = (NATIVE40_ORIGINAL_SHA256, _NATIVE40_EXPORT_EDITS)
+    prepared_pins = {
         NATIVE22_TEST: ('Native 22', NATIVE22_ASSESSMENT_SHA256),
         NATIVE23_TEST: ('Native 23', NATIVE23_ASSESSMENT_SHA256),
         NATIVE24_TEST: ('Native 24', NATIVE24_DIAGNOSTIC_SHA256),
+        NATIVE40_TEST: ('Native 40', NATIVE40_ASSESSMENT_SHA256),
     }
     for name, (original_hash, replacements) in edits.items():
         row = next(item for item in changed['source_files']
@@ -312,8 +431,8 @@ def adapt_matrix_tests(manifest, tree):
         path = Path(tree) / name
         require(identity(path) == row['assessment'],
                 'Matrix adaptation assessment source changed: ' + name)
-        if name in refusal_pins:
-            label, prepared_hash = refusal_pins[name]
+        if name in prepared_pins:
+            label, prepared_hash = prepared_pins[name]
             require(row['assessment']['sha256'] == prepared_hash,
                     label + ' prepared source changed')
         before = path.read_text()
