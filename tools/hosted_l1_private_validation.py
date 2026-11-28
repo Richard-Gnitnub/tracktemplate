@@ -9,6 +9,7 @@ consent. Historical private-oriented filenames remain compatibility names.
 
 from contextlib import ExitStack
 import hashlib
+from http.client import InvalidURL
 import io
 import json
 import os
@@ -1015,8 +1016,13 @@ def prepare(stage, work):
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, fp, code, msg, headers, newurl):
+    def http_error_302(self, request, fp, code, msg, headers):
+        # Let the default error handler return the original status and headers.
+        # The standard redirect handler can put Location in a traceback.
         return None
+
+    http_error_301 = http_error_303 = http_error_302
+    http_error_307 = http_error_308 = http_error_302
 
 
 def _input_api_request(url, accept, token):
@@ -1052,15 +1058,19 @@ def download_asset(record, target, *, maximum_bytes=payload.MAX_ARCHIVE_BYTES,
         if error.code != 302 and token is not None:
             raise _github_api_failure(error, 'asset') from None
         require(error.code == 302, 'Asset request refused')
-        location = error.headers['Location']
-        parsed = urllib.parse.urlsplit(location)
-        require(parsed.scheme == 'https' and parsed.hostname in (
-            'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
-        ) and not parsed.username and not parsed.password,
-                'Unexpected asset redirect')
+        location = error.headers.get('Location') if error.headers else None
+        try:
+            parsed = urllib.parse.urlsplit(location)
+        except (TypeError, ValueError):
+            raise ValueError('Unexpected asset redirect') from None
+        if not (parsed.scheme == 'https' and parsed.hostname in (
+                'release-assets.githubusercontent.com',
+                'objects.githubusercontent.com',
+        ) and not parsed.username and not parsed.password):
+            raise ValueError('Unexpected asset redirect') from None
         try:
             response = opener.open(urllib.request.Request(location), timeout=30)
-        except urllib.error.URLError:
+        except (InvalidURL, urllib.error.URLError, TimeoutError):
             # Signed storage URLs are temporary credentials. Do not retain
             # their text in an exception, even in otherwise private logs.
             raise ValueError('Asset storage transport failed') from None

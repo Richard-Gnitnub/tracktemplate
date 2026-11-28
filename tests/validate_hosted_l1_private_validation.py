@@ -1,7 +1,9 @@
 """Offline checks for private hosted L1 coordination; never start FreeCAD."""
 
 import copy
+from email.message import Message
 import hashlib
+from http.client import InvalidURL
 import io
 import json
 import os
@@ -12,9 +14,12 @@ import ssl
 import sys
 import tarfile
 import tempfile
+import traceback
 import unittest
 from unittest.mock import patch
 from unittest.mock import Mock
+from urllib.error import URLError
+from urllib.response import addinfourl
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +82,72 @@ class L1PrivateControls(unittest.TestCase):
             with patch.object(pilot.urllib.request, 'build_opener', return_value=opener):
                 with self.assertRaisesRegex(ValueError, 'Input archive changed'):
                     pilot.download_asset(record, Path(temporary) / 'bad.tar')
+
+    def test_signed_asset_redirect_failures_redact_complete_traceback(self):
+        marker = 'synthetic-storage-signature'
+        token = 'synthetic-workflow-token'
+        api_url = f'{pilot.INPUT_REPOSITORY_API}/releases/assets/123'
+        storage = 'https://release-assets.githubusercontent.com'
+        asset = f'{storage}/asset?signature={marker}'
+        malformed_path = f'{storage}/asset name?signature={marker}'
+        record = {'asset_id': 123, 'bytes': 1, 'sha256': '0' * 64}
+        rejected = 'Unexpected asset redirect'
+        failed = 'Asset storage transport failed'
+        cases = (
+            (f'data:text/plain,{marker}', None, 1, rejected),
+            (f'https://[unclosed/asset?signature={marker}', None, 1, rejected),
+            (f'https://example.invalid/asset?signature={marker}', None, 1, rejected),
+            (None, None, 1, rejected),
+            (asset, URLError(f'failed {asset}'), 2, failed),
+            (asset, TimeoutError(f'timed out {asset}'), 2, failed),
+            (malformed_path, InvalidURL(f'invalid {malformed_path}'), 2, failed),
+        )
+        build_opener = pilot.urllib.request.build_opener
+        for index, (location, transport_error, count, message) in enumerate(cases):
+            with self.subTest(index=index):
+                requests = []
+
+                class FixtureHTTPS(pilot.urllib.request.HTTPSHandler):
+                    def https_open(self, request):
+                        requests.append(request)
+                        if request.full_url == api_url:
+                            headers = Message()
+                            if location is not None:
+                                headers['Location'] = location
+                            response = addinfourl(
+                                io.BytesIO(), headers, api_url, code=302
+                            )
+                            response.msg = f'fixture response {marker}'
+                            return response
+                        if transport_error is None:
+                            raise AssertionError('Unexpected storage request')
+                        raise transport_error
+
+                opener = build_opener(
+                    pilot.urllib.request.ProxyHandler({}),
+                    FixtureHTTPS(), pilot.NoRedirect,
+                )
+                with (tempfile.TemporaryDirectory() as temporary,
+                      patch.object(pilot.urllib.request, 'build_opener',
+                                   return_value=opener)):
+                    target = Path(temporary) / 'inputs.tar'
+                    try:
+                        pilot.download_asset(record, target, token=token)
+                    except (ValueError, TimeoutError, InvalidURL) as failure:
+                        rendered = traceback.format_exc()
+                        self.assertNotIn(marker, rendered)
+                        self.assertNotIn(token, rendered)
+                        self.assertEqual(str(failure), message)
+                    else:
+                        self.fail('Failed redirect reached archive handling')
+                    self.assertFalse(target.exists())
+                self.assertEqual(len(requests), count)
+                self.assertEqual(requests[0].get_header('Authorization'),
+                                 f'Bearer {token}')
+                if count == 2:
+                    self.assertEqual(requests[1].full_url, location)
+                    self.assertIsNone(requests[1].get_header('Authorization'))
+                self.assertTrue(all(request.timeout == 30 for request in requests))
 
     def test_acquisition_uses_main_repository_and_refuses_previous_repository(self):
         repository = 'Richard-Gnitnub/tracktemplate'
