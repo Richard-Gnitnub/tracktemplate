@@ -560,6 +560,8 @@ jobs:
         run: |
           umask 077
           mkdir -m 700 "$RUNNER_TEMP/compatibility-matrix-logs"
+          printf '%s\n' 'e5d67692b976f22201eee2fad7418f3561e56e98815d388c5bfce31d4377c039  .github/actions/matrix-artifact-readback/action.yml' | sha256sum --check --status
+          printf '%s\n' 'readback-source=verified' >> "$GITHUB_OUTPUT"
           python3 tools/runtime_compatibility_transport.py seed > "$RUNNER_TEMP/compatibility-matrix-logs/seed.log" 2>&1
 
       - name: Prepare the source-bound qualification attempt
@@ -625,13 +627,14 @@ jobs:
 
       - name: Read back the same primary artifact
         id: primary_download
-        if: always() && steps.primary_upload.outcome == 'success'
+        if: >-
+          always() && steps.primary_upload.outcome == 'success' &&
+          steps.seed.outputs.readback-source == 'verified'
         timeout-minutes: 1
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: ./.github/actions/matrix-artifact-readback
         with:
-          artifact-ids: ${{ steps.primary_upload.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/compatibility-matrix-primary-readback
+          artifact-id: ${{ steps.primary_upload.outputs.artifact-id }}
+          kind: primary
 
       - name: Verify primary readback and seal the final transport record
         id: publish
@@ -657,13 +660,14 @@ jobs:
 
       - name: Read back the same final artifact
         id: final_download
-        if: always() && steps.final_upload.outcome == 'success'
+        if: >-
+          always() && steps.final_upload.outcome == 'success' &&
+          steps.seed.outputs.readback-source == 'verified'
         timeout-minutes: 1
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: ./.github/actions/matrix-artifact-readback
         with:
-          artifact-ids: ${{ steps.final_upload.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/compatibility-matrix-final-readback
+          artifact-id: ${{ steps.final_upload.outputs.artifact-id }}
+          kind: final
 
       - name: Require the matrix, cleanup and both exact readbacks
         if: always()

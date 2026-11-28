@@ -1,0 +1,28 @@
+name: Read back a qualification artifact
+description: Wait briefly, then download the exact uploaded matrix artifact.
+inputs:
+  artifact-id:
+    description: ID from the corresponding upload in this job.
+    required: true
+  kind:
+    description: Primary or final matrix artifact.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Allow the uploaded ID to become visible
+      shell: bash
+      env:
+        MATRIX_ARTIFACT_ID: ${{ inputs.artifact-id }}
+        MATRIX_ARTIFACT_KIND: ${{ inputs.kind }}
+      run: |
+        [[ "$MATRIX_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+        [[ "$MATRIX_ARTIFACT_KIND" == primary || "$MATRIX_ARTIFACT_KIND" == final ]]
+        sleep 2
+
+    - name: Download the exact matrix artifact
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/compatibility-matrix-${{ inputs.kind }}-readback

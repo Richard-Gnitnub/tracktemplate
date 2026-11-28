@@ -1499,18 +1499,103 @@ class PilotIdentityTests(unittest.TestCase):
         )
         uses = r"^\s*uses:\s*(\S+)"
         actions = re.findall(uses, workflow, re.MULTILINE)
-        local = "./.github/actions/readiness-primary-readback"
-        self.assertEqual(actions.count(local), 1)
-        actions.remove(local)
+        child_actions = []
+        for local, expected_calls in (
+            ("./.github/actions/readiness-primary-readback", 1),
+            ("./.github/actions/matrix-artifact-readback", 2),
+        ):
+            self.assertEqual(actions.count(local), expected_calls)
+            actions = [action for action in actions if action != local]
+            source = ROOT / local / "action.yml"
+            pin = hashlib.sha256(source.read_bytes()).hexdigest()
+            self.assertIn(
+                f"'{pin}  {source.relative_to(ROOT)}' | sha256sum --check --status",
+                workflow,
+            )
+            nested = re.findall(uses, source.read_text(), re.MULTILINE)
+            self.assertEqual(len(nested), 1)
+            child_actions.extend(nested)
         self.assertTrue(actions)
-        source = ROOT / local / "action.yml"
-        pin = hashlib.sha256(source.read_bytes()).hexdigest()
-        self.assertIn(f"'{pin}  {source.relative_to(ROOT)}' | sha256sum --check --status",
-                      workflow)
-        child_actions = re.findall(uses, source.read_text(), re.MULTILINE)
-        self.assertEqual(len(child_actions), 1)
         for action in actions + child_actions:
             self.assertRegex(action, r"^[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
+
+    def test_matrix_artifacts_each_wait_before_one_exact_download(self):
+        workflow = (ROOT / ".github/workflows/native-geometry-pilot.yml").read_text()
+        job = workflow.split("\n  compatibility-matrix:\n", 1)[1]
+        action_dir = ".github/actions/matrix-artifact-readback"
+
+        def step(step_id):
+            body = job.split(f"        id: {step_id}\n", 1)[1]
+            return body.split("\n      - name:", 1)[0]
+
+        for kind in ("primary", "final"):
+            with self.subTest(kind=kind):
+                download = step(f"{kind}_download")
+                upload_id = f"steps.{kind}_upload.outputs.artifact-id"
+                self.assertIn(f"uses: ./{action_dir}", download)
+                self.assertIn("timeout-minutes: 1", download)
+                self.assertIn(
+                    f"steps.{kind}_upload.outcome == 'success'", download,
+                )
+                self.assertIn(
+                    "steps.seed.outputs.readback-source == 'verified'", download,
+                )
+                self.assertEqual(download.split("        with:\n", 1)[1].splitlines(), [
+                    "          artifact-id: ${{ " + upload_id + " }}",
+                    f"          kind: {kind}",
+                ])
+                self.assertNotIn("continue-on-error", download)
+                for suffix, value in (
+                    ("UPLOAD", f"steps.{kind}_upload.outcome"),
+                    ("DOWNLOAD", f"steps.{kind}_download.outcome"),
+                    ("ID", upload_id),
+                ):
+                    self.assertIn(
+                        f"L1_{kind.upper()}_{suffix}: " + "${{ " + value + " }}",
+                        job,
+                    )
+        self.assertIn("runtime_compatibility_transport.py publish", job)
+        self.assertIn("runtime_compatibility_transport.py complete", job)
+        self.assertRegex(
+            step("seed"), r"(?s)sha256sum --check --status.*"
+            r"readback-source=verified.*runtime_compatibility_transport\.py seed",
+        )
+
+        action = (ROOT / action_dir / "action.yml").read_text()
+        steps = action.split("  steps:\n", 1)[1].split("    - ")[1:]
+        self.assertEqual(len(steps), 2)
+        delay, download = steps
+        self.assertIn("MATRIX_ARTIFACT_ID: ${{ inputs.artifact-id }}", delay)
+        self.assertIn("MATRIX_ARTIFACT_KIND: ${{ inputs.kind }}", delay)
+        delay_commands = delay.split("      run: |\n", 1)[1]
+        for kind, artifact_id, status, wait in (
+            ("primary", "101", 0, "2\n"),
+            ("final", "102", 0, "2\n"),
+            ("primary", "", 1, ""),
+            ("primary", "101,102", 1, ""),
+            ("final", "0", 1, ""),
+            ("../final", "102", 1, ""),
+        ):
+            with self.subTest(kind=kind, artifact_id=artifact_id):
+                stub = 'sleep() { printf "%s\\n" "$@"; }\n'
+                result = subprocess.run(
+                    ["/bin/bash", "--noprofile", "--norc", "-e", "-o",
+                     "pipefail", "-c", stub + delay_commands],
+                    env={"MATRIX_ARTIFACT_ID": artifact_id,
+                         "MATRIX_ARTIFACT_KIND": kind},
+                    capture_output=True, text=True, check=False, timeout=5,
+                )
+                self.assertEqual(result.returncode, status)
+                self.assertEqual(result.stdout, wait)
+        self.assertIn("uses: actions/download-artifact@"
+                      "d3f86a106a0bac45b974a628896c90dbdf5c8093", download)
+        self.assertEqual(download.split("      with:\n", 1)[1].splitlines(), [
+            "        artifact-ids: ${{ inputs.artifact-id }}",
+            "        merge-multiple: true",
+            "        path: ${{ runner.temp }}/compatibility-matrix-"
+            "${{ inputs.kind }}-readback",
+        ])
+        self.assertNotRegex(action, r"(?m)^\s*(if|continue-on-error):")
 
 
 _SETUP_STUB = r"""import json

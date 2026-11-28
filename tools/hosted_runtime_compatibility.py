@@ -107,6 +107,7 @@ READINESS_DERIVATIVES = {
         '002c7e1cb4b0b2cac80fdcd8f4e65613b603401998cbee27ccbcf90fec42b09f'),
 }
 CONTROL_FILES = tuple(dict.fromkeys((*readiness.CONTROL_FILES,
+    '.github/actions/matrix-artifact-readback/action.yml',
     'tools/hosted_runtime_compatibility.py',
     'tests/validate_hosted_runtime_compatibility.py', CAPSULE,
     'tools/compatibility_gui_bridge.py',
@@ -142,6 +143,13 @@ NATIVE23_ORIGINAL_SHA256 = (
 NATIVE23_ASSESSMENT_SHA256 = (
     'c02861b1368c07436ea5007100b28d0965f5e762247fac3ea21563c02f90679a'
 )
+NATIVE24_TEST = 'tests/freecad_validate_phase7_connected_straight_validation.py'
+NATIVE24_ORIGINAL_SHA256 = (
+    '00aa8f2127b20a63679ffb667fccedb249feaa0072873ff3d4e42489be82b66f'
+)
+NATIVE24_DIAGNOSTIC_SHA256 = (
+    '9afe8c78da9b7eae0e94723237fc506e01cf42e86c183bd1c0708b4bed63b8b0'
+)
 _CROSSOVER_GUARD_IMPORT = (
     'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n',
     'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n'
@@ -149,8 +157,8 @@ _CROSSOVER_GUARD_IMPORT = (
     '    crossover_dependent_recalculation as crossover,\n'
     ')\n',
 )
-_DETACHED_GENERATE_REFUSAL = '''try:
-    transition_workflow.ModularTransitionWorkflowSession(host, functions)
+_GENERATE_REFUSAL_TEMPLATE = '''try:
+    {workflow}.ModularTransitionWorkflowSession({host}, functions)
 except crossover.CrossoverDependentRecalculationError as error:
     assert str(error) == (
         "Crossover dependent recalculation: the inherited Generate caller changed"
@@ -158,6 +166,9 @@ except crossover.CrossoverDependentRecalculationError as error:
 else:
     raise AssertionError("Expected refusal of the detached Generate caller")
 '''
+_DETACHED_GENERATE_REFUSAL = _GENERATE_REFUSAL_TEMPLATE.format(
+    workflow='transition_workflow', host='host',
+)
 _NATIVE22_REFUSAL_EDITS = (
     _CROSSOVER_GUARD_IMPORT,
     (
@@ -182,6 +193,18 @@ _NATIVE23_REFUSAL_EDITS = (
     )
 ''',
         indent(_DETACHED_GENERATE_REFUSAL, '    '),
+    ),
+)
+_NATIVE24_REFUSAL_EDITS = (
+    _CROSSOVER_GUARD_IMPORT,
+    (
+        '''        expect_route_error(lambda: workflow.ModularTransitionWorkflowSession(
+            detached_host, functions,
+        ))
+''',
+        indent(_GENERATE_REFUSAL_TEMPLATE.format(
+            workflow='workflow', host='detached_host',
+        ), '        '),
     ),
 )
 ENTRY_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY='
@@ -265,7 +288,7 @@ def selected_entries(capsule, stage):
 def adapt_matrix_tests(manifest, tree):
     """Apply the exact series launch and detached Generate test corrections.
 
-    The series callback retains the original comparisons. Native 22 and 23
+    The series callback retains the original comparisons. Native 22–24
     keep their refusal checks and assert the crossover guard's specific error.
     """
     changed = json.loads(json.dumps(manifest))
@@ -275,9 +298,11 @@ def adapt_matrix_tests(manifest, tree):
              for name, original_hash in SERIES.values()}
     edits[NATIVE22_TEST] = (NATIVE22_ORIGINAL_SHA256, _NATIVE22_REFUSAL_EDITS)
     edits[NATIVE23_TEST] = (NATIVE23_ORIGINAL_SHA256, _NATIVE23_REFUSAL_EDITS)
+    edits[NATIVE24_TEST] = (NATIVE24_ORIGINAL_SHA256, _NATIVE24_REFUSAL_EDITS)
     refusal_pins = {
         NATIVE22_TEST: ('Native 22', NATIVE22_ASSESSMENT_SHA256),
         NATIVE23_TEST: ('Native 23', NATIVE23_ASSESSMENT_SHA256),
+        NATIVE24_TEST: ('Native 24', NATIVE24_DIAGNOSTIC_SHA256),
     }
     for name, (original_hash, replacements) in edits.items():
         row = next(item for item in changed['source_files']
@@ -327,9 +352,10 @@ def prepare_matrix(source_root, decision_capsule, base_fixture, destination):
     manifest = assessment.prepare_assessment(
         source_root, decision_capsule, base_fixture, destination / 'assessment')
     write(destination / 'original-assessment-manifest.json', manifest)
-    manifest = adapt_matrix_tests(manifest, destination / 'assessment')
+    # Native 24 must first produce its independently pinned diagnostic successor.
     manifest, diagnostic_receipt = diagnostics.adapt_diagnostics(
         destination / 'assessment', manifest)
+    manifest = adapt_matrix_tests(manifest, destination / 'assessment')
     write(destination / 'diagnostic-preparation.json', diagnostic_receipt)
     write(destination / 'assessment-manifest.json', manifest)
     write(destination / 'execution.json', capsule)

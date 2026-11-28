@@ -541,7 +541,7 @@ class MatrixTests(unittest.TestCase):
         (tree / '_assessment/adaptations.diff').write_text('')
         originals = {}
         native = {row['path']: row['sha256'] for row in self.capsule['native_entries']
-                  if row['id'] in ('native-22', 'native-23')}
+                  if row['id'] in ('native-22', 'native-23', 'native-24')}
         source_pins = [*matrix.SERIES.values(), *native.items()]
         for name, expected_hash in source_pins:
             path = tree / name
@@ -553,6 +553,10 @@ class MatrixTests(unittest.TestCase):
             if name in native:
                 raw = raw.replace(matrix.assessment.PREVIOUS_114.encode(),
                                   matrix.assessment.CANDIDATE_PROFILE.encode(), 1)
+                if name == matrix.NATIVE24_TEST:
+                    raw, receipt = matrix.diagnostics.transform_source(name, raw)
+                    self.assertEqual([site['site'] for site in receipt['sites']],
+                                     ['n24-report'])
                 path.write_bytes(raw)
             originals[name] = raw.decode()
             manifest['source_files'].append({'path': name,
@@ -582,6 +586,13 @@ class MatrixTests(unittest.TestCase):
                              and node.target.id == 'caller_name')
                         for syntax in (before, after)
                     )
+                if row['path'] == matrix.NATIVE24_TEST:
+                    original_body, adapted_body = (
+                        next(node.body for node in ast.walk(syntax)
+                             if isinstance(node, ast.If)
+                             and ast.unparse(node.test) == 'not baseline_only')
+                        for syntax in (before, after)
+                    )
                 restored = next(index for index, node in enumerate(adapted_body)
                                 if isinstance(node, ast.Try))
                 handler, = adapted_body[restored].handlers
@@ -601,7 +612,8 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(ast.dump(before), ast.dump(after))
 
         for test, label in ((matrix.NATIVE22_TEST, 'Native 22'),
-                            (matrix.NATIVE23_TEST, 'Native 23')):
+                            (matrix.NATIVE23_TEST, 'Native 23'),
+                            (matrix.NATIVE24_TEST, 'Native 24')):
             for name, source in originals.items():
                 (tree / name).write_text(source)
             path = tree / test
