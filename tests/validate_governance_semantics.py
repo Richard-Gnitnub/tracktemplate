@@ -10008,6 +10008,31 @@ def validate_to_zy_runtime_readiness_mutations() -> None:
     )
 
 
+def validate_to_zy_construction_mutations() -> None:
+    """Reject drift in the one-run ZY construction authority."""
+    document = json.loads(read("reference/current/gate-decisions.json"))
+    progress._validate_phase9b_decisions(document)
+    record = document["decisions"][18]
+    altered = copy.deepcopy(document)
+    altered["decisions"][18]["decision"] = replace_once(
+        record["decision"], "46195550960", "46195550961",
+    )
+    expect_rejected(
+        "to-zy-construction/different-readiness-run",
+        lambda: progress._validate_phase9b_decisions(altered),
+        "D-P9-031",
+    )
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    progress._validate_dp9_031_construction(evidence, record)
+    expect_rejected(
+        "to-zy-construction/different-compiler-artifact",
+        lambda: progress._validate_dp9_031_construction(
+            replace_once(evidence, "15283268276", "15283268277"), record,
+        ),
+        "D-P9-031",
+    )
+
+
 def main() -> None:
     """Run every durable in-memory adversarial mutation."""
     validate_product_vision_mutations()
@@ -10051,6 +10076,7 @@ def main() -> None:
     validate_to_crossing_qualification_mutations()
     validate_to_zy_handling_mutations()
     validate_to_zy_runtime_readiness_mutations()
+    validate_to_zy_construction_mutations()
     summary = {
         "escaped": 0,
         "independent_protections": len(PROTECTIONS),

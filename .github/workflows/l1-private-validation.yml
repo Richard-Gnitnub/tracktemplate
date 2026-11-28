@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: issue230-native-geometry
@@ -101,8 +102,8 @@ jobs:
           sudo flatpak install --system --noninteractive -y flathub app/org.freecad.FreeCAD/x86_64/stable runtime/org.kde.Platform/x86_64/6.11
           app_commit=e63d66825c4daf9adb09283488c2bc2ace92ed8b24bcf81666933226ed082fd4
           runtime_commit=fe192771c0992ad873e6a9ccc6e4f087c76314ce5ced165650cc7ea045a6bbaa
-          if [ "$TRACKTEMPLATE_NATIVE_WORKLOAD" = to-zy-generation ] && [ "$L1_STAGE" = readiness ]; then
-            zy_pins="$(python3 tools/hosted_to_zy_generation.py readiness-runtime-pins "$l1_work")"
+          if [ "$TRACKTEMPLATE_NATIVE_WORKLOAD" = to-zy-generation ]; then
+            zy_pins="$(python3 tools/hosted_to_zy_generation.py zy-runtime-pins "$l1_work")"
             read -r app_commit runtime_commit <<< "$zy_pins"
             test "${#app_commit}" -eq 64 && test "${#runtime_commit}" -eq 64 || exit 1
           fi
@@ -154,7 +155,7 @@ jobs:
         timeout-minutes: 2
         env:
           L1_ZY_ACQUISITION_TOKEN: >-
-            ${{ inputs.workload == 'to-zy-generation' && inputs.stage == 'readiness' && github.token || '' }}
+            ${{ inputs.workload == 'to-zy-generation' && github.token || '' }}
         shell: bash
         run: |
           set +x

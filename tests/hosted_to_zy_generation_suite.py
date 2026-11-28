@@ -1,14 +1,13 @@
 """Import-safe entry for the single approved X2 construction workload.
 
-Only the hosted controller may invoke one named case in a fresh qualified
-FreeCAD process. The source generator remains an exact approved input.
+Only the hosted controller may invoke one named case in a fresh FreeCAD
+process. The source generator remains an exact approved input.
 """
 
 import hashlib
 import json
 import os
 from pathlib import Path
-import runpy
 import sys
 import traceback
 import unittest
@@ -81,15 +80,11 @@ class ZyGeneration(unittest.TestCase):
                 result["runtime_readiness"] = runtime_readiness
                 result["geometry_constructed"] = False
             else:
-                entry = approved / "x2/build_x2_zy.py"
-                self.assertEqual(
-                    generation.identity(entry)["sha256"],
-                    generation.ENTRY_SHA256,
+                from tools import hosted_zy_native_entry
+
+                native_derivatives = hosted_zy_native_entry.construct(
+                    approved, generated, config["construction_decision_sha256"]
                 )
-                operations = runpy.run_path(
-                    str(entry), run_name="_approved_x2_entry"
-                )
-                operations["native"](approved / "source", generated)
                 summary = generation.read(generated / "x2-native-summary.json")
                 self.assertEqual(
                     summary["status"], "PASS_NEW_CONTEXT_CONSTRUCTION_ONLY"
@@ -106,8 +101,18 @@ class ZyGeneration(unittest.TestCase):
                     summary["model"],
                     generation.identity(generated / "native-x2/ZY/ZY.FCStd"),
                 )
+                self.assertEqual(
+                    summary["runtime_exact_match"],
+                    summary["runtime_construction"]["observed"],
+                )
+                self.assertEqual(
+                    summary["runtime_profile_id"],
+                    summary["runtime_construction"]["profile_id"],
+                )
                 result.update(
                     runtime_profile_id=summary["runtime_profile_id"],
+                    runtime_construction=summary["runtime_construction"],
+                    native_derivatives=native_derivatives,
                     components=33,
                     new_models=1,
                     model=summary["model"],

@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 from tools import freecad_validation_guard as guard  # noqa: E402
 from tools import hosted_l1_private_validation as coordinator  # noqa: E402
 from tools import hosted_native_geometry_pilot as pilot  # noqa: E402
+from tools import hosted_zy_compiler_evidence as compiler_evidence  # noqa: E402
 from tools import l1_private_payload as payload  # noqa: E402
 
 WORKLOAD = "to-zy-generation"
@@ -52,6 +53,14 @@ OWNER_DECISION_SHA256 = (
 MANIFEST_MEMBER = "known-input-manifest.json"
 READINESS_DECISION_SHA256 = (
     "ff171baac5a60065072dc1e4e6decb3a833d27974b3788cd31ad3a03f438bec8"
+)
+CONSTRUCTION_DECISION_SHA256 = (
+    "a8c1e1fc1e400e1f75fadc4b9e190b824f19e86b6c18103bede4b7a05928dfd2"
+)
+CONSTRUCTION_READINESS_SOURCE = "9343c5e22cac26a5829e66a560f35d776ab6b553"
+CONSTRUCTION_READINESS_RUN = 46195550960
+CONSTRUCTION_READINESS_REVIEW_SHA256 = (
+    "0aa42416490d439b76c5ef9025ead116813a068a38b87dae88228da8c4968ff5"
 )
 READINESS_PROFILE = (
     "linux-x86_64-flatpak-freecad-1.1.4-"
@@ -87,6 +96,8 @@ CONTROL_FILES = (
     ".github/workflows/l1-private-validation.yml",
     "tools/hosted_l1_private_validation.py",
     "tools/hosted_to_zy_generation.py",
+    "tools/hosted_zy_compiler_evidence.py",
+    "tools/hosted_zy_native_entry.py",
     "tools/l1_private_payload.py",
     "tools/freecad_validation_guard.py",
     "tools/hosted_native_geometry_pilot.py",
@@ -849,38 +860,34 @@ def verify_readiness_runtime(record, ordinary_evaluation):
 
 def runtime_pins(stage):
     """Select deployment pins for one fixed generation stage."""
-    if stage == "readiness":
-        return pilot.OBSERVATION_APP_COMMIT, pilot.OBSERVATION_RUNTIME_COMMIT
-    require(stage == "native", "Generation stage differs")
-    return pilot.APP_COMMIT, pilot.RUNTIME_COMMIT
+    require(stage in ("readiness", "native"), "Generation stage differs")
+    return pilot.OBSERVATION_APP_COMMIT, pilot.OBSERVATION_RUNTIME_COMMIT
 
 
 def validate_readiness(review, control, current_run):
     require(
-        all(
-            review.get(key) == value
-            for key, value in {
-                "status": "PASS",
-                "stage": "readiness",
-                "independent_review": "PASS",
-                "source_commit": control["source_commit"],
-                "manifest_sha256": MANIFEST_SHA256,
-                "compiler": control["compiler"],
-                "cleanup": True,
-                "native_tests": 1,
-                "skips": 0,
-                "input_integrity": True,
-                "runtime_profile_id": pilot.EXPECTED_PROFILE,
-            }.items()
-        )
+        review == {
+            "status": "PASS",
+            "stage": "readiness",
+            "independent_review": "PASS",
+            "source_commit": CONSTRUCTION_READINESS_SOURCE,
+            "manifest_sha256": MANIFEST_SHA256,
+            "compiler": compiler_evidence.COMPILER_RECORD,
+            "cleanup": True,
+            "native_tests": 1,
+            "skips": 0,
+            "input_integrity": True,
+            "runtime_profile_id": READINESS_PROFILE,
+            "run_id": CONSTRUCTION_READINESS_RUN,
+            "evidence_sha256": CONSTRUCTION_READINESS_REVIEW_SHA256,
+        }
+        and control["compiler"] == compiler_evidence.COMPILER_RECORD
         and review.get("cleanup") is True
         and type(review.get("native_tests")) is int
         and type(review.get("skips")) is int
         and review.get("input_integrity") is True
         and type(review.get("run_id")) is int
-        and review["run_id"] > 0
-        and review["run_id"] != int(current_run)
-        and valid_hash(review.get("evidence_sha256")),
+        and review["run_id"] != int(current_run),
         "Independent exact compiler/runtime readiness is required",
     )
 
@@ -1839,23 +1846,30 @@ def run_native(work, control, *, lease, seconds, stage):
             "Generation runtime evidence absent",
         )
         result = read(work / "evidence/native-result.json")
-        profile = (
-            READINESS_PROFILE if stage == "readiness" else pilot.EXPECTED_PROFILE
-        )
         require(
-            result["runtime_profile_id"] == profile,
+            result["runtime_profile_id"] == READINESS_PROFILE,
             "Generation runtime evidence differs",
         )
+        runtime = {
+            "profile_id": READINESS_PROFILE,
+            "observed": READINESS_RUNTIME_FIELDS,
+            "ordinary_status": "unqualified",
+        }
         if stage == "readiness":
             require(
-                result["runtime_readiness"] == {
-                    "profile_id": READINESS_PROFILE,
-                    "observed": READINESS_RUNTIME_FIELDS,
-                    "ordinary_status": "unqualified",
-                }
+                result["runtime_readiness"] == runtime
                 and result["geometry_constructed"] is False
                 and not (work / "generated").exists(),
                 "Readiness runtime or empty-session evidence differs",
+            )
+        else:
+            from tools import hosted_zy_native_entry
+
+            require(
+                result["runtime_construction"] == runtime
+                and result["native_derivatives"] == hosted_zy_native_entry.DERIVATIVES
+                and result["geometry_constructed"] is True,
+                "Construction runtime or executable evidence differs",
             )
 
     with ExitStack() as stack:
@@ -1937,6 +1951,8 @@ def validate_control(control, stage, environ, root=ROOT):
     }
     if stage == "readiness":
         fields.add("runtime_readiness_decision_sha256")
+    else:
+        fields.add("construction_decision_sha256")
     require(
         type(control) is dict
         and set(control) == fields
@@ -2019,22 +2035,19 @@ def validate_control(control, stage, environ, root=ROOT):
         "Existing native guard changed",
     )
     if stage == "native":
+        require(
+            control["construction_decision_sha256"] == CONSTRUCTION_DECISION_SHA256
+            and archive["asset_id"] == 745231450,
+            "Exact ZY construction decision or input asset differs",
+        )
         validate_readiness(
             control["readiness_review"], control, environ["GITHUB_RUN_ID"]
         )
-        compiler = control["compiler"]
         require(
-            set(compiler) == {"sha256", "bytes"}
-            and valid_hash(compiler["sha256"])
-            and type(compiler["bytes"]) is int
-            and 0 < compiler["bytes"] <= payload.MAX_CONTROL_BYTES,
-            "Reviewed actual compiler identity absent",
-        )
-        asset = control["compiler_record_asset"]
-        require(
-            all(asset.get(key) == compiler[key] for key in compiler)
-            and type(asset.get("asset_id")) is int
-            and asset["asset_id"] > 0,
+            control["compiler_record_asset"] == {
+                "artifact_id": compiler_evidence.READINESS_ARTIFACT_ID,
+                **compiler_evidence.COMPILER_RECORD,
+            },
             "Compiler record publication differs",
         )
     else:
@@ -2092,10 +2105,7 @@ def acquire(stage, work):
     control = read(work / "control.json")
     validate_control(control, stage, os.environ)
     coordinator.validate_host(os.environ, Path("/proc/meminfo").read_text())
-    if stage == "readiness":
-        require(token, "GitHub acquisition token unavailable")
-    else:
-        token = None
+    require(token, "GitHub acquisition token unavailable")
     coordinator.validate_input_repository(token=token)
     coordinator.download_asset(
         control["input_archive"], work / "inputs.tar", token=token
@@ -2107,13 +2117,12 @@ def acquire(stage, work):
         "Approved generator entry changed",
     )
     if stage == "native":
-        target = work / "evidence/compiler-readiness.json"
-        coordinator.download_asset(
-            control["compiler_record_asset"],
-            target,
-            maximum_bytes=payload.MAX_CONTROL_BYTES,
-        )
-        validate_compiler(read(target))
+        raw_compiler = compiler_evidence.fetch_compiler_record(token)
+        validate_compiler(json.loads(raw_compiler))
+        with (work / "evidence/compiler-readiness.json").open("xb") as stream:
+            stream.write(raw_compiler)
+            stream.flush()
+            os.fsync(stream.fileno())
     run_config = {
         "schema": 1,
         "stage": stage,
@@ -2129,6 +2138,10 @@ def acquire(stage, work):
     if stage == "readiness":
         run_config["runtime_readiness_decision_sha256"] = (
             control["runtime_readiness_decision_sha256"]
+        )
+    else:
+        run_config["construction_decision_sha256"] = (
+            control["construction_decision_sha256"]
         )
     write(work / "run-config.json", run_config)
     write(
@@ -2264,8 +2277,7 @@ def run(stage, work):
         "model_admitted": False,
         "run_id": int(os.environ["GITHUB_RUN_ID"]),
     }
-    if stage == "readiness":
-        result["runtime_deployment"] = deployment
+    result["runtime_deployment"] = deployment
     started = time.monotonic()
     deadline = started + resource_contract(stage)["timeout_seconds"]
     old = {
@@ -2699,14 +2711,15 @@ if __name__ == "__main__":
     )
     internal, workspace = sys.argv[1], Path(sys.argv[2])
     payload._regular(workspace / "control.json")
-    if internal == "readiness-runtime-pins":
+    if internal == "zy-runtime-pins":
+        stage = os.environ["L1_STAGE"]
         require(
             os.environ["TRACKTEMPLATE_NATIVE_WORKLOAD"] == WORKLOAD
-            and os.environ["L1_STAGE"] == "readiness",
-            "Replacement pins require ZY generation readiness",
+            and stage in ("readiness", "native"),
+            "Replacement pins require ZY generation",
         )
-        validate_control(read(workspace / "control.json"), "readiness", os.environ)
-        print(*runtime_pins("readiness"))
+        validate_control(read(workspace / "control.json"), stage, os.environ)
+        print(*runtime_pins(stage))
     elif internal == "compiler-config-prepare":
         prepare_compiler_config(workspace)
     elif internal == "runtime-download-failure":

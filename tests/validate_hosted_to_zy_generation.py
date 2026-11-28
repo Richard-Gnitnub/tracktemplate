@@ -224,25 +224,24 @@ class ZyGenerationControls(unittest.TestCase):
                     ))
                     self.assertTrue(caught.exception.__suppress_context__)
                 self.assertEqual(opener.open.call_count, count)
-                authorization = "Bearer offline-token" if stage == "readiness" else None
                 for call in opener.open.call_args_list:
                     self.assertEqual(call.args[0].get_header("Authorization"),
-                                     authorization)
+                                     "Bearer offline-token")
                 self.assertFalse((self.work / "inputs.tar").exists())
                 self.assertFalse((self.work / "run-config.json").exists())
                 body.read.assert_not_called()
 
-    def test_workflow_token_is_read_only_and_limited_to_zy_readiness_acquire(self):
+    def test_workflow_token_is_read_only_and_limited_to_zy_acquire(self):
         workflow = (ROOT / ".github/workflows/l1-private-validation.yml").read_text()
         acquire = workflow.split("id: acquire\n", 1)[1].split("      - name:", 1)[0]
-        self.assertIn("permissions:\n  contents: read\n\n", workflow)
+        self.assertIn("permissions:\n  contents: read\n  actions: read\n\n", workflow)
         self.assertEqual(workflow.count("permissions:"), 1)
         self.assertEqual(workflow.count("L1_ZY_ACQUISITION_TOKEN"), 1)
         self.assertEqual(workflow.count("github.token"), 1)
         self.assertIn(
             "env:\n          L1_ZY_ACQUISITION_TOKEN: >-\n"
             "            ${{ inputs.workload == 'to-zy-generation' && "
-            "inputs.stage == 'readiness' && github.token || '' }}",
+            "github.token || '' }}",
             acquire,
         )
 
@@ -729,23 +728,27 @@ class ZyGenerationControls(unittest.TestCase):
             self.assertEqual(native.call_args.kwargs["seconds"], 299)
             self.assertIs(native.call_args.kwargs["lease"], lease)
 
-    def test_readiness_cannot_generate_or_auto_admit_model(self):
+    def construction_readiness(self):
         g = self.generation
-        record = {
+        return {
             "status": "PASS",
             "stage": "readiness",
-            "run_id": 21,
-            "source_commit": "a" * 40,
+            "run_id": g.CONSTRUCTION_READINESS_RUN,
+            "source_commit": g.CONSTRUCTION_READINESS_SOURCE,
             "manifest_sha256": g.MANIFEST_SHA256,
-            "compiler": {"fixture": "actual reviewed identities"},
+            "compiler": g.compiler_evidence.COMPILER_RECORD,
             "cleanup": True,
             "independent_review": "PASS",
-            "evidence_sha256": "b" * 64,
+            "evidence_sha256": g.CONSTRUCTION_READINESS_REVIEW_SHA256,
             "native_tests": 1,
             "skips": 0,
             "input_integrity": True,
-            "runtime_profile_id": g.pilot.EXPECTED_PROFILE,
+            "runtime_profile_id": g.READINESS_PROFILE,
         }
+
+    def test_construction_binds_only_reviewed_predecessor(self):
+        g = self.generation
+        record = self.construction_readiness()
         control = {"source_commit": "a" * 40, "compiler": record["compiler"]}
         g.validate_readiness(record, control, 22)
         for field, value in (
@@ -755,12 +758,15 @@ class ZyGenerationControls(unittest.TestCase):
             ("stage", "native"),
             ("compiler", {}),
             ("evidence_sha256", "0" * 64),
-            ("runtime_profile_id", g.READINESS_PROFILE),
+            ("runtime_profile_id", g.pilot.EXPECTED_PROFILE),
+            ("input_integrity", False),
         ):
             with self.subTest(field=field):
                 changed = dict(record, **{field: value})
                 with self.assertRaises(ValueError):
                     g.validate_readiness(changed, control, 22)
+        with self.assertRaises(ValueError):
+            g.validate_readiness(record, control, g.CONSTRUCTION_READINESS_RUN)
 
     def test_replacement_runtime_is_exact_and_not_ordinary_qualified(self):
         from tracktemplate import bootstrap
@@ -978,6 +984,34 @@ class ZyGenerationControls(unittest.TestCase):
         changed = dict(control, stage="native", limits=g.resource_contract("native"))
         with self.assertRaisesRegex(ValueError, "scope or execution review"):
             g.validate_control(changed, "native", environment)
+
+    def test_native_control_requires_exact_owner_and_compiler_artifact(self):
+        g = self.generation
+        control = self.control()
+        del control["runtime_readiness_decision_sha256"]
+        compiler = g.compiler_evidence.COMPILER_RECORD
+        control.update(
+            stage="native",
+            limits=g.resource_contract("native"),
+            construction_decision_sha256=g.CONSTRUCTION_DECISION_SHA256,
+            readiness_review=self.construction_readiness(),
+            compiler=compiler,
+            compiler_record_asset={
+                "artifact_id": g.compiler_evidence.READINESS_ARTIFACT_ID,
+                **compiler,
+            },
+        )
+        control["input_archive"]["asset_id"] = 745231450
+        environment = {"GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "22"}
+        g.validate_control(control, "native", environment)
+        for field, value in (
+            ("construction_decision_sha256", g.READINESS_DECISION_SHA256),
+            ("compiler", dict(compiler, bytes=compiler["bytes"] - 1)),
+            ("compiler_record_asset", {"asset_id": 746032058, **compiler}),
+            ("input_archive", dict(control["input_archive"], asset_id=1)),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                g.validate_control(dict(control, **{field: value}), "native", environment)
 
     def test_source_owner_rejects_identity_command_and_deadline_changes(self):
         g = self.generation
@@ -2344,7 +2378,7 @@ class RuntimeDownloadDiagnostics(unittest.TestCase):
                     with self.assertRaises((ValueError, subprocess.SubprocessError)):
                         g._runtime_download_journal(["inert"])
 
-    def test_workflow_uses_replacement_only_for_zy_readiness(self):
+    def test_workflow_uses_replacement_only_for_zy_stages(self):
         g = self.generation
         text = (ROOT / ".github/workflows/l1-private-validation.yml").read_text()
         section = text.split("          sudo flatpak install", 1)[1].split(
@@ -2355,7 +2389,7 @@ class RuntimeDownloadDiagnostics(unittest.TestCase):
         )
         cases = (
             (g.WORKLOAD, "readiness", True),
-            (g.WORKLOAD, "native", False),
+            (g.WORKLOAD, "native", True),
             ("to-single", "readiness", False),
             ("l1", "readiness", False),
             ("to-crossing", "readiness", False),
@@ -2368,7 +2402,7 @@ L1_STAGE={stage}
 l1_work=/inert
 sudo() {{ printf '%s\\n' "$@"; }}
 python3() {{
-  [ "$2" = readiness-runtime-pins ] || return 98
+  [ "$2" = zy-runtime-pins ] || return 98
   echo "{g.pilot.OBSERVATION_APP_COMMIT} {g.pilot.OBSERVATION_RUNTIME_COMMIT}"
 }}
 date() {{ echo 1795160000000000; }}
@@ -2380,7 +2414,9 @@ date() {{ echo 1795160000000000; }}
                 actual = [line.removeprefix("--commit=")
                           for line in result.stdout.splitlines()
                           if line.startswith("--commit=")]
-                expected = g.runtime_pins("readiness" if replacement else "native")
+                expected = g.runtime_pins(stage) if replacement else (
+                    g.pilot.APP_COMMIT, g.pilot.RUNTIME_COMMIT,
+                )
                 self.assertEqual(actual, list(expected))
 
     def test_workflow_preserves_failure_and_queries_only_failed_zy_updates(self):
@@ -2403,7 +2439,10 @@ L1_STAGE=native
 l1_work=/inert
 calls=0
 sudo() {{ calls=$((calls+1)); echo UPDATE-$calls; [ "$calls" != {fail_at} ] || return 47; }}
-python3() {{ echo DIAGNOSTIC; return {diagnostic_exit}; }}
+python3() {{
+  if [ "$2" = zy-runtime-pins ]; then printf '%064d %064d\n' 0 0; return 0; fi
+  echo DIAGNOSTIC; return {diagnostic_exit};
+}}
 date() {{ echo 1795160000000000; }}
 {shell}
 echo SUCCESS
@@ -2423,7 +2462,10 @@ L1_STAGE=native
 l1_work=/inert
 calls=0
 sudo() {{ calls=$((calls+1)); echo UPDATE-$calls; }}
-python3() {{ echo DIAGNOSTIC; }}
+python3() {{
+  if [ "$2" = zy-runtime-pins ]; then printf '%064d %064d\n' 0 0; return 0; fi
+  echo DIAGNOSTIC;
+}}
 date() {{ [ "$calls" != 1 ] || return 23; echo 1795160000000000; }}
 {shell}
 echo SUCCESS

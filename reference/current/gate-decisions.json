@@ -200,6 +200,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#to-zy-replacement-readiness-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#to-zy-replacement-readiness-panel"
+    },
+    {
+      "id": "D-P9-031",
+      "decided_on": "2026-11-28",
+      "status": "Accepted",
+      "decision": "The project owner authorises one run to construct the specified X2-Y ZY assembly. Use the native stage of to-zy-generation. Use protected main in Richard-Gnitnub/tracktemplate. Use run attempt 1. Use the Flatpak commits and the exact host profile in D-P9-030.\n\nUse the reviewed readiness result from run 46195550960 at commit 9343c5e22cac26a5829e66a560f35d776ab6b553. Use the same 71 inputs and the limits in D-P9-022. Get the exact compiler record from GitHub Actions artifact 15283268276. The record has 221459 bytes. Its SHA-256 value is 402997c0026a1b0cefaa6612eafcb531fc6fbdeceed2e02f47392369b6a49f66.\n\nBefore the run, get an independent review of the exact source, readiness evidence, recovery copies and controls. Get a PASS result from CI for the exact source. After the run, get an independent review of the result. An independent reviewer must check the separate copy on the USB device.",
+      "authority": "I authorise the ZY-only update. Bind the tested runtime, readiness at 9343c5e and exact compiler record. Keep existing limits. Get independent review, then run construction once checks pass. No retry, matrix or general runtime admission.",
+      "exclusions": "Use the default compatibility contract for other operations. Keep the limits, source obligations, output rules and time limits for preservation in D-P9-022. Do not run the test again. Do not run the host matrix. Do not place the assembly. The authority is only for the specified construction run. General host qualification, model admission, production acceptance and phase acceptance stay outside this decision.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#to-zy-native-construction-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#to-zy-native-construction-panel"
     }
   ]
 }
