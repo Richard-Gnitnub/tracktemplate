@@ -1,7 +1,9 @@
 """Offline checks for private hosted L1 coordination; never start FreeCAD."""
 
 import copy
+from email.message import Message
 import hashlib
+from http.client import InvalidURL
 import io
 import json
 import os
@@ -12,9 +14,12 @@ import ssl
 import sys
 import tarfile
 import tempfile
+import traceback
 import unittest
 from unittest.mock import patch
 from unittest.mock import Mock
+from urllib.error import URLError
+from urllib.response import addinfourl
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +83,72 @@ class L1PrivateControls(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Input archive changed'):
                     pilot.download_asset(record, Path(temporary) / 'bad.tar')
 
+    def test_signed_asset_redirect_failures_redact_complete_traceback(self):
+        marker = 'synthetic-storage-signature'
+        token = 'synthetic-workflow-token'
+        api_url = f'{pilot.INPUT_REPOSITORY_API}/releases/assets/123'
+        storage = 'https://release-assets.githubusercontent.com'
+        asset = f'{storage}/asset?signature={marker}'
+        malformed_path = f'{storage}/asset name?signature={marker}'
+        record = {'asset_id': 123, 'bytes': 1, 'sha256': '0' * 64}
+        rejected = 'Unexpected asset redirect'
+        failed = 'Asset storage transport failed'
+        cases = (
+            (f'data:text/plain,{marker}', None, 1, rejected),
+            (f'https://[unclosed/asset?signature={marker}', None, 1, rejected),
+            (f'https://example.invalid/asset?signature={marker}', None, 1, rejected),
+            (None, None, 1, rejected),
+            (asset, URLError(f'failed {asset}'), 2, failed),
+            (asset, TimeoutError(f'timed out {asset}'), 2, failed),
+            (malformed_path, InvalidURL(f'invalid {malformed_path}'), 2, failed),
+        )
+        build_opener = pilot.urllib.request.build_opener
+        for index, (location, transport_error, count, message) in enumerate(cases):
+            with self.subTest(index=index):
+                requests = []
+
+                class FixtureHTTPS(pilot.urllib.request.HTTPSHandler):
+                    def https_open(self, request):
+                        requests.append(request)
+                        if request.full_url == api_url:
+                            headers = Message()
+                            if location is not None:
+                                headers['Location'] = location
+                            response = addinfourl(
+                                io.BytesIO(), headers, api_url, code=302
+                            )
+                            response.msg = f'fixture response {marker}'
+                            return response
+                        if transport_error is None:
+                            raise AssertionError('Unexpected storage request')
+                        raise transport_error
+
+                opener = build_opener(
+                    pilot.urllib.request.ProxyHandler({}),
+                    FixtureHTTPS(), pilot.NoRedirect,
+                )
+                with (tempfile.TemporaryDirectory() as temporary,
+                      patch.object(pilot.urllib.request, 'build_opener',
+                                   return_value=opener)):
+                    target = Path(temporary) / 'inputs.tar'
+                    try:
+                        pilot.download_asset(record, target, token=token)
+                    except (ValueError, TimeoutError, InvalidURL) as failure:
+                        rendered = traceback.format_exc()
+                        self.assertNotIn(marker, rendered)
+                        self.assertNotIn(token, rendered)
+                        self.assertEqual(str(failure), message)
+                    else:
+                        self.fail('Failed redirect reached archive handling')
+                    self.assertFalse(target.exists())
+                self.assertEqual(len(requests), count)
+                self.assertEqual(requests[0].get_header('Authorization'),
+                                 f'Bearer {token}')
+                if count == 2:
+                    self.assertEqual(requests[1].full_url, location)
+                    self.assertIsNone(requests[1].get_header('Authorization'))
+                self.assertTrue(all(request.timeout == 30 for request in requests))
+
     def test_acquisition_uses_main_repository_and_refuses_previous_repository(self):
         repository = 'Richard-Gnitnub/tracktemplate'
         data = b'approved-tar-bytes'
@@ -95,7 +166,8 @@ class L1PrivateControls(unittest.TestCase):
         with self.subTest(boundary='main metadata'):
             with patch.object(pilot, 'api_request', return_value=metadata) as request:
                 pilot.validate_input_repository()
-                request.assert_called_once_with(f'https://api.github.com/repos/{repository}')
+                request.assert_called_once_with(
+                    f'https://api.github.com/repos/{repository}', token=None)
         previous = dict(metadata, full_name='Richard-Gnitnub/tracktemplate-validation-private')
         with self.subTest(boundary='previous repository'):
             with patch.object(pilot, 'api_request', return_value=previous):
@@ -262,6 +334,20 @@ class L1PrivateControls(unittest.TestCase):
                 self.assertIsNone(
                     opener.open.call_args.args[0].get_header('Authorization'))
                 self.assertEqual(opener.open.call_args.kwargs, {'timeout': 30})
+
+    def test_metadata_token_cannot_leave_fixed_github_endpoint(self):
+        url = pilot.INPUT_REPOSITORY_API
+        for endpoint, token in (
+                (url.replace('api.github.com', 'example.invalid'), 'test'),
+                (url.replace('/tracktemplate', '/other'), 'test'),
+                (url.replace('api.github.com', 'api.github.com:443'), 'test'),
+                (url + '?unexpected=1', 'test'),
+                (url, 'test\nheader')):
+            with (self.subTest(endpoint=endpoint),
+                  patch.object(pilot.urllib.request, 'build_opener') as opener,
+                  self.assertRaises(ValueError)):
+                pilot.api_request(endpoint, token=token)
+            opener.assert_not_called()
 
     def test_metadata_transport_failures_preserve_only_typed_cause(self):
         for reason, cause, wrapped in (

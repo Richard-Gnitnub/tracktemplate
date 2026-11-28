@@ -152,6 +152,9 @@ jobs:
       - name: Acquire only the approved public inputs
         id: acquire
         timeout-minutes: 2
+        env:
+          L1_ZY_ACQUISITION_TOKEN: >-
+            ${{ inputs.workload == 'to-zy-generation' && inputs.stage == 'readiness' && github.token || '' }}
         shell: bash
         run: |
           set +x

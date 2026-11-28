@@ -9,6 +9,7 @@ consent. Historical private-oriented filenames remain compatibility names.
 
 from contextlib import ExitStack
 import hashlib
+from http.client import InvalidURL
 import io
 import json
 import os
@@ -43,6 +44,7 @@ ENTRY_SHA256 = '20cd1694979830099e1e6988300c1c8bc9ea1dbc59ad7a5cef1832a0fe4bcc71
 SCOPE = 'L1-current-source-600-900-600-v4'
 SCOPE_SHA256 = '0bec3956e4116740d702f6f09301430999f01b2935a54ae1c48f64cf9754f20f'
 INPUT_REPOSITORY = 'Richard-Gnitnub/tracktemplate'
+INPUT_REPOSITORY_API = f'https://api.github.com/repos/{INPUT_REPOSITORY}'
 DEPLOYMENT_ROOT = Path('/home/richard')
 SENTINELS = {
     'readiness': 'L1 current-source hosted readiness passed',
@@ -1014,38 +1016,68 @@ def prepare(stage, work):
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, fp, code, msg, headers, newurl):
+    def http_error_302(self, request, fp, code, msg, headers):
+        # Let the default error handler return the original status and headers.
+        # The standard redirect handler can put Location in a traceback.
         return None
 
+    http_error_301 = http_error_303 = http_error_302
+    http_error_307 = http_error_308 = http_error_302
 
-def download_asset(record, target, *, maximum_bytes=payload.MAX_ARCHIVE_BYTES):
-    """Download only the reviewed public release asset without credentials."""
+
+def _input_api_request(url, accept, token):
+    request = urllib.request.Request(url, headers={
+        'Accept': accept,
+        'X-GitHub-Api-Version': '2022-11-28',
+    })
+    if token is not None:
+        asset_url = (re.escape(INPUT_REPOSITORY_API)
+                     + r'/releases/assets/[1-9][0-9]*')
+        require(url == INPUT_REPOSITORY_API or re.fullmatch(asset_url, url),
+                'Unsupported GitHub acquisition endpoint')
+        require(isinstance(token, str)
+                and re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', token),
+                'Invalid GitHub acquisition token')
+        request.add_unredirected_header('Authorization', f'Bearer {token}')
+    return request
+
+
+def download_asset(record, target, *, maximum_bytes=payload.MAX_ARCHIVE_BYTES,
+                   token=None):
+    """Download the reviewed public asset without authenticating to storage."""
     require(type(record['asset_id']) is int and record['asset_id'] > 0,
             'Invalid asset identity')
     require(type(record['bytes']) is int and 0 < record['bytes'] <= maximum_bytes,
             'Invalid input archive size')
-    url = f"https://api.github.com/repos/{INPUT_REPOSITORY}/releases/assets/{record['asset_id']}"
-    request = urllib.request.Request(url, headers={
-        'Accept': 'application/octet-stream',
-        'X-GitHub-Api-Version': '2022-11-28',
-    })
+    url = f"{INPUT_REPOSITORY_API}/releases/assets/{record['asset_id']}"
+    request = _input_api_request(url, 'application/octet-stream', token)
     opener = urllib.request.build_opener(NoRedirect)
     try:
         response = opener.open(request, timeout=30)
     except urllib.error.HTTPError as error:
+        if error.code != 302 and token is not None:
+            raise _github_api_failure(error, 'asset') from None
         require(error.code == 302, 'Asset request refused')
-        location = error.headers['Location']
-        parsed = urllib.parse.urlsplit(location)
-        require(parsed.scheme == 'https' and parsed.hostname in (
-            'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
-        ) and not parsed.username and not parsed.password,
-                'Unexpected asset redirect')
+        location = error.headers.get('Location') if error.headers else None
+        try:
+            parsed = urllib.parse.urlsplit(location)
+        except (TypeError, ValueError):
+            raise ValueError('Unexpected asset redirect') from None
+        if not (parsed.scheme == 'https' and parsed.hostname in (
+                'release-assets.githubusercontent.com',
+                'objects.githubusercontent.com',
+        ) and not parsed.username and not parsed.password):
+            raise ValueError('Unexpected asset redirect') from None
         try:
             response = opener.open(urllib.request.Request(location), timeout=30)
-        except urllib.error.URLError:
+        except (InvalidURL, urllib.error.URLError, TimeoutError):
             # Signed storage URLs are temporary credentials. Do not retain
             # their text in an exception, even in otherwise private logs.
             raise ValueError('Asset storage transport failed') from None
+    except (urllib.error.URLError, TimeoutError) as error:
+        if token is None:
+            raise
+        raise _github_api_failure(error, 'asset') from None
     with response, target.open('xb') as stream:
         remaining = record['bytes']
         while remaining:
@@ -1496,25 +1528,10 @@ def cleanup_staging(work, preserved, *, profile="l1"):
     return result
 
 
-def api_request(url):
-    """Read fixed GitHub metadata anonymously; refuse redirects and non-200."""
-    parsed = urllib.parse.urlsplit(url)
-    require(parsed.scheme == 'https' and parsed.hostname == 'api.github.com'
-            and not parsed.username and not parsed.password,
-            'Unsupported public endpoint')
-    request = urllib.request.Request(url, headers={
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-    })
-    try:
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as response:
-            require(response.status == 200, 'Public metadata HTTP status differs')
-            content = response.read(1024 * 1024 + 1)
-            require(len(content) <= 1024 * 1024, 'Oversized GitHub metadata')
-            return json.loads(content)
-    except urllib.error.HTTPError as error:
-        # HTTPError is also a URLError. Keep status separate from transport;
-        # neither a status nor these headers alone establishes its cause.
+def _github_api_failure(error, resource):
+    """Keep approved HTTP details or a typed transport cause."""
+    if isinstance(error, urllib.error.HTTPError):
+        # HTTPError is also a URLError. Keep status separate from transport.
         headers = {}
         for name in ('X-RateLimit-Limit', 'X-RateLimit-Remaining',
                      'X-RateLimit-Reset', 'Retry-After'):
@@ -1525,9 +1542,7 @@ def api_request(url):
         status = (error.code if type(error.code) is int
                   and 100 <= error.code <= 599 else None)
         diagnostic = {'category': 'http', 'status': status, 'headers': headers}
-        raise ValueError('Public metadata request failed: ' + json.dumps(
-            diagnostic, sort_keys=True, separators=(',', ':'))) from None
-    except (urllib.error.URLError, TimeoutError) as error:
+    else:
         reason = (error.reason
                   if isinstance(error, urllib.error.URLError) else error)
         if isinstance(reason, socket.gaierror):
@@ -1540,14 +1555,30 @@ def api_request(url):
             cause = 'connection'
         else:
             cause = 'unknown'
-        # Exclude exception text, URLs, bodies and all other headers.
-        raise ValueError('Public metadata request failed: ' + json.dumps(
-            {'category': 'transport', 'cause': cause},
-            sort_keys=True, separators=(',', ':'))) from None
+        diagnostic = {'category': 'transport', 'cause': cause}
+    return ValueError(f'Public {resource} request failed: ' + json.dumps(
+        diagnostic, sort_keys=True, separators=(',', ':')))
 
 
-def validate_input_repository():
-    metadata = api_request(f'https://api.github.com/repos/{INPUT_REPOSITORY}')
+def api_request(url, *, token=None):
+    """Read fixed GitHub metadata and refuse redirects and non-200."""
+    parsed = urllib.parse.urlsplit(url)
+    require(parsed.scheme == 'https' and parsed.hostname == 'api.github.com'
+            and not parsed.username and not parsed.password,
+            'Unsupported public endpoint')
+    request = _input_api_request(url, 'application/vnd.github+json', token)
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as response:
+            require(response.status == 200, 'Public metadata HTTP status differs')
+            content = response.read(1024 * 1024 + 1)
+            require(len(content) <= 1024 * 1024, 'Oversized GitHub metadata')
+            return json.loads(content)
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise _github_api_failure(error, 'metadata') from None
+
+
+def validate_input_repository(*, token=None):
+    metadata = api_request(INPUT_REPOSITORY_API, token=token)
     require(metadata.get('private') is False
             and metadata.get('full_name') == INPUT_REPOSITORY
             and metadata.get('owner', {}).get('login') == 'Richard-Gnitnub',

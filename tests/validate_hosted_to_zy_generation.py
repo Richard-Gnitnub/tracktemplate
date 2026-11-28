@@ -5,6 +5,7 @@ import hashlib
 import importlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +70,181 @@ class ZyGenerationControls(unittest.TestCase):
             for name, data in changes:
                 member(stream, name, data)
         return archive, raw, files
+
+    def repository_response(self):
+        response = io.BytesIO(encoded({
+            "private": False,
+            "full_name": self.generation.coordinator.INPUT_REPOSITORY,
+            "owner": {"login": "Richard-Gnitnub"},
+        }))
+        response.status = 200
+        return response
+
+    def test_readiness_acquisition_authenticates_only_public_api_gets(self):
+        g = self.generation
+        fixture, manifest, files = self.input_archive()
+        archive = fixture.read_bytes()
+        metadata_url = (
+            "https://api.github.com/repos/Richard-Gnitnub/tracktemplate"
+        )
+        asset_url = metadata_url + "/releases/assets/1"
+        storage = "https://release-assets.githubusercontent.com/fixture"
+        environment = {
+            "GITHUB_SHA": "a" * 40,
+            "GITHUB_RUN_ID": "22",
+            "L1_ZY_ACQUISITION_TOKEN": "offline-token",
+        }
+        authorization = "Bearer offline-token"
+        cases = ((False, False), (True, False), (True, True))
+        for index, (redirect, damaged) in enumerate(cases):
+            with self.subTest(redirect=redirect, damaged=damaged):
+                work = self.work / str(index)
+                (work / "evidence").mkdir(parents=True)
+                data = b"!" + archive[1:] if damaged else archive
+                responses = {
+                    metadata_url: self.repository_response(),
+                    asset_url: (
+                        HTTPError(asset_url, 302, "redirect",
+                                  {"Location": storage}, None)
+                        if redirect else io.BytesIO(data)
+                    ),
+                    storage: io.BytesIO(data),
+                }
+
+                def open_request(request, *, timeout):
+                    self.assertEqual(timeout, 30)
+                    url = request.full_url
+                    if (url != storage
+                            and not request.get_header("Authorization")):
+                        raise HTTPError(
+                            url, 403, "quota exhausted", {
+                                "X-RateLimit-Limit": "60",
+                                "X-RateLimit-Remaining": "0",
+                            }, None,
+                        )
+                    self.assertNotIn("L1_ZY_ACQUISITION_TOKEN", os.environ)
+                    self.assertNotIn("Authorization", request.headers)
+                    response = responses[url]
+                    if isinstance(response, HTTPError):
+                        raise response
+                    return response
+
+                opener = Mock()
+                opener.open.side_effect = open_request
+                with (
+                    patch.dict(os.environ, environment, clear=True),
+                    patch.multiple(
+                        g,
+                        MANIFEST_SHA256=identity(manifest)["sha256"],
+                        ENTRY_SHA256=identity(
+                            files["x2/build_x2_zy.py"]
+                        )["sha256"],
+                        INPUT_COUNT=len(files),
+                        INPUT_BYTES=sum(map(len, files.values())),
+                        ARCHIVE_SHA256=identity(archive)["sha256"],
+                        ARCHIVE_BYTES=len(archive),
+                    ),
+                    patch.object(g.coordinator, "validate_host"),
+                    patch.object(g.coordinator.urllib.request, "build_opener",
+                                 return_value=opener),
+                ):
+                    (work / "control.json").write_bytes(encoded(self.control()))
+                    if damaged:
+                        with self.assertRaisesRegex(
+                            ValueError, "Input archive changed"
+                        ):
+                            g.acquire("readiness", work)
+                        self.assertFalse((work / "approved").exists())
+                        self.assertFalse((work / "run-config.json").exists())
+                    else:
+                        g.acquire("readiness", work)
+                        evidence = (
+                            work / "evidence/input-verification.json"
+                        ).read_text()
+                        self.assertEqual(json.loads(evidence)["archive"],
+                                         identity(archive))
+                        self.assertNotIn("offline-token", evidence)
+                        for name, raw in files.items():
+                            self.assertEqual(
+                                (work / "approved" / name).read_bytes(), raw
+                            )
+                expected = [(metadata_url, authorization),
+                            (asset_url, authorization)]
+                if redirect:
+                    expected.append((storage, None))
+                self.assertEqual([
+                    (call.args[0].full_url,
+                     call.args[0].get_header("Authorization"))
+                    for call in opener.open.call_args_list
+                ], expected)
+
+    def test_acquisition_refusal_stops_without_retry_or_token_exposure(self):
+        g = self.generation
+        (self.work / "control.json").write_bytes(encoded(self.control()))
+        token_name = "L1_ZY_ACQUISITION_TOKEN"
+        cases = (
+            ("readiness", "", None, 0),
+            ("readiness", "offline-token", "metadata", 1),
+            ("readiness", "offline-token", "asset", 2),
+            ("native", "offline-token", "metadata", 1),
+        )
+        for stage, token, failed_request, count in cases:
+            with self.subTest(stage=stage, failed_request=failed_request):
+                body = Mock()
+                refusal = HTTPError(
+                    "https://api.github.com/SENSITIVE", 403, "SENSITIVE",
+                    {"Authorization": "Bearer offline-token",
+                     "Location": "https://SENSITIVE",
+                     "X-RateLimit-Remaining": "0"}, body,
+                )
+                opener = Mock()
+                opener.open.side_effect = (
+                    [self.repository_response(), refusal] if count == 2
+                    else [refusal]
+                )
+                environment = {"GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "22",
+                               token_name: token}
+                with (
+                    patch.dict(os.environ, environment, clear=True),
+                    patch.object(g, "validate_control"),
+                    patch.object(g.coordinator, "validate_host"),
+                    patch.object(g.coordinator.urllib.request, "build_opener",
+                                 return_value=opener),
+                    self.assertRaises(ValueError) as caught,
+                ):
+                    g.acquire(stage, self.work)
+                if failed_request is None:
+                    self.assertEqual(str(caught.exception),
+                                     "GitHub acquisition token unavailable")
+                else:
+                    self.assertEqual(str(caught.exception), (
+                        f"Public {failed_request} request failed: "
+                        '{"category":"http","headers":'
+                        '{"X-RateLimit-Remaining":0},"status":403}'
+                    ))
+                    self.assertTrue(caught.exception.__suppress_context__)
+                self.assertEqual(opener.open.call_count, count)
+                authorization = "Bearer offline-token" if stage == "readiness" else None
+                for call in opener.open.call_args_list:
+                    self.assertEqual(call.args[0].get_header("Authorization"),
+                                     authorization)
+                self.assertFalse((self.work / "inputs.tar").exists())
+                self.assertFalse((self.work / "run-config.json").exists())
+                body.read.assert_not_called()
+
+    def test_workflow_token_is_read_only_and_limited_to_zy_readiness_acquire(self):
+        workflow = (ROOT / ".github/workflows/l1-private-validation.yml").read_text()
+        acquire = workflow.split("id: acquire\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("permissions:\n  contents: read\n\n", workflow)
+        self.assertEqual(workflow.count("permissions:"), 1)
+        self.assertEqual(workflow.count("L1_ZY_ACQUISITION_TOKEN"), 1)
+        self.assertEqual(workflow.count("github.token"), 1)
+        self.assertIn(
+            "env:\n          L1_ZY_ACQUISITION_TOKEN: >-\n"
+            "            ${{ inputs.workload == 'to-zy-generation' && "
+            "inputs.stage == 'readiness' && github.token || '' }}",
+            acquire,
+        )
 
     def test_fixed_scope_and_old_selectors(self):
         g = self.generation

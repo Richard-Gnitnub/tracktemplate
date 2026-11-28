@@ -2088,11 +2088,18 @@ def prepare(stage, work):
 
 
 def acquire(stage, work):
+    token = os.environ.pop("L1_ZY_ACQUISITION_TOKEN", None)
     control = read(work / "control.json")
     validate_control(control, stage, os.environ)
     coordinator.validate_host(os.environ, Path("/proc/meminfo").read_text())
-    coordinator.validate_input_repository()
-    coordinator.download_asset(control["input_archive"], work / "inputs.tar")
+    if stage == "readiness":
+        require(token, "GitHub acquisition token unavailable")
+    else:
+        token = None
+    coordinator.validate_input_repository(token=token)
+    coordinator.download_asset(
+        control["input_archive"], work / "inputs.tar", token=token
+    )
     extract_inputs(work / "inputs.tar", work / "approved")
     require(
         identity(work / "approved/x2/build_x2_zy.py")["sha256"]
