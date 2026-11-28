@@ -1430,7 +1430,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ('D-P9-022',
          'e8e14822f4599348f82db3fbf220995312894693526a7e7f213fa9da070d0a17'),
         ('D-P9-030',
-         '6795baa2edd65cfae358b3b7fdb92545a62867a1c2d79d6694f47f7efab86afb'),
+         'f7a0c63cb29a85ad3788973b36f389292d3c9d02b2a42189d74142b4643ee6a4'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8087,7 +8087,7 @@ def _validate_dp9_022_handling(evidence: str, record: dict) -> None:
 def _validate_dp9_030_readiness(evidence: str, record: dict) -> None:
     """Bind the ZY-only readiness authority and stop after one attempt."""
     heading = (
-        "D-P9-030 ZY generation readiness on the replacement FreeCAD runtime "
+        "D-P9-030 ZY check of the replacement FreeCAD host profile "
         "— 2026-11-28"
     )
     panel = _section(evidence, heading)
@@ -8098,7 +8098,7 @@ def _validate_dp9_030_readiness(evidence: str, record: dict) -> None:
         and hashlib.sha256(
             _semantic_markdown(panel).encode("utf-8")
         ).hexdigest()
-        == "22a0cf55ba145f115e8df63e25ed5f69f5965ebb327b6011acedaf6a38fb007f",
+        == "ed5348b0dd9372cd609ddb8c9d8658a7ea175e31ffd102518a4edb1d1372b274",
         "D-P9-030 readiness authority or boundaries drifted",
     )
 
@@ -8212,7 +8212,7 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
         (11, 'D-GOV-025',
          '84000ba1268c06fb705a30a91063f1ce3c4c34097106cbc8ad612da0b08d0b98'),
         (17, 'D-P9-030',
-         'e259514811f8fd91bf02896a6d60f71c59944d6f2a7b9b48b12f465a900a98c3'),
+         '8b32204e2af939732a8a1e070eb685e29aed96268e4cc45ce81c825b8dab0194'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,

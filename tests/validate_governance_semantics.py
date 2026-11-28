@@ -9970,7 +9970,8 @@ def validate_to_zy_runtime_readiness_mutations() -> None:
          "for all TrackTemplate workloads"),
         ("changed-runtime-build", "decision", "b7e0947f142c4e26",
          "a7e0947f142c4e26"),
-        ("extra-attempt", "exclusions", "No retry", "Permit one retry"),
+        ("extra-attempt", "exclusions", "no authority to repeat the check",
+         "authority to repeat the check once"),
     ):
         altered = copy.deepcopy(document)
         altered["decisions"][17][field] = replace_once(record[field], old, new)
@@ -9982,10 +9983,10 @@ def validate_to_zy_runtime_readiness_mutations() -> None:
     evidence = read("reference/current/PHASE_EVIDENCE.md")
     progress._validate_dp9_030_readiness(evidence, record)
     for name, old, new in (
-        ("construction-allowed", "Stop after the readiness result.",
+        ("construction-allowed", "Stop after the reviewer verifies the result and the copy.",
          "Construct one model after readiness."),
-        ("lost-preservation", "verify the 30-day Actions artifacts",
-         "remove the Actions artifacts after the check"),
+        ("lost-preservation", "Verify the files that GitHub Actions keeps for 30 days.",
+         "Remove the Actions artifacts after the check."),
     ):
         changed = replace_once(evidence, old, new)
         expect_rejected(
