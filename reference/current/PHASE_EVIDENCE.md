@@ -4873,3 +4873,17 @@ The panel recommendation is **Proceed with bounded conditions**.
 
 Phase 9B is Open at 3/6. The compatibility contract lists five qualified host profiles.
 The [decision register](gate-decisions.json) has the exact owner statement.
+
+## ZY input requests on GitHub — 2026-11-28
+
+This Level 2 change supports the readiness check for Exit 9B-3.
+The [first check](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46190023044) stopped before FreeCAD started.
+The GitHub API returned HTTP 403 with a rate limit of 60 and no remaining requests.
+
+During ZY readiness input acquisition, two requests to the GitHub API use the read-only `GITHUB_TOKEN`.
+The request to the asset storage server has no `GITHUB_TOKEN`.
+The input archive must have the approved SHA-256 value.
+
+The project owner authorises one more readiness check after offline tests, independent review, CI and backup verification pass.
+Use the input and resource limits of [D-P9-030](#to-zy-replacement-readiness-panel).
+Use attempt 1. Stop after this check. Model construction and the host matrix stay blocked.

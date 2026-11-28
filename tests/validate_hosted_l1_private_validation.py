@@ -95,7 +95,8 @@ class L1PrivateControls(unittest.TestCase):
         with self.subTest(boundary='main metadata'):
             with patch.object(pilot, 'api_request', return_value=metadata) as request:
                 pilot.validate_input_repository()
-                request.assert_called_once_with(f'https://api.github.com/repos/{repository}')
+                request.assert_called_once_with(
+                    f'https://api.github.com/repos/{repository}', token=None)
         previous = dict(metadata, full_name='Richard-Gnitnub/tracktemplate-validation-private')
         with self.subTest(boundary='previous repository'):
             with patch.object(pilot, 'api_request', return_value=previous):
@@ -262,6 +263,20 @@ class L1PrivateControls(unittest.TestCase):
                 self.assertIsNone(
                     opener.open.call_args.args[0].get_header('Authorization'))
                 self.assertEqual(opener.open.call_args.kwargs, {'timeout': 30})
+
+    def test_metadata_token_cannot_leave_fixed_github_endpoint(self):
+        url = pilot.INPUT_REPOSITORY_API
+        for endpoint, token in (
+                (url.replace('api.github.com', 'example.invalid'), 'test'),
+                (url.replace('/tracktemplate', '/other'), 'test'),
+                (url.replace('api.github.com', 'api.github.com:443'), 'test'),
+                (url + '?unexpected=1', 'test'),
+                (url, 'test\nheader')):
+            with (self.subTest(endpoint=endpoint),
+                  patch.object(pilot.urllib.request, 'build_opener') as opener,
+                  self.assertRaises(ValueError)):
+                pilot.api_request(endpoint, token=token)
+            opener.assert_not_called()
 
     def test_metadata_transport_failures_preserve_only_typed_cause(self):
         for reason, cause, wrapped in (
