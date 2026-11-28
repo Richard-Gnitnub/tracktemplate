@@ -214,7 +214,7 @@ _NATIVE24_REFUSAL_EDITS = (
         ), '        '),
     ),
 )
-_NATIVE40_EXPORT_EDITS = (
+_SELECTED_EXPORT_SETUP_EDITS = (
     ('import tempfile\n', 'import tempfile\nfrom unittest import mock\n'),
     (
         'from tracktemplate import api  # noqa: E402\n',
@@ -245,35 +245,8 @@ _NATIVE40_EXPORT_EDITS = (
     assert summary["failed_files"] == failed_files, summary
 ''',
     ),
-    (
-        '''                    module, document, directory,
-                )
-                warning = [
-''',
-        '''                    module, document, directory, atomic=True,
-                )
-                child = pathlib.Path(plan["output_directory"])
-                assert child.parent == directory and not child.exists()
-                warning = [
-''',
-    ),
-    (
-        '''                assert summary["successful_files"] == 2, summary
-''',
-        '''                assert summary["publication_state"] == "published", summary
-                assert summary["output_directory"] == str(child)
-                assert summary["successful_files"] == 2, summary
-''',
-    ),
-    (
-        '''                outputs.append(_output_witness(
-                    module, directory, plan, outline,
-                ))
-''',
-        '''                assert list(directory.iterdir()) == [child]
-                outputs.append(_output_witness(module, child, plan, outline))
-''',
-    ),
+)
+_SELECTED_EXPORT_FAILURE_EDITS = (
     (
         '                module, document, failure_directory,\n',
         '                module, document, failure_directory, atomic=True,\n',
@@ -321,6 +294,230 @@ _NATIVE40_EXPORT_EDITS = (
             assert publish.call_args.args[2] == pathlib.Path(plan["output_directory"]).name
             _failure_witness(summary, COMMIT_FAULT, commit_directory, failed_files=2)
 ''',
+    ),
+)
+_SELECTED_EXPORT_PUBLICATION_EDIT = (
+        '''                assert summary["successful_files"] == 2, summary
+''',
+        '''                assert summary["publication_state"] == "published", summary
+                assert summary["output_directory"] == str(child)
+                assert summary["successful_files"] == 2, summary
+''',
+)
+_NATIVE40_EXPORT_EDITS = (
+    *_SELECTED_EXPORT_SETUP_EDITS,
+    (
+        '''                    module, document, directory,
+                )
+                warning = [
+''',
+        '''                    module, document, directory, atomic=True,
+                )
+                child = pathlib.Path(plan["output_directory"])
+                assert child.parent == directory and not child.exists()
+                warning = [
+''',
+    ),
+    _SELECTED_EXPORT_PUBLICATION_EDIT,
+    (
+        '''                outputs.append(_output_witness(
+                    module, directory, plan, outline,
+                ))
+''',
+        '''                assert list(directory.iterdir()) == [child]
+                outputs.append(_output_witness(module, child, plan, outline))
+''',
+    ),
+    *_SELECTED_EXPORT_FAILURE_EDITS,
+)
+TURNOUT_EXPORT_TEST = 'tests/freecad_validate_phase8_turnout_selected_export.py'
+TURNOUT_EXPORT_ORIGINAL_SHA256 = (
+    '3d00a5588090f9ddad9bccee8daed5fea736fa35c1b283741eaa0dd3480c5bc8'
+)
+TURNOUT_EXPORT_DIAGNOSTIC_SHA256 = (
+    '68f091da07bc57295196be1d7f0f456640851313d0fad1cb0f2f17e78ee6ff73'
+)
+TURNOUT_EXPORT_EDITS = (
+    *_SELECTED_EXPORT_SETUP_EDITS,
+    (
+        '                ) = _selected_plan(module, document, directory)\n',
+        '''                ) = _selected_plan(
+                    module, document, directory, atomic=True,
+                )
+                child = pathlib.Path(plan["output_directory"])
+                assert child.parent == directory and not child.exists()
+''',
+    ),
+    _SELECTED_EXPORT_PUBLICATION_EDIT,
+    (
+        '''                hashes, binding = _output_witness(
+                    module, directory, plan, outline, solid,
+                )
+''',
+        '''                assert list(directory.iterdir()) == [child]
+                hashes, binding = _output_witness(
+                    module, child, plan, outline, solid,
+                )
+''',
+    ),
+    *_SELECTED_EXPORT_FAILURE_EDITS,
+)
+_ROUTE_SIGNATURE = (
+    'def _selected_export(module, document, directory):\n',
+    'def _selected_export(module, document, directory, *, atomic=False):\n',
+)
+_ROUTE_OUTPUT = '''    artifact_directory = pathlib.Path(plan["output_directory"]) if atomic else directory
+    if atomic:
+        assert artifact_directory.parent == directory and not artifact_directory.exists()
+'''
+_ROUTE_SUMMARY = (
+    '    evidence["summary"] = summary\n',
+    '''    if atomic:
+        # Hydrated task shapes are live FreeCAD objects, not receipt data.
+        evidence["summary"] = dict(summary, results=[{
+            "path": item["task"]["path"],
+            "format": item["task"]["format"],
+            "success": item["success"],
+            "error": item["error"],
+        } for item in summary["results"]])
+    else:
+        evidence["summary"] = summary
+''',
+)
+_ROUTE_PUBLICATION = (
+    '''    assert summary["successful_files"] == 2, summary
+    assert summary["failed_files"] == 0, summary
+''',
+    '''    assert summary["successful_files"] == 2, summary
+    assert summary["failed_files"] == 0, summary
+    if atomic:
+        assert summary["publication_state"] == "published", summary
+        assert summary["output_directory"] == str(artifact_directory), summary
+        assert list(directory.iterdir()) == [artifact_directory]
+''',
+)
+NATIVE41_EXPORT_EDITS = (
+    _ROUTE_SIGNATURE,
+    (
+        '''        selected_base._selected_plan(module, document, directory)
+    )
+    evidence = {
+''',
+        '''        selected_base._selected_plan(module, document, directory, atomic=atomic)
+    )
+''' + _ROUTE_OUTPUT + '''    evidence = {
+''',
+    ),
+    _ROUTE_SUMMARY,
+    _ROUTE_PUBLICATION,
+    (
+        '''    evidence["content_by_path"] = selected_base._output_witness(
+        module, directory, plan, outline,
+    )
+    snapshot = ordinary_track_export_recipe.export_directory_snapshot(
+        directory
+    )
+''',
+        '''    evidence["content_by_path"] = selected_base._output_witness(
+        module, artifact_directory, plan, outline,
+    )
+    snapshot = ordinary_track_export_recipe.export_directory_snapshot(
+        artifact_directory
+    )
+''',
+    ),
+    (
+        '''                    evidence = _selected_export(
+                        module, export_document, directory,
+                    )
+''',
+        '''                    evidence = _selected_export(
+                        module, export_document, directory, atomic=label == "B16",
+                    )
+''',
+    ),
+)
+STRAIGHT_HOST_EXPORT_EDITS = (
+    (
+        'from tracktemplate import api  # noqa: E402\n',
+        'from tracktemplate import api  # noqa: E402\n'
+        'from tracktemplate.compatibility.selected_export_policy import (  # noqa: E402\n'
+        '    SelectedExportConfiguration,\n'
+        ')\n',
+    ),
+    _ROUTE_SIGNATURE,
+    (
+        '''    records, skipped = module.selected_export_records_for_formats(
+        matching, config,
+    )
+''',
+        '''    if atomic:
+        config = SelectedExportConfiguration(config, {})
+    records, skipped = module.selected_export_records_for_formats(
+        matching, config,
+    )
+''',
+    ),
+    (
+        '''    assert plan["tasks"][0]["format"] == "svg"
+    issues = module.run_production_preflight(
+''',
+        '''    assert plan["tasks"][0]["format"] == "svg"
+''' + _ROUTE_OUTPUT + '''    issues = module.run_production_preflight(
+''',
+    ),
+    _ROUTE_SUMMARY,
+    _ROUTE_PUBLICATION,
+    (
+        '''    evidence.update(_selected_export_output(
+        module, directory, plan, outline, solid,
+    ))
+''',
+        '''    evidence.update(_selected_export_output(
+        module, artifact_directory, plan, outline, solid,
+    ))
+''',
+    ),
+    (
+        '''                    exports[label].append(_selected_export(
+                        module, document, directory,
+                    ))
+''',
+        '''                    exports[label].append(_selected_export(
+                        module, document, directory, atomic=label == "B16",
+                    ))
+''',
+    ),
+)
+SELECTED_EXPORT_REPAIRS = (
+    (
+        'Native 40', NATIVE40_TEST, NATIVE40_ORIGINAL_SHA256,
+        NATIVE40_ASSESSMENT_SHA256, _NATIVE40_EXPORT_EDITS,
+    ),
+    (
+        "Native 41",
+        "tests/freecad_validate_phase8_curved_host_crossover.py",
+        "df580546e3fb3a649b7a1f9fe8d601276aaffbe29eb186a923c9912349699af7",
+        "f22f6d5177a445dd05dd9e8b158516cc9bce679767c712f97b075c4e850f0ed4",
+        NATIVE41_EXPORT_EDITS,
+    ),
+    (
+        "Native 44",
+        "tests/freecad_validate_phase8_straight_host_crossover.py",
+        "36994938a2b0b1f322da146078799cc877c2a25d1d5d1540fc4e12502e3a64c1",
+        "15286a8f9b10663dac5cdf148cb993b5d47188afe39847c32299177316d94f72",
+        STRAIGHT_HOST_EXPORT_EDITS,
+    ),
+    (
+        "Native 45",
+        "tests/freecad_validate_phase8_straight_host_turnout.py",
+        "9a1cd383b7f35cf857c81f3a53ce320db0ee311fe01ceeaaf0dcc5fda77b53aa",
+        "89f4c89f4ff6ad040f37df7d4aee36de943481d8a28f230eff2a546ec4e65139",
+        STRAIGHT_HOST_EXPORT_EDITS,
+    ),
+    (
+        'Native 47', TURNOUT_EXPORT_TEST, TURNOUT_EXPORT_ORIGINAL_SHA256,
+        TURNOUT_EXPORT_DIAGNOSTIC_SHA256, TURNOUT_EXPORT_EDITS,
     ),
 )
 ENTRY_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY='
@@ -406,7 +603,8 @@ def adapt_matrix_tests(manifest, tree):
 
     The series callback retains the original comparisons. Native 22–24
     keep their refusal checks and assert the crossover guard's specific error.
-    Native 40 exercises the accepted atomic selected-export route.
+    Selected-export checks exercise B16 atomic publication with legacy
+    comparison routes intact.
     """
     changed = json.loads(json.dumps(manifest))
     extra_diff = []
@@ -416,13 +614,16 @@ def adapt_matrix_tests(manifest, tree):
     edits[NATIVE22_TEST] = (NATIVE22_ORIGINAL_SHA256, _NATIVE22_REFUSAL_EDITS)
     edits[NATIVE23_TEST] = (NATIVE23_ORIGINAL_SHA256, _NATIVE23_REFUSAL_EDITS)
     edits[NATIVE24_TEST] = (NATIVE24_ORIGINAL_SHA256, _NATIVE24_REFUSAL_EDITS)
-    edits[NATIVE40_TEST] = (NATIVE40_ORIGINAL_SHA256, _NATIVE40_EXPORT_EDITS)
     prepared_pins = {
         NATIVE22_TEST: ('Native 22', NATIVE22_ASSESSMENT_SHA256),
         NATIVE23_TEST: ('Native 23', NATIVE23_ASSESSMENT_SHA256),
         NATIVE24_TEST: ('Native 24', NATIVE24_DIAGNOSTIC_SHA256),
-        NATIVE40_TEST: ('Native 40', NATIVE40_ASSESSMENT_SHA256),
     }
+    for (
+        label, name, original_hash, prepared_hash, replacements
+    ) in SELECTED_EXPORT_REPAIRS:
+        edits[name] = (original_hash, replacements)
+        prepared_pins[name] = (label, prepared_hash)
     for name, (original_hash, replacements) in edits.items():
         row = next(item for item in changed['source_files']
                    if item['path'] == name)
