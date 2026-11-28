@@ -15,11 +15,13 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 from types import MappingProxyType
 import xml.etree.ElementTree as ET
 import zipfile
 
 from tools import compatibility_evidence_output as output
+from tools import hosted_runtime_compatibility as matrix
 from tools import prepare_runtime_assessment as assessment
 from tools import runtime_compatibility_diagnostics as diagnostics
 
@@ -111,6 +113,26 @@ def _read_text(path):
         return output._read(Path(path), MAX_PRIVATE_BYTES).decode("utf-8")
     except UnicodeError as error:
         raise output.EvidenceError("original text encoding differs") from error
+
+
+def _read_diagnostic_text(path):
+    """Diagnostic streams may be empty after a successful original run."""
+    parent = output._open_directory(path.parent)
+    try:
+        descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                             dir_fd=parent)
+        with os.fdopen(descriptor, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            _require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+                     "regular unlinked diagnostic stream required")
+            if info.st_size == 0:
+                _require(stream.read(1) == b"", "diagnostic stream changed on read")
+                return ""
+    except OSError as error:
+        raise output.EvidenceError("diagnostic stream read refused") from error
+    finally:
+        os.close(parent)
+    return _read_text(path)
 
 
 def _inside(value, root):
@@ -206,6 +228,39 @@ def _entry_rows(value, entries):
     return started
 
 
+def _verify_deadline_clearance(path, watchdog):
+    """Verify both original unit readbacks when the stop command exits 5."""
+    reason = "original deadline unit clearance differs"
+    _require(type(watchdog) is str and re.fullmatch(
+        r"tracktemplate-validation-[0-9a-f]{32}", watchdog), reason)
+    receipt = _read_json(path)
+    output._exact(receipt, ("watchdog", "proved", "observations"), reason)
+    readings = receipt["observations"]
+    _require(receipt["watchdog"] == watchdog and receipt["proved"] is True
+             and type(readings) is list and len(readings) == 2, reason)
+    for suffix, reading in zip((".timer", ".service"), readings):
+        unit = watchdog + suffix
+        expected = {"Id": unit, "LoadState": "not-found",
+                    "ActiveState": "inactive", "SubState": "dead", "Job": ""}
+        if suffix == ".service":
+            expected.update(MainPID="0", ControlPID="0", ControlGroup="")
+        command = ["systemctl", "--user", "show", "--all"]
+        for field in expected:
+            command.extend(["-p", field])
+        output._exact(reading, ("command", "returncode", "stdout", "stderr"), reason)
+        _require(reading["command"] == command + [unit]
+                 and type(reading["returncode"]) is int
+                 and reading["returncode"] == 0 and reading["stderr"] == ""
+                 and type(reading["stdout"]) is str, reason)
+        lines = reading["stdout"].splitlines()
+        _require(len(lines) == len(expected) and all("=" in line for line in lines),
+                 reason)
+        values = dict(line.split("=", 1) for line in lines)
+        _require(values.get("LoadState") in ("loaded", "not-found"), reason)
+        expected["LoadState"] = values["LoadState"]
+        _require(values == expected, reason)
+
+
 def _session(directory, entry, tree, manifest, runtime, *, paired=False):
     invocation = _read_json(directory / "invocation.json")
     digest = _source_digest(tree, manifest, entry["path"])
@@ -219,16 +274,25 @@ def _session(directory, entry, tree, manifest, runtime, *, paired=False):
         "original invocation binding differs",
     )
     guard = _read_json(directory / "guard/result.json")
+    clearance = _read_json(directory / "clearance.json")
+    reason = "original process or timer cleanup incomplete"
+    output._exact(clearance, ("complete",), reason)
+    cancellation = guard.get("deadline_cancellation_exit")
     _require(
         guard["status"] == "completed"
         and type(guard["process_exit"]) is int and guard["process_exit"] == 0
         and guard["cleanup_proved"] is True
         and guard["failure_reason"] is None
-        and type(guard["deadline_cancellation_exit"]) is int
-        and guard["deadline_cancellation_exit"] == 0
-        and _read_json(directory / "clearance.json") == {"complete": True},
-        "original process or timer cleanup incomplete",
+        and guard.get("execution_failure_reason") is None
+        and "deadline_cancellation_error" not in guard
+        and "deadline_retained" not in guard
+        and type(cancellation) is int and cancellation in (0, 5)
+        and clearance["complete"] is True,
+        reason,
     )
+    if cancellation == 5:
+        _verify_deadline_clearance(directory / "guard/deadline-clearance.json",
+                                   guard.get("watchdog"))
     text = _read_text(directory / (
         "client.stdout" if entry["kind"] == "gui-client" else "guard/stdout"
     ))
@@ -247,13 +311,20 @@ def _session(directory, entry, tree, manifest, runtime, *, paired=False):
         _require(_read_json(directory / name) == BASE_IDENTITY,
                  "same-run source preservation differs")
     if entry["kind"] == "native":
-        channels = [text]
-        channels.extend(_read_text(directory / name) for name in (
+        streams = {name: _read_diagnostic_text(directory / name) for name in (
             "guard/stderr", "client.stdout", "client.stderr")
-            if (directory / name).exists() or (directory / name).is_symlink())
+            if (directory / name).exists() or (directory / name).is_symlink()}
+        if entry["id"] == "native-07":
+            _require("guard/stderr" in streams, "Native 07 original stderr missing")
+            try:
+                matrix.verify_native07_success(
+                    directory, streams["guard/stderr"])
+            except ValueError as error:
+                raise output.EvidenceError(
+                    "Native 07 original invocation or failure differs") from error
         try:
             diagnostics.verify_private_reports(
-                directory, entry["id"], channels, completed=True)
+                directory, entry["id"], [text, *streams.values()], completed=True)
         except ValueError as error:
             raise output.EvidenceError(
                 "native private original verification failed") from error

@@ -293,7 +293,13 @@ class MatrixTests(unittest.TestCase):
               warnings.catch_warnings()):
             warnings.simplefilter('ignore', ResourceWarning)
             exec(wrapper, {})
-            matrix._verify_native07_invocation(self.work)
+            matrix.verify_native07_success(self.work, stderr.getvalue())
+            for marker in (matrix.NATIVE07_REENTRY_REFUSAL,
+                           matrix.NATIVE07_FIRST_FAILURE,
+                           'TRACKTEMPLATE_NATIVE07_B15_LOAD_EXCEPTION='):
+                with self.subTest(marker=marker), self.assertRaisesRegex(
+                        ValueError, 'Native 07 contains an original failure'):
+                    matrix.verify_native07_success(self.work, marker + '\n')
             with self.assertRaises(SystemExit) as refused:
                 exec(wrapper, {})
         self.assertEqual(refused.exception.code, 1)
@@ -802,7 +808,11 @@ class MatrixTests(unittest.TestCase):
                 text=True, check=False, cwd=kwargs['cwd'],
             )
             (path / 'stdout').write_text(result.stdout)
-            (path / 'stderr').write_text(result.stderr)
+            stderr = result.stderr
+            if path.parent.name == 'native-07-contradictory':
+                stderr += matrix.NATIVE07_FIRST_FAILURE + '{}\n'
+            (path / 'stderr').write_text(stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
             receipt, sample = self.resource_fixture(
                 kwargs['limits'].timeout_seconds)
             (path / 'measurements.jsonl').write_text(json.dumps(sample) + '\n')
@@ -828,12 +838,24 @@ class MatrixTests(unittest.TestCase):
             scoped_stdout, _ = scoped_runner._session(
                 scoped_row, [], self.work / 'native-07',
             )
+            matrix_stdout, _ = runner._session(
+                scoped_row, [], self.work / 'matrix-native-07',
+            )
+            contradiction = self.work / 'native-07-contradictory'
+            with self.assertRaisesRegex(
+                    ValueError, 'Native 07 contains an original failure'):
+                runner._session(scoped_row, [], contradiction)
         self.assertIn('PROOF_PASS', stdout)
-        self.assertEqual(runner.session_count, 1)
+        self.assertEqual(runner.session_count, 2)
+        self.assertEqual(scoped_stdout, matrix_stdout)
         self.assertIn(scoped_row['sentinel'], scoped_stdout)
         self.assertEqual(scoped_runner.session_count, 1)
-        self.assertEqual([name for name, _ in observed],
-                         ['entry.py', 'entry.py', 'entry.FCMacro'])
+        self.assertEqual([name for name, _ in observed], [
+            'entry.py', 'entry.py', 'entry.FCMacro', 'entry.FCMacro',
+            'entry.FCMacro',
+        ])
+        self.assertEqual((contradiction / 'guard/stderr').read_text(),
+                         matrix.NATIVE07_FIRST_FAILURE + '{}\n')
         self.assertTrue(all(end <= deadline.expires for _, end in observed))
         self.assertEqual(json.loads((self.work / 'session/input-before.json')
                                     .read_text()), matrix.identity(base))

@@ -880,6 +880,17 @@ def _verify_native07_invocation(directory):
     require(marker.stat().st_size == 0, 'Native 07 invocation claim differs')
 
 
+def verify_native07_success(directory, stderr):
+    """Require the one-shot claim and no contradictory failure evidence."""
+    _verify_native07_invocation(directory)
+    lines = stderr.splitlines()
+    failure_prefixes = (NATIVE07_FIRST_FAILURE,
+                        'TRACKTEMPLATE_NATIVE07_B15_LOAD_EXCEPTION=')
+    require(NATIVE07_REENTRY_REFUSAL not in lines
+            and not any(line.startswith(failure_prefixes) for line in lines),
+            'Native 07 contains an original failure')
+
+
 def gui_entry(config, launcher_name):
     """Run one original proof while Qt remains responsive in its cgroup."""
     import FreeCAD as App
@@ -1003,7 +1014,8 @@ class MatrixRunner:
         self.native07_once = native07_once
 
     def _session(self, entry, arguments, directory):
-        require(not self.native07_once or entry['id'] == 'native-07',
+        native07 = entry['id'] == 'native-07' and entry['kind'] == 'native'
+        require(not self.native07_once or native07,
                 'Unexpected entry in Native 07 check')
         self.deadline.remaining()
         verify_source_members(self.tree, self.manifest)
@@ -1035,10 +1047,8 @@ class MatrixRunner:
         clean = readiness.child_environment(self.work)
         if entry['kind'] == 'native':
             # FreeCAD imports .py arguments and executes them again on error.
-            macro = directory / ('entry.FCMacro' if self.native07_once
-                                 else 'entry.py')
-            macro.write_text(_native_source(
-                config, native07_once=self.native07_once))
+            macro = directory / ('entry.FCMacro' if native07 else 'entry.py')
+            macro.write_text(_native_source(config, native07_once=native07))
             argv = ['flatpak', 'run', '--command=FreeCADCmd']
             argv += [f'--env={name}={value}' for name, value in clean.items()
                      if name not in ('PATH', 'HOME', 'USER', 'LOGNAME', 'LANG',
@@ -1072,8 +1082,9 @@ class MatrixRunner:
             directory / 'guard/measurements.jsonl').read_text().splitlines()]
         resources = assess_session_resources(result, samples, seconds, clearance)
         write(directory / 'resource-assessment.json', resources)
-        if self.native07_once:
-            _verify_native07_invocation(directory)
+        if native07:
+            stderr = readiness.regular(directory / 'guard/stderr').read_text()
+            verify_native07_success(directory, stderr)
         guard_stdout = (directory / 'guard/stdout').read_text()
         stdout = ((directory / 'client.stdout').read_text()
                   if entry['kind'] == 'gui-client' else guard_stdout)

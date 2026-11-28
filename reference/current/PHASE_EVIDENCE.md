@@ -5606,3 +5606,41 @@ The result for the previous repairs is `2/2`.
 The project owner also gave this instruction.
 
 > Runtime admission and ZY stay blocked.
+
+## Launcher and cleanup checks for the host matrix — 2026-11-28
+
+The full host matrix gave 7 `PASS` results, 1 `FAIL` result and 72 `NOT_RUN` results.
+The full host matrix result stays `FAIL`. [Test 46079529039 on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46079529039)
+
+On GitHub, the `native-07` check with commit `243b03bb1923f317eb32a804c083bff8b321906a` gave a `PASS` result.
+FreeCAD started the test one time through `entry.FCMacro`.
+The independent review included the test output, cleanup and the two files from GitHub.
+An independent check gave a `PASS` result for the copy. [Test 46144664431 on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46144664431)
+
+The full host matrix uses this launcher for `native-07`.
+The `seal` command makes sure that the test starts one time.
+It rejects evidence with a diagnostic that the launcher writes for an error.
+The `guard/stderr` file from the test on GitHub contained 0 bytes.
+The `seal` command accepts a regular `guard/stderr` file with 0 bytes.
+The `seal` command rejects a symbolic link or a file of a different type.
+A `PASS` result must have the `Phase 3 transition routing FreeCAD smoke test passed` line.
+
+In each of the two tests on GitHub, `systemctl stop` gave exit code `5`.
+The two records from `systemctl show` contain `ActiveState=inactive`, `SubState=dead` and `Job=`.
+The `.service` record also contains `MainPID=0`, `ControlPID=0` and `ControlGroup=`.
+
+The `seal` command accepts code `5` only with the two applicable records in `guard/deadline-clearance.json`.
+The `.timer` and `.service` names must agree with the `watchdog` field in `guard/result.json`.
+The `seal` command also makes sure that each record shows the necessary status.
+The check for process cleanup stays the same.
+
+The tests in standalone Python give `PASS` results for the launcher and the cleanup checks.
+The checks reject evidence with a missing record or a record that shows `ActiveState=active`.
+
+The project owner gave this instruction.
+
+> Next, carry the proven launcher into the full matrix and resolve its timer-cleanup check before seeking matrix approval. Runtime admission and ZY modelling remain blocked
+
+The previous `FAIL` results and the `2/2` result for the previous repairs stay the same.
+The project owner must approve a new full host matrix test.
+The host profile, process limits and data conditions stay the same. [D-P9-023 limits](#runtime-compatibility-output-handling-panel)

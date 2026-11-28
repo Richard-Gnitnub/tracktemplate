@@ -614,7 +614,8 @@ def _verify_native07(work, manifest):
     entry, = matrix.selected_entries(capsule, matrix.NATIVE07_STAGE)
     directory = work / NATIVE07_RELATIVE
     private_directory(directory)
-    matrix._verify_native07_invocation(directory)
+    stderr = public_bytes(directory / 'guard/stderr').decode('utf-8')
+    matrix.verify_native07_success(directory, stderr)
     source, = [row['assessment'] for row in manifest['source_files']
                if row['path'] == entry['path']]
     rows = strict_json(public_bytes(work / 'evidence/matrix-entries.json'))
@@ -663,12 +664,6 @@ def _verify_native07(work, manifest):
             'id': entry['id'], 'sha256': source['sha256'], 'run_name': '__main__',
         }], 'Native 07 actual main invocation differs')
         matrix.validate_entry(entry, result, stdout)
-    stderr = public_bytes(guard / 'stderr').decode('utf-8').splitlines()
-    failure_prefixes = (matrix.NATIVE07_FIRST_FAILURE,
-                        'TRACKTEMPLATE_NATIVE07_B15_LOAD_EXCEPTION=')
-    require(matrix.NATIVE07_REENTRY_REFUSAL not in stderr
-            and not any(line.startswith(failure_prefixes) for line in stderr),
-            'Native 07 contains an original failure')
     require(strict_json(public_bytes(directory / 'clearance.json'))
             == {'complete': True}, 'Native 07 session clearance differs')
 

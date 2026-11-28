@@ -91,6 +91,10 @@ class ObservationTests(unittest.TestCase):
                        if entry["kind"] == "gui-client" else text)
         (directory / "guard/stdout").write_text(parent_text)
         (directory / "client.stdout").write_text(text)
+        if entry["kind"] == "native":
+            (directory / "guard/stderr").touch()
+        if entry["id"] == "native-07":
+            (directory / matrix._NATIVE07_INVOCATION_CLAIM).touch()
         return directory
 
     def run_session(self, directory=None, entry=None):
@@ -149,10 +153,107 @@ class ObservationTests(unittest.TestCase):
         path.write_text(original)
         guard = json.loads((directory / "guard/result.json").read_text())
         for change in ({"process_exit": True}, {"cleanup_proved": False},
-                       {"deadline_cancellation_exit": 1}):
+                       {"deadline_cancellation_exit": 1},
+                       {"deadline_cancellation_exit": False},
+                       {"deadline_cancellation_exit": 0.0}):
             write(directory / "guard/result.json", dict(guard, **change))
             with self.assertRaises(output.EvidenceError):
                 self.run_session()
+
+    def test_code_five_requires_both_exact_deadline_units_to_be_clear(self):
+        directory = self.session(self.entry)
+        watchdog = "tracktemplate-validation-" + "a" * 32
+        result_path = directory / "guard/result.json"
+        result = json.loads(result_path.read_text())
+        result.update(deadline_cancellation_exit=5, watchdog=watchdog)
+        write(result_path, result)
+        path = directory / "guard/deadline-clearance.json"
+        with self.assertRaises(output.EvidenceError):
+            self.run_session()
+        receipt = {"watchdog": watchdog, "proved": True, "observations": []}
+        for kind in ("timer", "service"):
+            unit = watchdog + "." + kind
+            properties = {"Id": unit, "LoadState": "not-found",
+                          "ActiveState": "inactive", "SubState": "dead", "Job": ""}
+            if kind == "service":
+                properties.update(MainPID="0", ControlPID="0", ControlGroup="")
+            command = ["systemctl", "--user", "show", "--all"]
+            for name in properties:
+                command.extend(["-p", name])
+            receipt["observations"].append({
+                "command": command + [unit], "returncode": 0, "stderr": "",
+                "stdout": "".join(f"{key}={value}\n"
+                                  for key, value in reversed(properties.items())),
+            })
+        write(path, receipt)
+        self.assertIn(self.entry["sentinel"], self.run_session()[0])
+        for mutation in (
+                lambda value: value.update(proved=1),
+                lambda value: value.update(watchdog=watchdog + "x"),
+                lambda value: value["observations"].pop(),
+                lambda value: value["observations"][0]["command"].pop(),
+                lambda value: value["observations"][0].update(returncode=False),
+                lambda value: value["observations"][1].update(returncode=5),
+                lambda value: value["observations"][1].update(stderr="refused"),
+                lambda value: value["observations"][0].update(
+                    stdout=value["observations"][0]["stdout"].replace(
+                        "ActiveState=inactive", "ActiveState=active")),
+                lambda value: value["observations"][1].update(
+                    stdout=value["observations"][1]["stdout"].replace("MainPID=0", "MainPID=10")),
+                lambda value: value["observations"][1].update(
+                    stdout=value["observations"][1]["stdout"] + "Job=\n")):
+            changed = copy.deepcopy(receipt)
+            mutation(changed)
+            write(path, changed)
+            with self.subTest(receipt=changed), self.assertRaises(output.EvidenceError):
+                self.run_session()
+        write(path, receipt)
+        for value in (False, 1):
+            write(directory / "clearance.json", {"complete": value})
+            with self.assertRaises(output.EvidenceError):
+                self.run_session()
+        write(directory / "clearance.json", {"complete": True})
+        for change in ({"deadline_cancellation_error": "failed"},
+                       {"deadline_retained": True},
+                       {"execution_failure_reason": "failed"}):
+            write(result_path, dict(result, **change))
+            with self.assertRaises(output.EvidenceError):
+                self.run_session()
+
+    def test_native07_seal_rechecks_claim_and_failure_witnesses(self):
+        entry = self.capsule["native_entries"][6]
+        self.assertEqual(entry["id"], "native-07")
+        directory = self.session(entry)
+        self.assertIn(entry["sentinel"], self.run_session(entry=entry)[0])
+        stderr = directory / "guard/stderr"
+        for line in (matrix.NATIVE07_FIRST_FAILURE + "{}",
+                     "TRACKTEMPLATE_NATIVE07_B15_LOAD_EXCEPTION={}",
+                     matrix.NATIVE07_REENTRY_REFUSAL):
+            stderr.write_text(line + "\n")
+            with self.subTest(line=line), self.assertRaises(output.EvidenceError):
+                self.run_session(entry=entry)
+        stderr.write_text("")
+        stderr.unlink()
+        with self.assertRaises(output.EvidenceError):
+            self.run_session(entry=entry)
+        empty = stderr.with_name("empty")
+        empty.touch()
+        stderr.symlink_to(empty)
+        with self.assertRaises(output.EvidenceError):
+            self.run_session(entry=entry)
+        stderr.unlink()
+        os.link(empty, stderr)
+        with self.assertRaises(output.EvidenceError):
+            self.run_session(entry=entry)
+        stderr.unlink()
+        stderr.touch()
+        (directory / matrix._NATIVE07_REFUSAL_WITNESS).touch()
+        with self.assertRaises(output.EvidenceError):
+            self.run_session(entry=entry)
+        (directory / matrix._NATIVE07_REFUSAL_WITNESS).unlink()
+        (directory / matrix._NATIVE07_INVOCATION_CLAIM).unlink()
+        with self.assertRaises(output.EvidenceError):
+            self.run_session(entry=entry)
 
     def test_session_does_not_accept_inferred_runtime_or_source_identity(self):
         directory = self.session(self.entry)
