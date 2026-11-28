@@ -534,15 +534,15 @@ class MatrixTests(unittest.TestCase):
             str(self.work / 'straight.json'), '--headless-receipt',
             str(self.work / 'native.json')])
 
-    def test_matrix_adaptation_keeps_series_and_repairs_native22_refusal(self):
+    def test_matrix_adaptation_keeps_series_and_repairs_generate_refusals(self):
         manifest = {'source_files': []}
         tree = self.work / 'assessment'
         (tree / '_assessment').mkdir(parents=True)
         (tree / '_assessment/adaptations.diff').write_text('')
         originals = {}
-        native = next(row for row in self.capsule['native_entries']
-                      if row['id'] == 'native-22')
-        source_pins = [*matrix.SERIES.values(), (native['path'], native['sha256'])]
+        native = {row['path']: row['sha256'] for row in self.capsule['native_entries']
+                  if row['id'] in ('native-22', 'native-23')}
+        source_pins = [*matrix.SERIES.values(), *native.items()]
         for name, expected_hash in source_pins:
             path = tree / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -550,7 +550,7 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(raw).hexdigest(), expected_hash)
             path.write_bytes(raw)
             original = matrix.identity(path)
-            if name == native['path']:
+            if name in native:
                 raw = raw.replace(matrix.assessment.PREVIOUS_114.encode(),
                                   matrix.assessment.CANDIDATE_PROFILE.encode(), 1)
                 path.write_bytes(raw)
@@ -566,20 +566,29 @@ class MatrixTests(unittest.TestCase):
             before = ast.parse(originals[row['path']])
             after = ast.parse((tree / row['path']).read_text())
             self.assertTrue(row['adapted'])
-            if row['path'] == native['path']:
-                self.assertEqual(row['assessment'], matrix.identity(tree / native['path']))
+            if row['path'] in native:
+                self.assertEqual(row['assessment'], matrix.identity(tree / row['path']))
                 imported = next(node for node in after.body
                                 if isinstance(node, ast.ImportFrom)
                                 and any(alias.name == 'crossover_dependent_recalculation'
                                         for alias in node.names))
                 after.body.remove(imported)
-                restored = next(index for index, node in enumerate(after.body)
+                original_body, adapted_body = before.body, after.body
+                if row['path'] == matrix.NATIVE23_TEST:
+                    original_body, adapted_body = (
+                        next(node.body for node in syntax.body
+                             if isinstance(node, ast.For)
+                             and isinstance(node.target, ast.Name)
+                             and node.target.id == 'caller_name')
+                        for syntax in (before, after)
+                    )
+                restored = next(index for index, node in enumerate(adapted_body)
                                 if isinstance(node, ast.Try))
-                handler, = after.body[restored].handlers
+                handler, = adapted_body[restored].handlers
                 self.assertEqual(ast.unparse(handler.type),
                                  'crossover.CrossoverDependentRecalculationError')
                 self.assertIn('the inherited Generate caller changed', ast.unparse(handler))
-                after.body[restored] = before.body[restored]
+                adapted_body[restored] = original_body[restored]
                 self.assertEqual(ast.dump(before), ast.dump(after))
                 continue
             for node in ast.walk(before):
@@ -591,13 +600,18 @@ class MatrixTests(unittest.TestCase):
                     node.func = ast.Name(id='_hosted_route', ctx=ast.Load())
             self.assertEqual(ast.dump(before), ast.dump(after))
 
-        for name, source in originals.items():
-            (tree / name).write_text(source)
-        path = tree / native['path']
-        path.write_text(originals[native['path']] + '\n# Drift\n')
-        manifest['source_files'][-1]['assessment'] = matrix.identity(path)
-        with self.assertRaisesRegex(ValueError, 'Native 22 prepared source changed'):
-            matrix.adapt_matrix_tests(manifest, tree)
+        for test, label in ((matrix.NATIVE22_TEST, 'Native 22'),
+                            (matrix.NATIVE23_TEST, 'Native 23')):
+            for name, source in originals.items():
+                (tree / name).write_text(source)
+            path = tree / test
+            path.write_text(originals[test] + '\n# Drift\n')
+            row = next(item for item in manifest['source_files'] if item['path'] == test)
+            previous = row['assessment']
+            row['assessment'] = matrix.identity(path)
+            with self.assertRaisesRegex(ValueError, label + ' prepared source changed'):
+                matrix.adapt_matrix_tests(manifest, tree)
+            row['assessment'] = previous
 
     def test_assessment_imports_reject_cached_checkout_modules_and_restore(self):
         root = self.work / 'assessment'

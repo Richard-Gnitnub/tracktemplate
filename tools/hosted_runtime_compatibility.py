@@ -22,6 +22,7 @@ import signal
 import stat
 import subprocess
 import sys
+from textwrap import indent
 import time
 import traceback
 from unittest.mock import patch
@@ -134,14 +135,31 @@ NATIVE22_ORIGINAL_SHA256 = (
 NATIVE22_ASSESSMENT_SHA256 = (
     '33a68430a521d3f11198930c335d89274148dd6153071b9321703ec65bf562fc'
 )
+NATIVE23_TEST = 'tests/freecad_validate_phase7_concentric_core.py'
+NATIVE23_ORIGINAL_SHA256 = (
+    'ae6d2f55f6d6db888ba0eaf3cce7e160f87ab01aa8d33fa41e7ab763d398f757'
+)
+NATIVE23_ASSESSMENT_SHA256 = (
+    'c02861b1368c07436ea5007100b28d0965f5e762247fac3ea21563c02f90679a'
+)
+_CROSSOVER_GUARD_IMPORT = (
+    'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n',
+    'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n'
+    'from tracktemplate.compatibility import (  # noqa: E402\n'
+    '    crossover_dependent_recalculation as crossover,\n'
+    ')\n',
+)
+_DETACHED_GENERATE_REFUSAL = '''try:
+    transition_workflow.ModularTransitionWorkflowSession(host, functions)
+except crossover.CrossoverDependentRecalculationError as error:
+    assert str(error) == (
+        "Crossover dependent recalculation: the inherited Generate caller changed"
+    )
+else:
+    raise AssertionError("Expected refusal of the detached Generate caller")
+'''
 _NATIVE22_REFUSAL_EDITS = (
-    (
-        'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n',
-        'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n'
-        'from tracktemplate.compatibility import (  # noqa: E402\n'
-        '    crossover_dependent_recalculation as crossover,\n'
-        ')\n',
-    ),
+    _CROSSOVER_GUARD_IMPORT,
     (
         '''proof.core_proof.centre_proof._expect_error(
     lambda: transition_workflow.ModularTransitionWorkflowSession(
@@ -150,15 +168,20 @@ _NATIVE22_REFUSAL_EDITS = (
     "caller 'run_macro' is unavailable",
 )
 ''',
-        '''try:
-    transition_workflow.ModularTransitionWorkflowSession(host, functions)
-except crossover.CrossoverDependentRecalculationError as error:
-    assert str(error) == (
-        "Crossover dependent recalculation: the inherited Generate caller changed"
+        _DETACHED_GENERATE_REFUSAL,
+    ),
+)
+_NATIVE23_REFUSAL_EDITS = (
+    _CROSSOVER_GUARD_IMPORT,
+    (
+        '''    core_proof.centre_proof._expect_error(
+        lambda: transition_workflow.ModularTransitionWorkflowSession(
+            host, functions,
+        ),
+        "caller " + repr(caller_name) + " is unavailable",
     )
-else:
-    raise AssertionError("Expected refusal of the detached Generate caller")
 ''',
+        indent(_DETACHED_GENERATE_REFUSAL, '    '),
     ),
 )
 ENTRY_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY='
@@ -240,10 +263,10 @@ def selected_entries(capsule, stage):
 
 
 def adapt_matrix_tests(manifest, tree):
-    """Apply the exact series launch and Native 22 test corrections.
+    """Apply the exact series launch and detached Generate test corrections.
 
-    The series callback retains the original comparisons. Native 22 keeps
-    its detached-caller refusal check and asserts the guard's specific error.
+    The series callback retains the original comparisons. Native 22 and 23
+    keep their refusal checks and assert the crossover guard's specific error.
     """
     changed = json.loads(json.dumps(manifest))
     extra_diff = []
@@ -251,6 +274,11 @@ def adapt_matrix_tests(manifest, tree):
     edits = {name: (original_hash, launch_edit)
              for name, original_hash in SERIES.values()}
     edits[NATIVE22_TEST] = (NATIVE22_ORIGINAL_SHA256, _NATIVE22_REFUSAL_EDITS)
+    edits[NATIVE23_TEST] = (NATIVE23_ORIGINAL_SHA256, _NATIVE23_REFUSAL_EDITS)
+    refusal_pins = {
+        NATIVE22_TEST: ('Native 22', NATIVE22_ASSESSMENT_SHA256),
+        NATIVE23_TEST: ('Native 23', NATIVE23_ASSESSMENT_SHA256),
+    }
     for name, (original_hash, replacements) in edits.items():
         row = next(item for item in changed['source_files']
                    if item['path'] == name)
@@ -259,9 +287,10 @@ def adapt_matrix_tests(manifest, tree):
         path = Path(tree) / name
         require(identity(path) == row['assessment'],
                 'Matrix adaptation assessment source changed: ' + name)
-        if name == NATIVE22_TEST:
-            require(row['assessment']['sha256'] == NATIVE22_ASSESSMENT_SHA256,
-                    'Native 22 prepared source changed')
+        if name in refusal_pins:
+            label, prepared_hash = refusal_pins[name]
+            require(row['assessment']['sha256'] == prepared_hash,
+                    label + ' prepared source changed')
         before = path.read_text()
         after = before
         for expected, replacement in replacements:
