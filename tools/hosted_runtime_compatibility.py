@@ -127,6 +127,40 @@ SERIES = {
         'b8fc72c5c1e21de5f3423081a9d046b896670ace8988d2a5ac161e997b9ee99c',
     ),
 }
+NATIVE22_TEST = 'tests/freecad_validate_phase7_common_straight_extensions.py'
+NATIVE22_ORIGINAL_SHA256 = (
+    '575fde15ff2f90e894533c8f1d0ff1f627b3c05a2cb98c946ae12d70a1b50523'
+)
+NATIVE22_ASSESSMENT_SHA256 = (
+    '33a68430a521d3f11198930c335d89274148dd6153071b9321703ec65bf562fc'
+)
+_NATIVE22_REFUSAL_EDITS = (
+    (
+        'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n',
+        'from tracktemplate.compatibility import b15_workflow_host  # noqa: E402\n'
+        'from tracktemplate.compatibility import (  # noqa: E402\n'
+        '    crossover_dependent_recalculation as crossover,\n'
+        ')\n',
+    ),
+    (
+        '''proof.core_proof.centre_proof._expect_error(
+    lambda: transition_workflow.ModularTransitionWorkflowSession(
+        host, functions,
+    ),
+    "caller 'run_macro' is unavailable",
+)
+''',
+        '''try:
+    transition_workflow.ModularTransitionWorkflowSession(host, functions)
+except crossover.CrossoverDependentRecalculationError as error:
+    assert str(error) == (
+        "Crossover dependent recalculation: the inherited Generate caller changed"
+    )
+else:
+    raise AssertionError("Expected refusal of the detached Generate caller")
+''',
+    ),
+)
 ENTRY_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY='
 DONE_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY_COMPLETE'
 SENTINEL = 'TRACKTEMPLATE_RUNTIME_COMPATIBILITY_MATRIX_PASS'
@@ -205,28 +239,35 @@ def selected_entries(capsule, stage):
     return rows
 
 
-def adapt_series(manifest, tree):
-    """Replace two exact launch sites; retain their original comparisons.
+def adapt_matrix_tests(manifest, tree):
+    """Apply the exact series launch and Native 22 test corrections.
 
-    The callback is supplied only when the controller invokes these exact
-    series. It validates every command argument before starting a session.
-    No subprocess module or client implementation is monkeypatched.
+    The series callback retains the original comparisons. Native 22 keeps
+    its detached-caller refusal check and asserts the guard's specific error.
     """
     changed = json.loads(json.dumps(manifest))
     extra_diff = []
-    for name, original_hash in SERIES.values():
+    launch_edit = (('completed = subprocess.run(', 'completed = _hosted_route('),)
+    edits = {name: (original_hash, launch_edit)
+             for name, original_hash in SERIES.values()}
+    edits[NATIVE22_TEST] = (NATIVE22_ORIGINAL_SHA256, _NATIVE22_REFUSAL_EDITS)
+    for name, (original_hash, replacements) in edits.items():
         row = next(item for item in changed['source_files']
                    if item['path'] == name)
         require(row['original']['sha256'] == original_hash,
-                'Series original source changed')
+                'Matrix adaptation original source changed: ' + name)
         path = Path(tree) / name
-        before = path.read_text()
         require(identity(path) == row['assessment'],
-                'Series assessment source changed')
-        require(before.count('completed = subprocess.run(') == 1,
-                'Series launch site differs')
-        after = before.replace('completed = subprocess.run(',
-                               'completed = _hosted_route(', 1)
+                'Matrix adaptation assessment source changed: ' + name)
+        if name == NATIVE22_TEST:
+            require(row['assessment']['sha256'] == NATIVE22_ASSESSMENT_SHA256,
+                    'Native 22 prepared source changed')
+        before = path.read_text()
+        after = before
+        for expected, replacement in replacements:
+            require(after.count(expected) == 1,
+                    'Matrix adaptation site differs: ' + name)
+            after = after.replace(expected, replacement, 1)
         path.write_text(after)
         row['assessment'] = identity(path)
         row['adapted'] = True
@@ -257,7 +298,7 @@ def prepare_matrix(source_root, decision_capsule, base_fixture, destination):
     manifest = assessment.prepare_assessment(
         source_root, decision_capsule, base_fixture, destination / 'assessment')
     write(destination / 'original-assessment-manifest.json', manifest)
-    manifest = adapt_series(manifest, destination / 'assessment')
+    manifest = adapt_matrix_tests(manifest, destination / 'assessment')
     manifest, diagnostic_receipt = diagnostics.adapt_diagnostics(
         destination / 'assessment', manifest)
     write(destination / 'diagnostic-preparation.json', diagnostic_receipt)
