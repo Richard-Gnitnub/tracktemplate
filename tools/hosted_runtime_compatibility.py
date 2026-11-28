@@ -1681,6 +1681,8 @@ class MatrixRunner:
                       time.monotonic() + seconds)
         source = self.tree / entry['path']
         fixture_environment = {diagnostics.SESSION_ENV: str(directory)}
+        if entry['id'] in ('native-41', 'native-42'):
+            fixture_environment['TRACKTEMPLATE_CURVED_FIXTURE'] = str(self.base)
         if self.straight is not None:
             fixture_environment.update({
                 'TRACKTEMPLATE_STRAIGHT_TURNOUT_FIXTURE': str(self.straight),

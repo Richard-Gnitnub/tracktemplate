@@ -951,6 +951,14 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(kwargs['limits'].memory_max_mib, 4096)
             self.assertTrue(kwargs['isolate_profile'])
             path = kwargs['evidence_dir']
+            invocation = json.loads((path.parent / 'invocation.json').read_text())
+            expected_environment = {
+                matrix.diagnostics.SESSION_ENV: str(path.parent),
+            }
+            if invocation['id'] in ('native-41', 'native-42'):
+                expected_environment['TRACKTEMPLATE_CURVED_FIXTURE'] = str(base)
+            self.assertEqual(invocation['fixture_environment'],
+                             expected_environment)
             path.mkdir()
             result = subprocess.run(
                 [sys.executable, '-I', '-B', argv[-1]], capture_output=True,
@@ -980,6 +988,10 @@ class MatrixTests(unittest.TestCase):
             stack.enter_context(patch.object(matrix.readiness,
                 'child_environment', return_value={}))
             stdout, _ = runner._session(row, [], self.work / 'session')
+            for entry_id in ('native-41', 'native-42'):
+                with self.subTest(entry_id=entry_id):
+                    runner._session(dict(row, id=entry_id), [],
+                                    self.work / entry_id)
             with self.assertRaisesRegex(
                     ValueError, 'required original diagnostic reports'):
                 runner._session(dict(row, id='native-24'), [],
@@ -995,13 +1007,13 @@ class MatrixTests(unittest.TestCase):
                     ValueError, 'Native 07 contains an original failure'):
                 runner._session(scoped_row, [], contradiction)
         self.assertIn('PROOF_PASS', stdout)
-        self.assertEqual(runner.session_count, 2)
+        self.assertEqual(runner.session_count, 4)
         self.assertEqual(scoped_stdout, matrix_stdout)
         self.assertIn(scoped_row['sentinel'], scoped_stdout)
         self.assertEqual(scoped_runner.session_count, 1)
         self.assertEqual([name for name, _ in observed], [
-            'entry.py', 'entry.py', 'entry.FCMacro', 'entry.FCMacro',
-            'entry.FCMacro',
+            'entry.py', 'entry.py', 'entry.py', 'entry.py',
+            'entry.FCMacro', 'entry.FCMacro', 'entry.FCMacro',
         ])
         self.assertEqual((contradiction / 'guard/stderr').read_text(),
                          matrix.NATIVE07_FIRST_FAILURE + '{}\n')
