@@ -1432,7 +1432,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ('D-P9-030',
          'f7a0c63cb29a85ad3788973b36f389292d3c9d02b2a42189d74142b4643ee6a4'),
         ('D-P9-031',
-         '8c33ef5eeb8be84dd90a170912b43a1e90ae30f119e45eb36f9d9fab268f5752'),
+         '8fdc10bc48ea76f49b1807a07e0d19a2eb0df1b172f50b287678bb0333468de0'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8114,7 +8114,7 @@ def _validate_dp9_031_construction(evidence: str, record: dict) -> None:
         and evidence.count("## " + heading + "\n") == 1
         and evidence.count('<a id="to-zy-native-construction-panel"></a>') == 1
         and hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
-        == "ba742b512c643a2f2ed5fe0a7931ed47156ad5c77e4a17fa3beebffbdb33d874",
+        == "3c6213c12761041a67e70b17c0492f9059a21bba89a329d90c15c2cb4435c3b2",
         "D-P9-031 construction authority or boundaries drifted",
     )
 
@@ -8230,7 +8230,7 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
         (17, 'D-P9-030',
          '8b32204e2af939732a8a1e070eb685e29aed96268e4cc45ce81c825b8dab0194'),
         (18, 'D-P9-031',
-         '8d932dc9f671a01fca251e96b5263d15b0644a1702367fe23c7985af2a8b773a'),
+         '5f3ec4cfc1644f67d1f2cc32dc4730edb93643c00bfe5c6476be25d76d163e96'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
