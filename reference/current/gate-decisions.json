@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "current_phase": 9,
-  "updated_on": "2026-11-13",
+  "updated_on": "2026-11-28",
   "decisions": [
     {
       "id": "D-P6-008",
@@ -189,6 +189,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#to-zy-handling-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#to-zy-handling-panel"
+    },
+    {
+      "id": "D-P9-030",
+      "decided_on": "2026-11-28",
+      "status": "Accepted",
+      "decision": "The project owner authorises the exact replacement for ZY on GitHub only. The FreeCAD application commit is b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811. The KDE 6.11 runtime commit is 2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d.\n\nDo one readiness check for to-zy-generation. Use only run attempt 1. Before the check starts, get an independent review of the source. Make sure that CI gives a PASS result for the same source. An independent reviewer must verify the separate backup before the check starts.\n\nUse the 71 approved inputs and the limits in D-P9-022. Check the Flatpak commits, the compiler and the input identities. Check the host profile in an empty FreeCAD session. Check cleanup after the session. Stop after an independent reviewer verifies the result and the separate copy.",
+      "authority": "I authorise the exact replacement for ZY on GitHub only. Record the decision and get independent review. Run one ZY generation readiness check once CI and preservation pass. Keep existing limits. No retry, matrix or construction yet.",
+      "exclusions": "Use the default compatibility contract for other operations. Use the limits in D-P9-022 for source data, output and how long the project keeps the result. This decision gives no authority to repeat the check, run the host matrix, construct a model or place a model. This decision does not qualify a host profile for general use or accept a phase exit.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#to-zy-replacement-readiness-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#to-zy-replacement-readiness-panel"
     }
   ]
 }

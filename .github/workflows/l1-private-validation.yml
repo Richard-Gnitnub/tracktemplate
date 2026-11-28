@@ -76,7 +76,7 @@ jobs:
           exec >> "$l1_work/evidence/prepare.log" 2>&1
           python3 tools/hosted_l1_private_validation.py prepare
 
-      - name: Install the unchanged qualified runtime
+      - name: Install the exact runtime for the reviewed stage
         id: install
         timeout-minutes: 9
         shell: bash
@@ -99,17 +99,24 @@ jobs:
           fi
           sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system --noninteractive -y flathub app/org.freecad.FreeCAD/x86_64/stable runtime/org.kde.Platform/x86_64/6.11
+          app_commit=e63d66825c4daf9adb09283488c2bc2ace92ed8b24bcf81666933226ed082fd4
+          runtime_commit=fe192771c0992ad873e6a9ccc6e4f087c76314ce5ced165650cc7ea045a6bbaa
+          if [ "$TRACKTEMPLATE_NATIVE_WORKLOAD" = to-zy-generation ] && [ "$L1_STAGE" = readiness ]; then
+            zy_pins="$(python3 tools/hosted_to_zy_generation.py readiness-runtime-pins "$l1_work")"
+            read -r app_commit runtime_commit <<< "$zy_pins"
+            test "${#app_commit}" -eq 64 && test "${#runtime_commit}" -eq 64 || exit 1
+          fi
           if [ "$TRACKTEMPLATE_NATIVE_WORKLOAD" = to-zy-generation ]; then
             zy_download_start="$(date +%s%6N)"
             trap 'zy_download_status=$?; trap - ERR; python3 tools/hosted_to_zy_generation.py runtime-download-failure "$l1_work" "$zy_download_start" || :; exit "$zy_download_status"' ERR
           fi
-          sudo flatpak update --system --noninteractive -y --no-related --no-deps --commit=e63d66825c4daf9adb09283488c2bc2ace92ed8b24bcf81666933226ed082fd4 app/org.freecad.FreeCAD/x86_64/stable
+          sudo flatpak update --system --noninteractive -y --no-related --no-deps --commit="$app_commit" app/org.freecad.FreeCAD/x86_64/stable
           if [ "$TRACKTEMPLATE_NATIVE_WORKLOAD" = to-zy-generation ]; then
             trap - ERR
             zy_download_start="$(date +%s%6N)"
             trap 'zy_download_status=$?; trap - ERR; python3 tools/hosted_to_zy_generation.py runtime-download-failure "$l1_work" "$zy_download_start" || :; exit "$zy_download_status"' ERR
           fi
-          sudo flatpak update --system --noninteractive -y --no-related --no-deps --commit=fe192771c0992ad873e6a9ccc6e4f087c76314ce5ced165650cc7ea045a6bbaa runtime/org.kde.Platform/x86_64/6.11
+          sudo flatpak update --system --noninteractive -y --no-related --no-deps --commit="$runtime_commit" runtime/org.kde.Platform/x86_64/6.11
           if [ "$TRACKTEMPLATE_NATIVE_WORKLOAD" = to-zy-generation ]; then
             trap - ERR
           fi

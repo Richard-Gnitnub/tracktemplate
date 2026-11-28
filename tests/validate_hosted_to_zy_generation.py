@@ -578,11 +578,58 @@ class ZyGenerationControls(unittest.TestCase):
             ("stage", "native"),
             ("compiler", {}),
             ("evidence_sha256", "0" * 64),
+            ("runtime_profile_id", g.READINESS_PROFILE),
         ):
             with self.subTest(field=field):
                 changed = dict(record, **{field: value})
                 with self.assertRaises(ValueError):
                     g.validate_readiness(changed, control, 22)
+
+    def test_replacement_runtime_is_exact_and_not_ordinary_qualified(self):
+        from tracktemplate import bootstrap
+
+        g = self.generation
+        record = {
+            "freecad": {
+                "available": True,
+                "version_info": [1, 1, 4],
+                "opencascade_version": "7.8.1",
+                "qt_binding": "PySide6",
+                "qt_version": "6.11.3",
+                "pyside_version": "6.11.3",
+                "coin_version": "SIM Coin 4.0.10",
+            },
+            "python": {
+                "implementation": "CPython", "version_info": [3, 13, 16],
+            },
+            "platform": {
+                "system": "Linux", "machine": "x86_64",
+                "packaging": "flatpak", "flatpak_id": "org.freecad.FreeCAD",
+            },
+        }
+        canonical = ROOT / "reference/contracts/phase1-compatibility.json"
+        evaluation = bootstrap.evaluate_runtime(
+            record, bootstrap.load_contract(canonical),
+        )
+        self.assertEqual(evaluation["status"], "unqualified")
+        with self.assertRaises(bootstrap.RuntimeQualificationError):
+            bootstrap.require_qualified_runtime(canonical, record)
+        result = g.verify_readiness_runtime(record, evaluation)
+        self.assertEqual(result["profile_id"], g.READINESS_PROFILE)
+        self.assertEqual(len(result["observed"]), 12)
+        self.assertEqual(result["ordinary_status"], "unqualified")
+        for field, value in (
+            ("qt_version", "6.11.2"),
+            ("version_info", [True, 1, 4]),
+            ("available", 1),
+        ):
+            with self.subTest(field=field):
+                changed = deepcopy(record)
+                changed["freecad"][field] = value
+                with self.assertRaises(ValueError):
+                    g.verify_readiness_runtime(changed, evaluation)
+        with self.assertRaises(ValueError):
+            g.verify_readiness_runtime(record, {"status": "qualified"})
 
     def test_failure_projection_preserves_only_first_failed_raw_request(self):
         g = self.generation
@@ -707,6 +754,7 @@ class ZyGenerationControls(unittest.TestCase):
             "compiler": None,
             "compiler_record_asset": None,
             "readiness_review": None,
+            "runtime_readiness_decision_sha256": g.READINESS_DECISION_SHA256,
         }
 
     def test_exact_owner_source_archive_and_serial_contract(self):
@@ -720,6 +768,7 @@ class ZyGenerationControls(unittest.TestCase):
             (("manifest_sha256",), "1" * 64),
             (("entry_sha256",), "2" * 64),
             (("handling_decision", "sha256"), "3" * 64),
+            (("runtime_readiness_decision_sha256",), "3" * 64),
             (("input_archive", "sha256"), "4" * 64),
             (("input_archive", "bytes"), g.ARCHIVE_BYTES + 1),
             (("recovery", "source_commit"), "5" * 40),
@@ -745,6 +794,13 @@ class ZyGenerationControls(unittest.TestCase):
         changed["control_files_sha256"].pop(g.CONTROL_FILES[-1])
         with self.assertRaises(ValueError):
             g.validate_control(changed, "readiness", environment)
+        changed = dict(control)
+        del changed["runtime_readiness_decision_sha256"]
+        with self.assertRaises(ValueError):
+            g.validate_control(changed, "readiness", environment)
+        changed = dict(control, stage="native", limits=g.resource_contract("native"))
+        with self.assertRaisesRegex(ValueError, "scope or execution review"):
+            g.validate_control(changed, "native", environment)
 
     def test_source_owner_rejects_identity_command_and_deadline_changes(self):
         g = self.generation
@@ -1431,20 +1487,29 @@ entry = importlib.import_module('tests.hosted_to_zy_generation_suite')
 approved = work / 'approved'
 package = approved / 'source/runtime/tracktemplate'
 package.mkdir(parents=True)
+record = {'freecad': {'available': True}, 'python': {}, 'platform': {}}
+for dotted, value in g.READINESS_RUNTIME_FIELDS.items():
+    section, name = dotted.split('.', 1)
+    record[section][name] = value
 files = {
-    'source/runtime/tracktemplate/__init__.py': b'',
+    'source/runtime/tracktemplate/__init__.py': b'DEVELOPMENT_CHECKPOINT = "B16"\n',
     'source/runtime/tracktemplate/bootstrap.py': (
-        'from pathlib import Path\n'
-        'def require_qualified_runtime(path):\n'
-        + ('    Path(__file__).with_name("unexpected.txt").write_text("x")\n'
-           if extra else '')
-        + '    return {"compatibility_evaluation": {"matched_profile_id": '
-        + repr(g.pilot.EXPECTED_PROFILE) + '}}\n'
-    ).encode(),
+        (root / 'tracktemplate/bootstrap.py').read_bytes()
+        + ('\nfrom pathlib import Path\n'
+           'def runtime_record():\n'
+           + ('    Path(__file__).with_name("unexpected.txt").write_text("x")\n'
+              if extra else '')
+           + '    return ' + repr(record) + '\n').encode()
+    ),
+    'source/runtime/reference/contracts/phase1-compatibility.json': (
+        root / 'reference/contracts/phase1-compatibility.json'
+    ).read_bytes(),
+    'x2/build_x2_zy.py': b'raise AssertionError("construction invoked")\n',
 }
 rows = []
 for name, raw in files.items():
     path = approved / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw)
     path.chmod(0o400)
     rows.append({'member': name, 'sha256': hashlib.sha256(raw).hexdigest(),
@@ -1458,6 +1523,7 @@ config = {
     'generated_directory': str(work / 'generated'),
     'evidence_directory': str(work / 'evidence'),
     'manifest_sha256': g.MANIFEST_SHA256, 'entry_sha256': g.ENTRY_SHA256,
+    'runtime_readiness_decision_sha256': g.READINESS_DECISION_SHA256,
     'source_commit': 'a' * 40, 'run_id': 42,
 }
 config_path = work / 'run-config.json'
@@ -1491,6 +1557,9 @@ else:
     assert failure is None, failure
     assert result['status'] == 'PASS'
     assert result['input_bindings_unchanged'] is True
+    assert result['geometry_constructed'] is False
+    assert result['runtime_readiness']['ordinary_status'] == 'unqualified'
+    assert result['runtime_readiness']['observed'] == g.READINESS_RUNTIME_FIELDS
 assert not (work / 'generated').exists()
 print('INERT_ENTRY_IMPORT_PASS')
 '''
@@ -1567,8 +1636,11 @@ print('INERT_ENTRY_IMPORT_PASS')
             if args[:2] == ("flatpak", "info"):
                 if args[-2] == "--show-runtime":
                     return g.pilot.RUNTIME
-                return (g.pilot.APP_COMMIT if args[-1] == g.guard.APP_ID
-                        else g.pilot.RUNTIME_COMMIT)
+                return (
+                    g.pilot.OBSERVATION_APP_COMMIT
+                    if args[-1] == g.guard.APP_ID
+                    else g.pilot.OBSERVATION_RUNTIME_COMMIT
+                )
             return ""
 
         def invoke(arguments, **kwargs):
@@ -2095,6 +2167,45 @@ class RuntimeDownloadDiagnostics(unittest.TestCase):
                     with self.assertRaises((ValueError, subprocess.SubprocessError)):
                         g._runtime_download_journal(["inert"])
 
+    def test_workflow_uses_replacement_only_for_zy_readiness(self):
+        g = self.generation
+        text = (ROOT / ".github/workflows/l1-private-validation.yml").read_text()
+        section = text.split("          sudo flatpak install", 1)[1].split(
+            '          pilot_uid=', 1
+        )[0]
+        shell = "\n".join(
+            line[10:] for line in section.split("\n", 1)[1].splitlines()
+        )
+        cases = (
+            (g.WORKLOAD, "readiness", True),
+            (g.WORKLOAD, "native", False),
+            ("to-single", "readiness", False),
+            ("l1", "readiness", False),
+            ("to-crossing", "readiness", False),
+        )
+        for workload, stage, replacement in cases:
+            with self.subTest(workload=workload, stage=stage):
+                script = f'''set -euo pipefail
+TRACKTEMPLATE_NATIVE_WORKLOAD={workload}
+L1_STAGE={stage}
+l1_work=/inert
+sudo() {{ printf '%s\\n' "$@"; }}
+python3() {{
+  [ "$2" = readiness-runtime-pins ] || return 98
+  echo "{g.pilot.OBSERVATION_APP_COMMIT} {g.pilot.OBSERVATION_RUNTIME_COMMIT}"
+}}
+date() {{ echo 1795160000000000; }}
+{shell}
+'''
+                result = subprocess.run(["bash", "-c", script],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                actual = [line.removeprefix("--commit=")
+                          for line in result.stdout.splitlines()
+                          if line.startswith("--commit=")]
+                expected = g.runtime_pins("readiness" if replacement else "native")
+                self.assertEqual(actual, list(expected))
+
     def test_workflow_preserves_failure_and_queries_only_failed_zy_updates(self):
         text = (ROOT / ".github/workflows/l1-private-validation.yml").read_text()
         section = text.split("          sudo flatpak install", 1)[1].split(
@@ -2111,6 +2222,7 @@ class RuntimeDownloadDiagnostics(unittest.TestCase):
                 for diagnostic_exit in (0, 9):
                     script = f'''set -euo pipefail
 TRACKTEMPLATE_NATIVE_WORKLOAD={workload}
+L1_STAGE=native
 l1_work=/inert
 calls=0
 sudo() {{ calls=$((calls+1)); echo UPDATE-$calls; [ "$calls" != {fail_at} ] || return 47; }}
@@ -2130,6 +2242,7 @@ echo SUCCESS
                     self.assertEqual("SUCCESS" in result.stdout, not fail_at)
         script = f'''set -euo pipefail
 TRACKTEMPLATE_NATIVE_WORKLOAD=to-zy-generation
+L1_STAGE=native
 l1_work=/inert
 calls=0
 sudo() {{ calls=$((calls+1)); echo UPDATE-$calls; }}

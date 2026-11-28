@@ -4814,3 +4814,62 @@ PR-13 stays open and overdue. Copies in this scope do not prove a complete backu
 | `next-x2-zy-generation-successor-independent-review.json` | `d2b75602430c6d3a1e8d79ef5581c484ce8efbcd2b23dfeef22b774c37700fd3` |
 | `independent-source-review.json` | `9e9ffc2a66d92d1480f822e1db7fd89ad6036002f0c55a7d759ab0254af4f3f7` |
 | `source-completion-review.json` | `069107aa90a97b5503e4abc4991667d61f3f768a26469cfc3727e57620a4e405` |
+
+## D-P9-030 ZY check of the replacement FreeCAD host profile — 2026-11-28
+
+<a id="to-zy-replacement-readiness-panel"></a>
+
+The project owner gave this instruction on 2026-11-28.
+
+> I authorise the exact replacement for ZY on GitHub only. Record the decision and get independent review. Run one ZY generation readiness check once CI and preservation pass. Keep existing limits. No retry, matrix or construction yet.
+
+For the ZY `readiness` check, use the replacement host profile for FreeCAD 1.1.4 on GitHub.
+This host profile has CPython 3.13.16, Qt and PySide6 6.11.3, OpenCASCADE 7.8.1 and SIM Coin 4.0.10.
+
+| Package | Exact Flatpak commit |
+| --- | --- |
+| FreeCAD application | `b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811` |
+| KDE 6.11 runtime | `2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d` |
+
+Do one `readiness` check for `to-zy-generation` on protected `main`.
+Use only run attempt 1.
+
+Before the check starts, get an independent review of the source.
+Make sure that CI gives a PASS result for the same source.
+An independent reviewer must verify the separate backup before the check starts.
+
+Use the 71 inputs that [D-P9-022](#to-zy-handling-panel) identifies.
+Use the limits in that decision for processing, resources and output.
+
+Check the Flatpak commits, the compiler and the input identities.
+Start FreeCAD with no open documents.
+Check the exact host profile in this session.
+Check cleanup after the session.
+
+Preserve the result.
+Verify the files that GitHub Actions keeps for 30 days.
+An independent reviewer must verify the result and the separate USB copy.
+Stop after the reviewer verifies the result and the copy.
+
+This decision gives no authority to repeat the check, run the host matrix, construct a model or place a model.
+Use the [default compatibility contract](../contracts/phase1-compatibility.json) for other operations.
+
+The change owner uses protected `main` `dcb326e531bde7d861ce4a316776dd00dab297e8` as the source baseline for this review.
+Richard is the project owner who makes this decision.
+Two independent reviewers, `zy_governance` and `zy_minimum`, checked the authority and conditions for the check.
+They use the same workspace as the change owner.
+
+The [reviewed FreeCAD check](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46163580255) gives installation and GUI evidence for this replacement.
+The project keeps the result of the [host matrix failure](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46184398201).
+
+The result of the ZY check and the independent review of the exact change are Pending.
+The panel recommendation is **Proceed with bounded conditions**.
+
+| Due risk | Action and owner |
+| --- | --- |
+| `PR-06`, `PR-07`, `PR-21` | Before transfer, the change owner and independent reviewer check the input identities, permitted outputs and source obligations in D-P9-022. |
+| `PR-13` | Before the check starts, the change owner preserves the candidate and inputs. An independent reviewer verifies the separate copies. After the check, the change owner preserves the result. The independent reviewer verifies that copy before anyone uses the result. |
+| `PR-22` | Before the check starts, the change owner and independent reviewer check the exact source, host profile and controls. The reviewer verifies the result after the check. |
+
+Phase 9B is Open at 3/6. The compatibility contract lists five qualified host profiles.
+The [decision register](gate-decisions.json) has the exact owner statement.
