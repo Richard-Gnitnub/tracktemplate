@@ -9902,7 +9902,7 @@ def validate_to_zy_handling_mutations() -> None:
             "D-P9-022",
         )
     for name, records in (
-        ("missing-decision", document["decisions"][:16]),
+        ("missing-decision", document["decisions"][:16] + document["decisions"][17:]),
         ("duplicate-decision", [*document["decisions"], record]),
     ):
         altered = copy.deepcopy(document)
@@ -9960,6 +9960,53 @@ def validate_to_zy_handling_mutations() -> None:
         )
 
 
+def validate_to_zy_runtime_readiness_mutations() -> None:
+    """Reject broader replacement runtime use and premature ZY execution."""
+    document = json.loads(read("reference/current/gate-decisions.json"))
+    progress._validate_phase9b_decisions(document)
+    record = document["decisions"][17]
+    for name, field, old, new in (
+        ("wider-runtime-authority", "decision", "for ZY on GitHub only",
+         "for all TrackTemplate workloads"),
+        ("changed-runtime-build", "decision", "b7e0947f142c4e26",
+         "a7e0947f142c4e26"),
+        ("extra-attempt", "exclusions", "No retry", "Permit one retry"),
+    ):
+        altered = copy.deepcopy(document)
+        altered["decisions"][17][field] = replace_once(record[field], old, new)
+        expect_rejected(
+            "to-zy-runtime-readiness/" + name,
+            lambda item=altered: progress._validate_phase9b_decisions(item),
+            "D-P9-030",
+        )
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    progress._validate_dp9_030_readiness(evidence, record)
+    for name, old, new in (
+        ("construction-allowed", "Stop after the readiness result.",
+         "Construct one model after readiness."),
+        ("lost-preservation", "verify the 30-day Actions artifacts",
+         "remove the Actions artifacts after the check"),
+    ):
+        changed = replace_once(evidence, old, new)
+        expect_rejected(
+            "to-zy-runtime-readiness/" + name,
+            lambda item=changed: progress._validate_dp9_030_readiness(
+                item, record
+            ),
+            "D-P9-030",
+        )
+    plan = read("reference/PROJECT_PLAN.md")
+    row = next(line for line in plan.splitlines()
+               if line.startswith("| D-P9-030 |"))
+    expect_rejected(
+        "to-zy-runtime-readiness/wider-dashboard",
+        lambda: progress._validate_plan_shape(
+            replace_once(plan, row, row + " Permit construction.")
+        ),
+        "authorised added dashboard row drifted: D-P9-030",
+    )
+
+
 def main() -> None:
     """Run every durable in-memory adversarial mutation."""
     validate_product_vision_mutations()
@@ -10002,6 +10049,7 @@ def main() -> None:
     validate_to_research_publication_mutations()
     validate_to_crossing_qualification_mutations()
     validate_to_zy_handling_mutations()
+    validate_to_zy_runtime_readiness_mutations()
     summary = {
         "escaped": 0,
         "independent_protections": len(PROTECTIONS),

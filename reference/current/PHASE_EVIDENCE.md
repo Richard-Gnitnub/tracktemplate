@@ -4814,3 +4814,43 @@ PR-13 stays open and overdue. Copies in this scope do not prove a complete backu
 | `next-x2-zy-generation-successor-independent-review.json` | `d2b75602430c6d3a1e8d79ef5581c484ce8efbcd2b23dfeef22b774c37700fd3` |
 | `independent-source-review.json` | `9e9ffc2a66d92d1480f822e1db7fd89ad6036002f0c55a7d759ab0254af4f3f7` |
 | `source-completion-review.json` | `069107aa90a97b5503e4abc4991667d61f3f768a26469cfc3727e57620a4e405` |
+
+## D-P9-030 ZY generation readiness on the replacement FreeCAD runtime — 2026-11-28
+
+<a id="to-zy-replacement-readiness-panel"></a>
+
+The project owner gave this instruction on 2026-11-28.
+
+> I authorise the exact replacement for ZY on GitHub only. Record the decision and get independent review. Run one ZY generation readiness check once CI and preservation pass. Keep existing limits. No retry, matrix or construction yet.
+
+Use the exact replacement FreeCAD 1.1.4 runtime for ZY on GitHub only.
+Use CPython 3.13.16, Qt and PySide6 6.11.3, OpenCASCADE 7.8.1 and SIM Coin 4.0.10.
+
+| Package | Exact Flatpak commit |
+| --- | --- |
+| FreeCAD application | `b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811` |
+| KDE 6.11 runtime | `2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d` |
+
+Do one first-attempt ZY generation readiness check on protected `main`.
+Before dispatch, get independent review, a CI PASS result for the exact source, and verified independent preservation.
+Keep the [D-P9-022](#to-zy-handling-panel) 71 inputs, processing scope, resource limits and output limits.
+Check the deployment, compiler, input identities and cleanup in an empty FreeCAD session.
+Preserve the result, verify the 30-day Actions artifacts and get independent review of the separate USB copy.
+Stop after the readiness result. This decision gives no authority for a retry, matrix, construction or placement.
+Apply the [default compatibility contract](../contracts/phase1-compatibility.json) to all other workloads.
+
+The change owner presents the exception against protected `main` `dcb326e531bde7d861ce4a316776dd00dab297e8`.
+Richard is the decision authority. The independent advisers `zy_governance` and `zy_minimum` checked the authority and readiness requirements in the shared workspace.
+The [reviewed readiness run](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46163580255) gives installation and generic GUI evidence for this exact replacement.
+The [matrix failure](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46184398201) remains recorded.
+ZY generation readiness and independent review of the exact change are Pending.
+The recommendation is **Proceed with bounded conditions**.
+
+| Due risk | Action and owner |
+| --- | --- |
+| `PR-06`, `PR-07`, `PR-21` | Before transfer, the change owner and independent reviewer check D-P9-022 input identities, permitted outputs and source obligations. |
+| `PR-13` | The change owner preserves the exact candidate, inputs and result. The independent reviewer verifies the separate copies before dispatch or use of the result. |
+| `PR-22` | Before dispatch, the change owner and independent reviewer verify the exact source, runtime and readiness controls. The reviewer verifies the result after the check. |
+
+Phase 9B is Open at 3/6. The five generally qualified runtime profiles retain their existing authority.
+The owner statement is recorded in the [decision register](gate-decisions.json).

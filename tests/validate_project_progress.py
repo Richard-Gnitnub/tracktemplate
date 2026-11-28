@@ -1429,6 +1429,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          '8913a335d220de309e13df1ef728ae910520460fc73cafa9af8207b4cf858714'),
         ('D-P9-022',
          'e8e14822f4599348f82db3fbf220995312894693526a7e7f213fa9da070d0a17'),
+        ('D-P9-030',
+         '6795baa2edd65cfae358b3b7fdb92545a62867a1c2d79d6694f47f7efab86afb'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8082,6 +8084,25 @@ def _validate_dp9_022_handling(evidence: str, record: dict) -> None:
     )
 
 
+def _validate_dp9_030_readiness(evidence: str, record: dict) -> None:
+    """Bind the ZY-only readiness authority and stop after one attempt."""
+    heading = (
+        "D-P9-030 ZY generation readiness on the replacement FreeCAD runtime "
+        "— 2026-11-28"
+    )
+    panel = _section(evidence, heading)
+    _require(
+        record["id"] == "D-P9-030"
+        and evidence.count("## " + heading + "\n") == 1
+        and evidence.count('<a id="to-zy-replacement-readiness-panel"></a>') == 1
+        and hashlib.sha256(
+            _semantic_markdown(panel).encode("utf-8")
+        ).hexdigest()
+        == "22a0cf55ba145f115e8df63e25ed5f69f5965ebb327b6011acedaf6a38fb007f",
+        "D-P9-030 readiness authority or boundaries drifted",
+    )
+
+
 def _validate_dp9_019_combinations(evidence: str, record: dict) -> None:
     """Keep the source menu, wider domain and exact owner quote distinct."""
     panel = _section(evidence, "D-P9-019 REA B and C turnout scope — 2026-11-01")
@@ -8153,19 +8174,19 @@ def _validate_dp9_019_combinations(evidence: str, record: dict) -> None:
 
 
 def _validate_phase9b_decisions(document: dict[str, object]) -> None:
-    """Keep the seventeen accepted decisions and their exact bounded authority."""
+    """Keep the accepted decisions and their exact bounded authority."""
     archive = _load_json(PHASE9A_DECISIONS_PATH)
     _require(
         set(document) == set(archive)
         and document["schema_version"] == 1
         and document["current_phase"] == 9
-        and document["updated_on"] == "2026-11-13",
+        and document["updated_on"] == "2026-11-28",
         "Phase 9B current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 17
+        and len(records) == 18
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8190,6 +8211,8 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
          'be3af2a2720606f2ebc0f48a2ffccd64a0466ea5c9ed022727ba5fbf0aaa5458'),
         (11, 'D-GOV-025',
          '84000ba1268c06fb705a30a91063f1ce3c4c34097106cbc8ad612da0b08d0b98'),
+        (17, 'D-P9-030',
+         'e259514811f8fd91bf02896a6d60f71c59944d6f2a7b9b48b12f465a900a98c3'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -9283,7 +9306,7 @@ def _validate_decisions(plan: str) -> None:
         in decision_section
         and "current decision register" in decision_flat
         and "keeps D-P6-008 in full and records D-P9-010 through D-P9-022, "
-        "D-GOV-024, D-GOV-025 and D-GOV-026" in decision_flat,
+        "D-P9-030, D-GOV-024, D-GOV-025 and D-GOV-026" in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
     plan_ids = set(
@@ -9302,7 +9325,7 @@ def _validate_decisions(plan: str) -> None:
         | {"D-P9-001", "D-P9-002", "D-P9-003", "D-P9-004",
            "D-P9-005", "D-P9-006", "D-P9-007", "D-P9-008", "D-P9-009",
            "D-P9-010", "D-P9-011", "D-P9-012", "D-P9-013", "D-P9-014", "D-P9-015", "D-P9-016", "D-P9-017", "D-P9-018", "D-P9-019", "D-P9-020",
-           "D-P9-021", "D-P9-022", "D-GOV-023",
+           "D-P9-021", "D-P9-022", "D-P9-030", "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
     )
@@ -11086,6 +11109,10 @@ def main() -> None:
     _validate_dp9_022_handling(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][16],
+    )
+    _validate_dp9_030_readiness(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][17],
     )
     _validate_dgov024_panel(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_014_policy(

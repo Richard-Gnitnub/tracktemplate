@@ -59,18 +59,26 @@ class ZyGeneration(unittest.TestCase):
                 import FreeCAD as App
                 from tracktemplate import bootstrap
 
-                self.assertEqual(App.listDocuments(), {})
-                runtime = bootstrap.require_qualified_runtime(
-                    approved
-                    / "source/runtime/reference/contracts/phase1-compatibility.json"
+                self.assertEqual(
+                    config["runtime_readiness_decision_sha256"],
+                    generation.READINESS_DECISION_SHA256,
                 )
-                profile = runtime["compatibility_evaluation"][
-                    "matched_profile_id"
-                ]
-                self.assertEqual(profile, generation.pilot.EXPECTED_PROFILE)
+                self.assertEqual(App.listDocuments(), {})
+                self.assertFalse(generated.exists())
+                contract = approved / (
+                    "source/runtime/reference/contracts/phase1-compatibility.json"
+                )
+                runtime = bootstrap.runtime_record()
+                runtime_readiness = generation.verify_readiness_runtime(
+                    runtime,
+                    bootstrap.evaluate_runtime(
+                        runtime, bootstrap.load_contract(contract)
+                    ),
+                )
                 self.assertFalse(generated.exists())
                 self.assertEqual(App.listDocuments(), {})
-                result["runtime_profile_id"] = profile
+                result["runtime_profile_id"] = runtime_readiness["profile_id"]
+                result["runtime_readiness"] = runtime_readiness
                 result["geometry_constructed"] = False
             else:
                 entry = approved / "x2/build_x2_zy.py"

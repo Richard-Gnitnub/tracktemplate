@@ -50,6 +50,27 @@ OWNER_DECISION_SHA256 = (
     "00e91e606417d0f78c65e2c06aae1132213dc3c61d449087907cd0e63e298acc"
 )
 MANIFEST_MEMBER = "known-input-manifest.json"
+READINESS_DECISION_SHA256 = (
+    "ff171baac5a60065072dc1e4e6decb3a833d27974b3788cd31ad3a03f438bec8"
+)
+READINESS_PROFILE = (
+    "linux-x86_64-flatpak-freecad-1.1.4-"
+    "py3.13.16-qt6.11.3-coin4.0.10"
+)
+READINESS_RUNTIME_FIELDS = {
+    "freecad.coin_version": "SIM Coin 4.0.10",
+    "freecad.opencascade_version": "7.8.1",
+    "freecad.pyside_version": "6.11.3",
+    "freecad.qt_binding": "PySide6",
+    "freecad.qt_version": "6.11.3",
+    "freecad.version_info": [1, 1, 4],
+    "platform.flatpak_id": guard.APP_ID,
+    "platform.machine": "x86_64",
+    "platform.packaging": "flatpak",
+    "platform.system": "Linux",
+    "python.implementation": "CPython",
+    "python.version_info": [3, 13, 16],
+}
 PACKAGE_VERSION = "3.2.2+dfsg-32"
 COMPILER_CONFIG_PATH = Path("/etc/fpc-3.2.2.cfg")
 COMPILER_CONFIG_HEADER = (
@@ -796,6 +817,42 @@ def host_sample():
     host["memory_pressure"] = Path("/proc/pressure/memory").read_text()
     host["monotonic_seconds"] = time.monotonic()
     return host
+
+
+def verify_readiness_runtime(record, ordinary_evaluation):
+    """Record the exact replacement for readiness without qualification."""
+    require(
+        ordinary_evaluation["status"] == "unqualified",
+        "Ordinary runtime guard must refuse this replacement",
+    )
+    require(record["freecad"]["available"] is True, "FreeCAD unavailable")
+    observed = {}
+    for path, expected in READINESS_RUNTIME_FIELDS.items():
+        section, name = path.split(".", 1)
+        actual = record[section][name]
+        require(
+            type(actual) is type(expected) and actual == expected,
+            "ZY replacement runtime differs: " + path,
+        )
+        if type(expected) is list:
+            require(
+                all(type(item) is int for item in actual),
+                "ZY replacement runtime version fields differ",
+            )
+        observed[path] = actual
+    return {
+        "profile_id": READINESS_PROFILE,
+        "observed": observed,
+        "ordinary_status": ordinary_evaluation["status"],
+    }
+
+
+def runtime_pins(stage):
+    """Select deployment pins for one fixed generation stage."""
+    if stage == "readiness":
+        return pilot.OBSERVATION_APP_COMMIT, pilot.OBSERVATION_RUNTIME_COMMIT
+    require(stage == "native", "Generation stage differs")
+    return pilot.APP_COMMIT, pilot.RUNTIME_COMMIT
 
 
 def validate_readiness(review, control, current_run):
@@ -1775,6 +1832,32 @@ def run_native(work, control, *, lease, seconds, stage):
         (output / "stdout").read_text(),
         (output / "stderr").read_text(),
     )
+
+    def verify_runtime_result(text):
+        require(
+            text.count("TRACKTEMPLATE_ZY_RUNTIME=") == 1,
+            "Generation runtime evidence absent",
+        )
+        result = read(work / "evidence/native-result.json")
+        profile = (
+            READINESS_PROFILE if stage == "readiness" else pilot.EXPECTED_PROFILE
+        )
+        require(
+            result["runtime_profile_id"] == profile,
+            "Generation runtime evidence differs",
+        )
+        if stage == "readiness":
+            require(
+                result["runtime_readiness"] == {
+                    "profile_id": READINESS_PROFILE,
+                    "observed": READINESS_RUNTIME_FIELDS,
+                    "ordinary_status": "unqualified",
+                }
+                and result["geometry_constructed"] is False
+                and not (work / "generated").exists(),
+                "Readiness runtime or empty-session evidence differs",
+            )
+
     with ExitStack() as stack:
         stack.enter_context(patch.object(pilot, "LIMITS", limits))
         stack.enter_context(
@@ -1784,14 +1867,7 @@ def run_native(work, control, *, lease, seconds, stage):
             patch.object(
                 pilot,
                 "_qualified_runtime",
-                lambda text: require(
-                    text.count("TRACKTEMPLATE_ZY_RUNTIME=") == 1
-                    and read(work / "evidence/native-result.json")[
-                        "runtime_profile_id"
-                    ]
-                    == pilot.EXPECTED_PROFILE,
-                    "Qualified generation runtime absent",
-                ),
+                verify_runtime_result,
             )
         )
         assessment = pilot.assess_result(
@@ -1859,6 +1935,8 @@ def validate_control(control, stage, environ, root=ROOT):
         "compiler_record_asset",
         "readiness_review",
     }
+    if stage == "readiness":
+        fields.add("runtime_readiness_decision_sha256")
     require(
         type(control) is dict
         and set(control) == fields
@@ -1961,6 +2039,12 @@ def validate_control(control, stage, environ, root=ROOT):
         )
     else:
         require(
+            stage == "readiness"
+            and control.get("runtime_readiness_decision_sha256")
+            == READINESS_DECISION_SHA256,
+            "Exact ZY replacement readiness decision missing",
+        )
+        require(
             control.get("compiler") is None
             and control.get("readiness_review") is None
             and control.get("compiler_record_asset") is None,
@@ -2023,21 +2107,23 @@ def acquire(stage, work):
             maximum_bytes=payload.MAX_CONTROL_BYTES,
         )
         validate_compiler(read(target))
-    write(
-        work / "run-config.json",
-        {
-            "schema": 1,
-            "stage": stage,
-            "source_commit": control["source_commit"],
-            "manifest_sha256": MANIFEST_SHA256,
-            "entry_sha256": ENTRY_SHA256,
-            "approved_directory": str(work / "approved"),
-            "generated_directory": str(work / "generated"),
-            "evidence_directory": str(work / "evidence"),
-            "repository_root": str(ROOT),
-            "run_id": int(os.environ["GITHUB_RUN_ID"]),
-        },
-    )
+    run_config = {
+        "schema": 1,
+        "stage": stage,
+        "source_commit": control["source_commit"],
+        "manifest_sha256": MANIFEST_SHA256,
+        "entry_sha256": ENTRY_SHA256,
+        "approved_directory": str(work / "approved"),
+        "generated_directory": str(work / "generated"),
+        "evidence_directory": str(work / "evidence"),
+        "repository_root": str(ROOT),
+        "run_id": int(os.environ["GITHUB_RUN_ID"]),
+    }
+    if stage == "readiness":
+        run_config["runtime_readiness_decision_sha256"] = (
+            control["runtime_readiness_decision_sha256"]
+        )
+    write(work / "run-config.json", run_config)
     write(
         work / "evidence/input-verification.json",
         {
@@ -2150,16 +2236,16 @@ def run(stage, work):
     validate_control(control, stage, os.environ)
     coordinator.validate_host(os.environ, Path("/proc/meminfo").read_text())
     coordinator.require_finalization_time(stage, os.environ, time.time())
-    for arguments, expected in (
-        (("--show-commit", guard.APP_ID), pilot.APP_COMMIT),
-        (("--show-runtime", guard.APP_ID), pilot.RUNTIME),
-        (("--show-commit", pilot.RUNTIME), pilot.RUNTIME_COMMIT),
+    app_commit, runtime_commit = runtime_pins(stage)
+    deployment = {}
+    for name, arguments, expected in (
+        ("app_commit", ("--show-commit", guard.APP_ID), app_commit),
+        ("runtime", ("--show-runtime", guard.APP_ID), pilot.RUNTIME),
+        ("runtime_commit", ("--show-commit", pilot.RUNTIME), runtime_commit),
     ):
-        require(
-            coordinator.command("flatpak", "info", "--system", *arguments)
-            == expected,
-            "Qualified runtime package differs",
-        )
+        actual = coordinator.command("flatpak", "info", "--system", *arguments)
+        require(actual == expected, "Generation runtime package differs")
+        deployment[name] = actual
     verify_inputs(work / "approved")
     result = {
         "status": "FAIL",
@@ -2171,6 +2257,8 @@ def run(stage, work):
         "model_admitted": False,
         "run_id": int(os.environ["GITHUB_RUN_ID"]),
     }
+    if stage == "readiness":
+        result["runtime_deployment"] = deployment
     started = time.monotonic()
     deadline = started + resource_contract(stage)["timeout_seconds"]
     old = {
@@ -2604,7 +2692,15 @@ if __name__ == "__main__":
     )
     internal, workspace = sys.argv[1], Path(sys.argv[2])
     payload._regular(workspace / "control.json")
-    if internal == "compiler-config-prepare":
+    if internal == "readiness-runtime-pins":
+        require(
+            os.environ["TRACKTEMPLATE_NATIVE_WORKLOAD"] == WORKLOAD
+            and os.environ["L1_STAGE"] == "readiness",
+            "Replacement pins require ZY generation readiness",
+        )
+        validate_control(read(workspace / "control.json"), "readiness", os.environ)
+        print(*runtime_pins("readiness"))
+    elif internal == "compiler-config-prepare":
         prepare_compiler_config(workspace)
     elif internal == "runtime-download-failure":
         print("ZY_RUNTIME_DOWNLOAD_DIAGNOSTIC=" + json.dumps(
