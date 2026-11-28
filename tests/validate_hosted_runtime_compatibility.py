@@ -541,10 +541,21 @@ class MatrixTests(unittest.TestCase):
         (tree / '_assessment/adaptations.diff').write_text('')
         originals = {}
         export_checks = {name: label for label, name, *_ in matrix.SELECTED_EXPORT_REPAIRS}
+        gui_checks = {name: label for label, name, *_ in matrix.GUI_EXPORT_REPAIRS}
         native = {row['path']: row['sha256'] for row in self.capsule['native_entries']
                   if row['id'] in ('native-22', 'native-23', 'native-24')
                   or row['path'] in export_checks}
-        source_pins = [*matrix.SERIES.values(), *native.items()]
+        gui = {row['path']: row['sha256'] for row in self.capsule['gui_entries']
+               if row['path'] in gui_checks}
+        self.assertEqual(set(gui), set(gui_checks))
+        source_pins = [*matrix.SERIES.values(), *native.items(), *gui.items()]
+        diagnostic_sites = {
+            matrix.NATIVE24_TEST: ['n24-report'],
+            matrix.TURNOUT_EXPORT_TEST: ['n47-row'],
+            'tools/freecad_bridge/run_phase8_straight_host_crossover_gui.py': [
+                'g08-straight-preview', 'g08-straight-edit',
+            ],
+        }
         for name, expected_hash in source_pins:
             path = tree / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -552,19 +563,17 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(raw).hexdigest(), expected_hash)
             path.write_bytes(raw)
             original = matrix.identity(path)
-            if name in native:
-                profile = (matrix.assessment.PREVIOUS_113 if name in export_checks
-                           else matrix.assessment.PREVIOUS_114)
+            if name in native or name in gui:
+                profile = (
+                    matrix.assessment.PREVIOUS_113 if name in export_checks or name in gui
+                    else matrix.assessment.PREVIOUS_114
+                )
                 raw = raw.replace(profile.encode(),
                                   matrix.assessment.CANDIDATE_PROFILE.encode(), 1)
-                diagnostic_sites = {
-                    matrix.NATIVE24_TEST: 'n24-report',
-                    matrix.TURNOUT_EXPORT_TEST: 'n47-row',
-                }
                 if name in diagnostic_sites:
                     raw, receipt = matrix.diagnostics.transform_source(name, raw)
                     self.assertEqual([site['site'] for site in receipt['sites']],
-                                     [diagnostic_sites[name]])
+                                     diagnostic_sites[name])
                 path.write_bytes(raw)
             originals[name] = raw.decode()
             manifest['source_files'].append({'path': name,
@@ -578,6 +587,29 @@ class MatrixTests(unittest.TestCase):
             before = ast.parse(originals[row['path']])
             after = ast.parse((tree / row['path']).read_text())
             self.assertTrue(row['adapted'])
+            if row['path'] in gui_checks:
+                self.assertEqual(row['assessment'], matrix.identity(tree / row['path']))
+                original_probe, repaired_probe = (
+                    next(node for node in syntax.body
+                         if isinstance(node, ast.Assign)
+                         and any(isinstance(target, ast.Name) and target.id == 'GUI_PROBE'
+                                 for target in node.targets))
+                    for syntax in (before, after)
+                )
+                original_code = original_probe.value.value
+                repaired_code = repaired_probe.value.value
+                repaired_probe.value = original_probe.value
+                self.assertEqual(ast.dump(before), ast.dump(after))
+                self.assertIn('Selected production export result', repaired_code)
+                self.assertNotIn('Production export complete', repaired_code)
+                original_captures, repaired_captures = (
+                    [ast.dump(node) for node in ast.walk(ast.parse(code))
+                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                     and node.func.id == 'capture_widget']
+                    for code in (original_code, repaired_code)
+                )
+                self.assertEqual(repaired_captures, original_captures)
+                continue
             if row['path'] in export_checks:
                 self.assertEqual(row['assessment'], matrix.identity(tree / row['path']))
                 original_functions, updated_functions = (
@@ -586,13 +618,28 @@ class MatrixTests(unittest.TestCase):
                     for syntax in (before, after)
                 )
                 self.assertEqual(original_functions.keys(), updated_functions.keys())
+                changed_functions = {
+                    name for name, node in original_functions.items()
+                    if ast.dump(node) != ast.dump(updated_functions[name])
+                }
+                if row['path'] == matrix.NATIVE42_TEST:
+                    self.assertEqual(changed_functions, {'_export_copy'})
+                    witness = updated_functions['_export_copy']
+                    assignments = [
+                        ast.unparse(node.value)
+                        for node in ast.walk(witness)
+                        if isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name) and target.id == 'atomic'
+                                for target in node.targets)
+                    ]
+                    self.assertEqual(assignments, ["label == 'B16'"])
+                    continue
                 selected_pair = row['path'] in (matrix.NATIVE40_TEST,
                                                 matrix.TURNOUT_EXPORT_TEST)
                 function = '_selected_plan' if selected_pair else '_selected_export'
                 companions = {'_failure_witness'} if selected_pair else set()
                 self.assertEqual(
-                    {name for name, node in original_functions.items()
-                     if ast.dump(node) != ast.dump(updated_functions[name])},
+                    changed_functions,
                     {function, 'validate'} | companions,
                 )
                 planner = updated_functions[function]
@@ -656,7 +703,7 @@ class MatrixTests(unittest.TestCase):
         for test, label in ((matrix.NATIVE22_TEST, 'Native 22'),
                             (matrix.NATIVE23_TEST, 'Native 23'),
                             (matrix.NATIVE24_TEST, 'Native 24'),
-                            *export_checks.items()):
+                            *export_checks.items(), *gui_checks.items()):
             for name, source in originals.items():
                 (tree / name).write_text(source)
             path = tree / test

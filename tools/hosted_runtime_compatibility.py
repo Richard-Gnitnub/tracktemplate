@@ -489,6 +489,61 @@ STRAIGHT_HOST_EXPORT_EDITS = (
 ''',
     ),
 )
+NATIVE42_TEST = "tests/freecad_validate_phase8_curved_host_turnout.py"
+NATIVE42_ORIGINAL_SHA256 = "cc6d7b79df6da6843b1d990ead56eec2d26fa3528dc0ddff01f0651004c30ed3"
+NATIVE42_ASSESSMENT_SHA256 = "e136fdbee33021aeb7fe9fe7cfc18c064d6eae4cedf32b341f1f1258d6cec923"
+NATIVE42_EXPORT_EDITS = (
+    (
+        '''        for number in (1, 2):
+            directory = output_root / "{}-{}".format(label, number)
+''',
+        '''        atomic = label == "B16"
+        for number in (1, 2):
+            directory = output_root / "{}-{}".format(label, number)
+''',
+    ),
+    (
+        '''             selected_integration) = selected._selected_plan(
+                module, document, directory,
+            )
+            assert selected_integration == integration
+''',
+        '''             selected_integration) = selected._selected_plan(
+                module, document, directory, atomic=atomic,
+            )
+            artifact_directory = directory
+            if atomic:
+                artifact_directory = pathlib.Path(plan["output_directory"])
+                assert artifact_directory.parent == directory and not artifact_directory.exists()
+            assert selected_integration == integration
+''',
+    ),
+    (
+        '''            assert host_proof._snapshot(module, document) == baseline
+            output = straight._selected_export_output(
+                module, directory, plan, outline, solid,
+            )
+            result["outputs"].append({
+''',
+        '''            assert host_proof._snapshot(module, document) == baseline
+            if atomic:
+                assert summary["publication_state"] == "published", summary
+                assert summary["output_directory"] == str(artifact_directory), summary
+                assert list(directory.iterdir()) == [artifact_directory]
+                # Retain receipt diagnostics without serializing live task shapes.
+                summary = dict(summary, results=[{
+                    "path": item["task"]["path"],
+                    "format": item["task"]["format"],
+                    "success": item["success"],
+                    "error": item["error"],
+                } for item in summary["results"]])
+            output = straight._selected_export_output(
+                module, artifact_directory, plan, outline, solid,
+            )
+            result["outputs"].append({
+''',
+    ),
+)
 SELECTED_EXPORT_REPAIRS = (
     (
         'Native 40', NATIVE40_TEST, NATIVE40_ORIGINAL_SHA256,
@@ -500,6 +555,10 @@ SELECTED_EXPORT_REPAIRS = (
         "df580546e3fb3a649b7a1f9fe8d601276aaffbe29eb186a923c9912349699af7",
         "f22f6d5177a445dd05dd9e8b158516cc9bce679767c712f97b075c4e850f0ed4",
         NATIVE41_EXPORT_EDITS,
+    ),
+    (
+        "Native 42", NATIVE42_TEST, NATIVE42_ORIGINAL_SHA256,
+        NATIVE42_ASSESSMENT_SHA256, NATIVE42_EXPORT_EDITS,
     ),
     (
         "Native 44",
@@ -518,6 +577,185 @@ SELECTED_EXPORT_REPAIRS = (
     (
         'Native 47', TURNOUT_EXPORT_TEST, TURNOUT_EXPORT_ORIGINAL_SHA256,
         TURNOUT_EXPORT_DIAGNOSTIC_SHA256, TURNOUT_EXPORT_EDITS,
+    ),
+)
+_STRAIGHT_RESULT = (
+    '''            result["dialogs"] = run_dialogs(
+                child.export_button.click,
+                question_title="Confirm selected production export",
+                result_title="Production export complete",
+                result_text="Successful files: 2",
+''',
+    '''            completed = pathlib.Path(plan["output_directory"])
+            svg_path = pathlib.Path(plan["tasks"][0]["path"])
+            manifest_path = pathlib.Path(plan["manifest_path"])
+            if (completed.parent != output
+                    or completed.exists() or completed.is_symlink()
+                    or svg_path.parent != completed
+                    or manifest_path.parent != completed):
+                raise RuntimeError("The selected export has no fresh planned child")
+            result["dialogs"] = run_dialogs(
+                child.export_button.click,
+                question_title="Confirm selected production export",
+                result_title="Selected production export result",
+                result_text="The complete selected output set was published.",
+''',
+)
+_STRAIGHT_WITNESS = (
+    '''            summary = result["dialogs"]["results"][0]["message"]
+            confirmation = result["dialogs"]["questions"][0]["message"]
+            if ("Failed files: 0" not in summary
+                    or "Formats produced: SVG" not in summary
+                    or "Production records selected for this operation: 2"
+                    not in confirmation
+                    or "Records with compatible selected formats: 1"
+                    not in confirmation
+                    or "Files to produce: 2" not in confirmation):
+                raise RuntimeError("The export confirmation or summary changed")
+            result["output"] = helper._selected_export_output(
+                module, output, plan, outline, solid,
+            )
+''',
+    '''            summary = result["dialogs"]["results"][0]["message"].splitlines()
+            confirmation = result["dialogs"]["questions"][0]["message"].splitlines()
+            if ("Successful files: 2" not in summary
+                    or "Failed outputs or diagnostics: 0" not in summary
+                    or "Skipped outputs: 1" not in summary
+                    or "Formats produced: SVG" not in summary
+                    or "Output directory: {}".format(completed) not in summary
+                    or "Manifest: {}".format(manifest_path) not in summary
+                    or "Production records selected: 2" not in confirmation
+                    or "Records with compatible formats: 1" not in confirmation
+                    or "Files to produce: 2" not in confirmation
+                    or "Completed output folder: {}".format(completed)
+                    not in confirmation):
+                raise RuntimeError("The export confirmation or summary changed")
+            if (not completed.is_dir() or completed.is_symlink()
+                    or list(output.iterdir()) != [completed]
+                    or svg_path.is_symlink() or manifest_path.is_symlink()):
+                raise RuntimeError("The selected export did not publish one child")
+            result["output"] = helper._selected_export_output(
+                module, completed, plan, outline, solid,
+            )
+''',
+)
+
+_SELECTED_RESULT = (
+    '                elif "Production export complete" in title:\n',
+    '                elif "Selected production export result" in title:\n',
+)
+_SELECTED_PLANNED_CHILD = (
+    '        before_export = index_state(document)\n',
+    '''        output_parent = pathlib.Path(TRACKTEMPLATE_PHASE8_OUTPUT_DIR)
+        output_dir = pathlib.Path(plan["output_directory"])
+        if (output_dir.parent != output_parent
+                or output_dir.exists() or output_dir.is_symlink()):
+            raise RuntimeError("The selected export has no fresh planned child")
+        before_export = index_state(document)
+''',
+)
+_SELECTED_CHILD_RECEIPT = (
+    '        "dialogs": dialogs,\n        "plan": plan,\n',
+    '        "dialogs": dialogs,\n        "plan": plan,\n'
+    '        "planned_output_directory": str(output_dir),\n',
+)
+_SELECTED_WITNESS = (
+    '''    output_dir = pathlib.Path(TRACKTEMPLATE_PHASE8_OUTPUT_DIR)
+    svg_path = pathlib.Path(tasks[0]["path"])
+    manifest_path = pathlib.Path(plan["manifest_path"])
+    files = sorted(path.name for path in output_dir.iterdir())
+    if (files != sorted([svg_path.name, manifest_path.name])
+            or not svg_path.is_file() or svg_path.stat().st_size == 0
+            or not manifest_path.is_file()
+            or manifest_path.stat().st_size == 0):
+        raise RuntimeError("Selected export did not stage two private files")
+''',
+    '''    output_parent = pathlib.Path(TRACKTEMPLATE_PHASE8_OUTPUT_DIR)
+    output_dir = pathlib.Path(result["planned_output_directory"])
+    svg_path = pathlib.Path(tasks[0]["path"])
+    manifest_path = pathlib.Path(plan["manifest_path"])
+    if (output_dir.parent != output_parent
+            or output_dir.is_symlink() or not output_dir.is_dir()
+            or list(output_parent.iterdir()) != [output_dir]
+            or svg_path.parent != output_dir or manifest_path.parent != output_dir
+            or svg_path.is_symlink() or manifest_path.is_symlink()):
+        raise RuntimeError("The selected export did not publish the planned child")
+    files = sorted(path.name for path in output_dir.iterdir())
+    if (files != sorted([svg_path.name, manifest_path.name])
+            or not svg_path.is_file() or svg_path.stat().st_size == 0
+            or not manifest_path.is_file()
+            or manifest_path.stat().st_size == 0):
+        raise RuntimeError("Selected export did not publish two private files")
+''',
+)
+_SELECTED_SUMMARY = (
+    '''            or "Successful files: 2" not in summary["information"]
+            or "Failed files: 0" not in summary["information"]
+            or "Formats produced: SVG" not in summary["information"]
+            or "Manifest: {}".format(manifest_path)
+            not in summary["information"]
+            or "Production records selected for this operation: 2"
+            not in confirmation["information"]
+            or "Records with compatible selected formats: 1"
+            not in confirmation["information"]
+            or "Files to produce: 2" not in confirmation["information"]
+            or str(output_dir) not in confirmation["information"]):
+''',
+    '''            or summary["text"] != "The complete selected output set was published."
+            or "Successful files: 2" not in summary_lines
+            or "Failed outputs or diagnostics: 0" not in summary_lines
+            or "Skipped outputs: 1" not in summary_lines
+            or "Formats produced: SVG" not in summary_lines
+            or "Output directory: {}".format(output_dir) not in summary_lines
+            or "Manifest: {}".format(manifest_path) not in summary_lines
+            or "Production records selected: 2" not in confirmation_lines
+            or "Records with compatible formats: 1" not in confirmation_lines
+            or "Files to produce: 2" not in confirmation_lines
+            or "Completed output folder: {}".format(output_dir)
+            not in confirmation_lines):
+''',
+)
+_SELECTED_LINES = (
+    '    summary = dialogs["summaries"][0]\n',
+    '    summary = dialogs["summaries"][0]\n'
+    '    summary_lines = summary["information"].splitlines()\n'
+    '    confirmation_lines = confirmation["information"].splitlines()\n',
+)
+
+STRAIGHT_GUI_EXPORT_EDITS = (_STRAIGHT_RESULT, _STRAIGHT_WITNESS)
+SELECTED_GUI_EXPORT_EDITS = (
+    _SELECTED_RESULT, _SELECTED_PLANNED_CHILD, _SELECTED_CHILD_RECEIPT,
+    _SELECTED_LINES, _SELECTED_WITNESS, _SELECTED_SUMMARY,
+)
+
+GUI_EXPORT_REPAIRS = (
+    (
+        'GUI crossover selected export',
+        'tools/freecad_bridge/run_phase8_crossover_selected_export_gui.py',
+        '67338113c1e4df4c4638459073afc9c92d8feefefd32d9df4b3a0b2d6f7a51d7',
+        '7f86ace6f5a1246d305d8115d836f863a9fc3cf46a229d9872830aa189ceefbd',
+        SELECTED_GUI_EXPORT_EDITS,
+    ),
+    (
+        'GUI straight host crossover',
+        'tools/freecad_bridge/run_phase8_straight_host_crossover_gui.py',
+        '51d9a5b324e24b8998140f8a8c6d10014e767fe298778b828a29af2041e52a87',
+        'eb837e30ea996e11fafdb1e9760498225255ac1cfd1c970b96639c2d99b7ae44',
+        STRAIGHT_GUI_EXPORT_EDITS,
+    ),
+    (
+        'GUI straight host turnout',
+        'tools/freecad_bridge/run_phase8_straight_host_turnout_gui.py',
+        '538fde1b468909e410599e42c6cdabbb8b48d3e3f75dfad51a6f1196deb4ca1e',
+        'b361b7a985bd7e3285a3f79140451c00bd47712e6b2edefdc9e780d809b050b0',
+        STRAIGHT_GUI_EXPORT_EDITS,
+    ),
+    (
+        'GUI turnout selected export',
+        'tools/freecad_bridge/run_phase8_turnout_selected_export_gui.py',
+        '809933449d71baa98cad9bdfc77c3e91474fb4799a2aef524d98993ec1509124',
+        '22a9d233310ca2ba156d678b1615d167ed492bac9e0884802c467dc5f5da6f02',
+        SELECTED_GUI_EXPORT_EDITS,
     ),
 )
 ENTRY_MARKER = 'TRACKTEMPLATE_MATRIX_ENTRY='
@@ -604,7 +842,7 @@ def adapt_matrix_tests(manifest, tree):
     The series callback retains the original comparisons. Native 22–24
     keep their refusal checks and assert the crossover guard's specific error.
     Selected-export checks exercise B16 atomic publication with legacy
-    comparison routes intact.
+    comparison routes intact. GUI checks read the B16 result and planned child.
     """
     changed = json.loads(json.dumps(manifest))
     extra_diff = []
@@ -621,7 +859,7 @@ def adapt_matrix_tests(manifest, tree):
     }
     for (
         label, name, original_hash, prepared_hash, replacements
-    ) in SELECTED_EXPORT_REPAIRS:
+    ) in (*SELECTED_EXPORT_REPAIRS, *GUI_EXPORT_REPAIRS):
         edits[name] = (original_hash, replacements)
         prepared_pins[name] = (label, prepared_hash)
     for name, (original_hash, replacements) in edits.items():
