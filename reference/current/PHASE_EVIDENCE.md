@@ -5610,37 +5610,39 @@ The project owner also gave this instruction.
 ## Launcher and cleanup checks for the host matrix — 2026-11-28
 
 The full host matrix gave 7 `PASS` results, 1 `FAIL` result and 72 `NOT_RUN` results.
-The full host matrix result stays `FAIL`. [Test 46079529039 on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46079529039)
+The result for the full host matrix stays `FAIL`. [Test 46079529039 on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46079529039)
 
 On GitHub, the `native-07` check with commit `243b03bb1923f317eb32a804c083bff8b321906a` gave a `PASS` result.
-FreeCAD started the test one time through `entry.FCMacro`.
-The independent review included the test output, cleanup and the two files from GitHub.
-An independent check gave a `PASS` result for the copy. [Test 46144664431 on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46144664431)
+FreeCAD used `entry.FCMacro` to start the test one time.
+The independent review included the test output, the cleanup results and the two files from GitHub.
+An independent review gave a `PASS` result for the evidence on a different device. [Test 46144664431 on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46144664431)
 
-The full host matrix uses this launcher for `native-07`.
-The `seal` command makes sure that the test starts one time.
-It rejects evidence with a diagnostic that the launcher writes for an error.
+The full host matrix uses the same launcher for `native-07`.
+The `seal` command makes sure that the test output shows one start.
+If the launcher gives a diagnostic for an error, the `seal` command rejects the evidence.
+For a `PASS` result, the test output must contain `Phase 3 transition routing FreeCAD smoke test passed` one time.
+
 The `guard/stderr` file from the test on GitHub contained 0 bytes.
-The `seal` command accepts a regular `guard/stderr` file with 0 bytes.
-The `seal` command rejects a symbolic link or a file of a different type.
-A `PASS` result must have the `Phase 3 transition routing FreeCAD smoke test passed` line.
+The `guard/stderr` file can contain 0 bytes.
+The file must have type `S_IFREG` and `st_nlink=1`.
+The `seal` command rejects a symbolic link.
 
-In each of the two tests on GitHub, `systemctl stop` gave exit code `5`.
-The two records from `systemctl show` contain `ActiveState=inactive`, `SubState=dead` and `Job=`.
-The `.service` record also contains `MainPID=0`, `ControlPID=0` and `ControlGroup=`.
+In the two tests on GitHub, `systemctl stop` returned `5`.
+The output from each `systemctl show` command contains `ActiveState=inactive`, `SubState=dead` and `Job=`.
+For `.service`, the output also contains `MainPID=0`, `ControlPID=0` and `ControlGroup=`.
 
-The `seal` command accepts code `5` only with the two applicable records in `guard/deadline-clearance.json`.
-The `.timer` and `.service` names must agree with the `watchdog` field in `guard/result.json`.
-The `seal` command also makes sure that each record shows the necessary status.
-The check for process cleanup stays the same.
+If `deadline_cancellation_exit` is `5`, `guard/deadline-clearance.json` must contain the two results.
+The `Id` data must agree with `watchdog` in `guard/result.json`.
+The `seal` command makes sure that each result contains the correct data.
+The `seal` command also makes sure that process cleanup is complete.
 
-The tests in standalone Python give `PASS` results for the launcher and the cleanup checks.
-The checks reject evidence with a missing record or a record that shows `ActiveState=active`.
+The tests in standalone Python gave `PASS` results for the launcher and the cleanup checks.
+The `seal` command rejects evidence if an applicable result is missing or if `ActiveState=active`.
 
 The project owner gave this instruction.
 
 > Next, carry the proven launcher into the full matrix and resolve its timer-cleanup check before seeking matrix approval. Runtime admission and ZY modelling remain blocked
 
 The previous `FAIL` results and the `2/2` result for the previous repairs stay the same.
-The project owner must approve a new full host matrix test.
+A new full host matrix test must have approval from the project owner.
 The host profile, process limits and data conditions stay the same. [D-P9-023 limits](#runtime-compatibility-output-handling-panel)
