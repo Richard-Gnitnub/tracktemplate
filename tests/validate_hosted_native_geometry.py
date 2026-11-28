@@ -1502,6 +1502,7 @@ class PilotIdentityTests(unittest.TestCase):
         child_actions = []
         for local, expected_calls in (
             ("./.github/actions/readiness-primary-readback", 1),
+            ("./.github/actions/readiness-final-readback", 1),
             ("./.github/actions/matrix-artifact-readback", 2),
         ):
             self.assertEqual(actions.count(local), expected_calls)

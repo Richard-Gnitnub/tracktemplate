@@ -186,6 +186,8 @@ jobs:
           umask 077
           mkdir -m 700 "$RUNNER_TEMP/compatibility-readiness-logs"
           printf '%s\n' '2c1824d6846a53154f9e61d276e5ab42aa9707bb7864b53a67984ac21ca9c767  .github/actions/readiness-primary-readback/action.yml' | sha256sum --check --status
+          printf '%s\n' '0447f23847b55ec15d05e6f9819bfd62635256f7d32f3f1c894fa45794177d8a  .github/actions/readiness-final-readback/action.yml' | sha256sum --check --status
+          printf '%s\n' 'final-readback-source=verified' >> "$GITHUB_OUTPUT"
           python3 tools/compatibility_readiness_transport.py seed > "$RUNNER_TEMP/compatibility-readiness-logs/seed.log" 2>&1
 
       - name: Prepare the source-bound readiness attempt
@@ -305,13 +307,13 @@ jobs:
 
       - name: Read back the same final artifact
         id: final_download
-        if: always() && steps.final_upload.outcome == 'success'
+        if: >-
+          always() && steps.final_upload.outcome == 'success' &&
+          steps.seed.outputs.final-readback-source == 'verified'
         timeout-minutes: 1
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: ./.github/actions/readiness-final-readback
         with:
-          artifact-ids: ${{ steps.final_upload.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/compatibility-readiness-final-readback
+          artifact-id: ${{ steps.final_upload.outputs.artifact-id }}
 
       - name: Require readiness, cleanup and both exact readbacks
         if: always()

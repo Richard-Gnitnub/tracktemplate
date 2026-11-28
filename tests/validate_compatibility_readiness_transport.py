@@ -971,16 +971,31 @@ class TransportTests(unittest.TestCase):
                         job.index('id: archive\n'))
 
     def test_primary_readback_waits_before_one_exact_download(self):
+        self.assert_readback_waits_before_one_exact_download('primary')
+
+    def test_final_readback_waits_before_one_exact_download(self):
+        seed, step = self.assert_readback_waits_before_one_exact_download('final')
+        self.assertIn("steps.final_upload.outcome == 'success'", step)
+        self.assertIn("steps.seed.outputs.final-readback-source == 'verified'", step)
+        self.assertRegex(
+            seed, r'(?s)readiness-final-readback/action\.yml.*'
+            r'sha256sum --check --status.*final-readback-source=verified.*'
+            r'compatibility_readiness_transport\.py seed',
+        )
+
+    def assert_readback_waits_before_one_exact_download(self, artifact_kind):
         workflow = (ROOT / '.github/workflows/native-geometry-pilot.yml').read_text()
         job = workflow.split('  compatibility-readiness:\n', 1)[1].split(
             '\n  compatibility-acquisition-diagnostic:', 1)[0]
-        step = job.split('        id: primary_download\n', 1)[1].split(
+        step = job.split(f'        id: {artifact_kind}_download\n', 1)[1].split(
             '\n      - name:', 1)[0]
-        action_dir = '.github/actions/readiness-primary-readback'
+        action_dir = f'.github/actions/readiness-{artifact_kind}-readback'
         self.assertIn('uses: ./' + action_dir, step)
         self.assertIn('timeout-minutes: 1', step)
-        self.assertIn('artifact-id: ${{ steps.primary_upload.outputs.artifact-id }}',
-                      step)
+        self.assertIn(
+            'artifact-id: ${{ steps.' + artifact_kind + '_upload.outputs.artifact-id }}',
+            step,
+        )
         action = ROOT / action_dir / 'action.yml'
         action_hash = hashlib.sha256(action.read_bytes()).hexdigest()
         seed = job.split('        id: seed\n', 1)[1].split(
@@ -992,7 +1007,8 @@ class TransportTests(unittest.TestCase):
         steps = action.read_text().split('  steps:\n', 1)[1].split('    - ')[1:]
         self.assertEqual(len(steps), 2)
         delay, download = steps
-        self.assertIn('PRIMARY_ARTIFACT_ID: ${{ inputs.artifact-id }}', delay)
+        id_variable = f'{artifact_kind.upper()}_ARTIFACT_ID'
+        self.assertIn(id_variable + ': ${{ inputs.artifact-id }}', delay)
         delay_commands = delay.split('      run: |\n', 1)[1]
         for artifact_id, expected_status, expected_wait in (
             ('15230414815', 0, '2\n'),
@@ -1004,7 +1020,7 @@ class TransportTests(unittest.TestCase):
                 result = subprocess.run(
                     ['/bin/bash', '--noprofile', '--norc', '-e', '-o', 'pipefail',
                      '-c', stub + delay_commands],
-                    env=dict(self.environment, PRIMARY_ARTIFACT_ID=artifact_id),
+                    env=dict(self.environment, **{id_variable: artifact_id}),
                     capture_output=True, text=True, check=False, timeout=5)
                 self.assertEqual(result.returncode, expected_status)
                 self.assertEqual(result.stdout, expected_wait)
@@ -1012,10 +1028,14 @@ class TransportTests(unittest.TestCase):
                       'd3f86a106a0bac45b974a628896c90dbdf5c8093', download)
         self.assertIn('artifact-ids: ${{ inputs.artifact-id }}', download)
         self.assertIn('merge-multiple: true', download)
-        self.assertIn('path: ${{ runner.temp }}/compatibility-readiness-primary-readback',
-                      download)
+        self.assertIn(
+            'path: ${{ runner.temp }}/compatibility-readiness-'
+            + artifact_kind + '-readback',
+            download,
+        )
         self.assertNotIn('continue-on-error', step + delay + download)
         self.assertNotIn('github-token:', download)
+        return seed, step
 
     def test_seed_preserves_exact_receipt_bytes_and_binds_sources(self):
         self.assertEqual(transport.seed(), self.controls)
