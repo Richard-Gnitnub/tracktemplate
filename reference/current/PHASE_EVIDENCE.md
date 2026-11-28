@@ -4895,3 +4895,31 @@ Use the input files and limits in [D-P9-030](#to-zy-replacement-readiness-panel)
 Do the check once on protected `main` with `github.run_attempt == 1`.
 Preserve the result as D-P9-030 requires.
 Do not run the host matrix. Do not construct a model.
+
+## D-P9-031 X2-Y ZY construction on GitHub — 2026-11-28
+
+<a id="to-zy-native-construction-panel"></a>
+
+The project owner authorises one run of the `native` stage of `to-zy-generation`. The run constructs the specified X2-Y ZY assembly. Use the Ubuntu 24.04 runner on protected `main` in `Richard-Gnitnub/tracktemplate`. Use run attempt 1.
+
+> I authorise the ZY-only update. Bind the tested runtime, readiness at 9343c5e and exact compiler record. Keep existing limits. Get independent review, then run construction once checks pass. No retry, matrix or general runtime admission.
+
+Use the Flatpak commits and the exact host profile in [D-P9-030](#to-zy-replacement-readiness-panel). The [reviewed readiness run 46195550960](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46195550960) passed at `9343c5e22cac26a5829e66a560f35d776ab6b553`. Its independent review and preservation records give PASS results. Keep the default compatibility contract for other operations.
+
+Use the same 71 inputs, archive identity and manifest identity. Keep the limits, output rules and source obligations in [D-P9-022](#to-zy-handling-panel). Verify the host profile before construction. Keep the approved geometry inputs and the retained geometry operations.
+
+Get the file `evidence/compiler-readiness.json` from the existing GitHub Actions artifact `15283268276` for run `46195550960`. Verify the artifact identity and the identity of this file before use. The file has 221,459 bytes and SHA-256 `402997c0026a1b0cefaa6612eafcb531fc6fbdeceed2e02f47392369b6a49f66`. Check the installed compiler against the file before construction. Keep the original retention limit of the readiness artifact.
+
+Before the run, get an independent review of the change and of the use of the readiness evidence at the exact new commit. Require CI PASS for that commit. An independent reviewer must verify the backup and the execution controls. After the run, get an independent review of the result and verify the separate USB copy. Keep the GitHub Actions evidence for 30 days.
+
+**Safety/risk panel:** Richard is the project owner and decision authority. `/root` owns the change. `/root/authority_audit` independently examined the evidence and authority in the same workspace. The panel reviewed the preserved readiness result, the offline refusal at `9343c5e` and the construction scope. The existing construction gate requires the old host profile. This refusal stays in the evidence.
+
+The recommendation is **Proceed with bounded conditions**. The independent assessment found no conflict in this bounded authority. The construction result is Pending. The risk register and control assessments stay the same.
+
+| Due risk | Action and owner |
+| --- | --- |
+| `PR-06`, `PR-07`, `PR-21` | Before transfer, the change owner and independent reviewer check the input identities, output rules and source obligations in D-P9-022. |
+| `PR-13` | Before the run, the change owner preserves the exact source, inputs and controls. An independent reviewer verifies these copies and the separate copy of the result. |
+| `PR-22` | Before the run, the change owner and independent reviewer verify the exact source, CI, readiness evidence, compiler record and execution controls. |
+
+Stop after this run. Do not repeat it, run the host matrix, or place the assembly. General host qualification and model admission stay Pending. Phase 9B is Open at 3/6, and Exit 9B-3 stays Pending.
