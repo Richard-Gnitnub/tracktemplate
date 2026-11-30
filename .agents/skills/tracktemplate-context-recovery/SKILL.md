@@ -35,6 +35,13 @@ one Documentation Review.
 
 ## Recovery workflow
 
+On `Resume`, start with the recorded next safe action and exact owner
+decision. Reuse completed proof and its independent review when the recorded
+candidate, inputs, execution scope and applicable conditions still match.
+Recheck live facts that can change the next action, including worktree
+ownership and remaining attempt authority. Reopen a source for a missing,
+changed or disputed fact. Keep each required fresh check.
+
 1. State the exact task, affected boundary and facts that must survive
    compression.
 2. Read the root and applicable scoped `AGENTS.md` files.
@@ -75,6 +82,12 @@ give the recovery gate a complete result.
    material decision cannot be recovered without guessing.
 
 ### Worktree retirement during recovery
+
+Before rechecking a backup for retirement, use the
+[workspace alignment checkout check](../tracktemplate-ide-workspace-alignment/SKILL.md#worktree-retirement).
+If the target is this Codex task's primary checkout, defer retirement until
+the task uses a different checkout. Continue separately authorised work
+within its own scope.
 
 Before worktree retirement, use the
 [worktree retirement procedure](../../../reference/RECOVERY_AND_BACKUP.md#worktree-retirement).

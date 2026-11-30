@@ -92,9 +92,11 @@ If a repair crosses one of these boundaries, stop for new owner authority.
 3. If it makes review better, put separate authority, implementation, and
    automation changes in different coherent commits. Stage explicit paths.
    If unrelated changes exist, do not use broad staging.
-4. Review the staged diff. Do proportionate checks against the staged source
-   state. For delegated publication, make sure that it equals the recorded
-   final reviewed source. Commit with concise messages that give the result.
+4. Review the staged diff. For delegated publication, make sure that it equals
+   the recorded final reviewed source. Apply the
+   [validation reuse check](../tracktemplate-change-validation/SKILL.md#reuse-completed-evidence)
+   to the staged state. Complete the checks still necessary before commit.
+   Commit with concise messages that give the result.
 5. Push with upstream tracking. Never force push.
 6. Use the existing pull request again for the same head branch, or make one
    draft. Target the identified default branch. Include the information

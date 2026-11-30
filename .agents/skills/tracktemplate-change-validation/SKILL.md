@@ -19,6 +19,9 @@ reviewer.
 
 ## Necessary preparation
 
+Use the preparation already recorded for this inspection. Read missing or
+changed material and refresh live facts.
+
 1. Read [`references/validation-checklist.md`](references/validation-checklist.md).
 2. Examine the complete related diff. Include connected source, tests,
    documentation, schemas, fixtures, and generated interfaces.
@@ -78,6 +81,15 @@ Before evidence selection for exporter interruption, read these owners:
 - [Operator recovery procedure](../../../reference/RECOVERY_AND_BACKUP.md#recovery-after-an-abnormally-interrupted-export).
 
 ## Validation rules
+
+### Reuse completed evidence
+
+Carry forward a completed check when its authorised scope, exact commit or
+frozen source, test and inputs match. Match the runtime and limits where applicable.
+Verify that any required independent review covers the same evidence. Link the
+existing record and preserve its limitations. Refresh live preconditions
+before acting. If an identity changes, select the affected checks within
+existing authority. Requirements for a fresh check still apply.
 
 ### Select the execution location
 
@@ -269,6 +281,13 @@ additionally affected layer.
 A test or oracle change still needs the change control in
 `reference/TESTING_POLICY.md`. A test failure or implementation preference
 does not supply that evidence. A desired successful suite does not supply it.
+
+Before proposing another hosted run, state what changed since the failure,
+what observation would distinguish the remaining causes, and which decision
+the result would inform. State whether the observation concerns the host,
+the harness or the product. If no useful observation is available, report that
+limit. Keep the original failure, execution authority, repair allowance and
+stop rules.
 
 ## Evidence recording boundary
 
