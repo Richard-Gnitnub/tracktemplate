@@ -32,14 +32,20 @@ accepted architecture. Delegate one new draft and exact-head CI monitoring to
 [`$tracktemplate-publish`](../tracktemplate-publish/SKILL.md). After the
 previous merge and main synchronisation, assess retirement within
 [D-GOV-024](../../../reference/RECOVERY_AND_BACKUP.md#delegated-local-retirement).
+Codex has removal authority only after protected `main` contains that
+accepted change and all its conditions pass.
 
 The invocation excludes Level 3 gates, phase or release acceptance, renderer
 acceptance, supported migration, production-output or chair clearance,
 licensing or provenance decisions, tags, releases, protection bypass, and
-wider product scope. Force push, history rewrite, remote branch deletion, and
-force removal are excluded. Local deletion or other destructive operations
-require the integrated D-GOV-024 authority and its conditions. Stop for an
-unresolved product or user-experience choice. Use repository-owned facts.
+wider product scope. These exclusions also apply.
+
+- Force push, history rewrite, remote branch deletion or force removal
+- Local branch deletion or destructive operations outside the integrated
+  [D-GOV-024 authority](../../../reference/RECOVERY_AND_BACKUP.md#delegated-local-retirement).
+
+Stop for an unresolved product or user-experience choice. Use repository-owned
+facts.
 
 [D-GOV-004](../../../reference/history/phase-closeouts/PHASE5_CLOSEOUT.md#repository-driven-continuation-authority-panel)
 owns literal invocation and one-cycle Level 1/2 limits.
@@ -65,17 +71,21 @@ Stop if the result is not PASS.
    worktree, branch, HEAD, upstream, remote default branch, and associated PR.
    Stop for unrelated changes or unclear ownership.
 2. Record the PR's exact head SHA, target, scope, review, mergeability, and
-   checks. Before merge, record the local worktree and branch from Git. Report
-   absence or unavailable local evidence without inferring an identity.
+   checks. Before the merge, record its local worktree and branch identity from Git.
+   If the worktree or branch is missing, record that state.
+   If you cannot examine local Git state, record that limitation.
+   Do not invent a worktree or branch identity.
 3. Integrate only authorised Level 1 or Level 2 work targeting protected
    `main` with a clean local tree. Require each necessary exact-head check to
    pass and every change request and conflict to be resolved. Use normal
-   protection. Mark an eligible draft ready, merge by merge commit, and
-   examine that commit. Stop if a condition changes. Keep branches during merge.
+   protection. Mark an eligible draft ready and merge through the usual
+   merge-commit route. Do not delete the branch. Examine the merge commit.
+   Stop if a condition changes.
 
 Skip integration if there is no previous PR or it is already merged. In all
 cases fetch, switch to `main`, and fast-forward to the protected remote.
-Verify clean, exact `main` before authority reconstruction or branch creation.
+Make sure that local `main` is clean and exactly current. Do this before
+authority reconstruction or branch creation.
 Stop if synchronisation needs merge, rebase, reset, or bypass.
 
 After synchronisation, do the IDE comparison again. Verify the canonical IDE
@@ -87,21 +97,30 @@ which project-path and branch-indicator confirmations the owner must make.
 
 ### Assess the previous local candidate
 
-After the previous merge and verified IDE alignment on clean protected `main`,
-examine only that PR's recorded local worktree, branch, and HEAD. Identify the
-Codex task's primary checkout separately from the shell working directory
-before rechecking backups. Retain the candidate if it is the current task's
-primary checkout or is otherwise in use.
-
+After the previous merge, make sure that local `main` is clean and equal to protected `main`.
+Do the IDE workspace alignment again. Then examine only the previous PR's recorded local worktree and branch.
+Identify the Codex task's primary checkout separately from the shell working
+directory before rechecking backups. Retain the candidate if it is the current
+task's primary checkout or is otherwise in use.
 Use [D-GOV-024](../../../reference/RECOVERY_AND_BACKUP.md#delegated-local-retirement)
-and the [worktree retirement procedure](../../../reference/RECOVERY_AND_BACKUP.md#worktree-retirement)
-for the independent evidence, exact Level 2 decision, and removal commands.
-Keep the primary worktree, including one formerly used for feature work.
-Keep candidates with missing evidence or an ordinary Git error. Report
-`assessment unavailable` if Git evidence is unavailable. Skip repeat removal
-of absent or retired candidates. Recheck exact identity directly before
-removal. Other repositories, force removal, and D-GOV-022 are outside this
-route. Record Recovery's disposition before selecting the next result.
+and the [worktree retirement procedure](../../../reference/RECOVERY_AND_BACKUP.md#worktree-retirement).
+Recovery owns the conditions, evidence, commands and the Level 2 decision.
+This skill supplies no wider removal authority.
+
+After main synchronisation, examine the recorded worktree, branch and HEAD again.
+Keep the primary worktree, also when it was a feature directory before its use for `main`.
+Do not examine other worktrees or branches for removal. Do not delete a branch during the merge.
+If the accepted change or any necessary evidence is missing, keep the worktree and branch.
+If you cannot examine local Git state, report `assessment unavailable`.
+If the worktree is missing or its retirement is complete, do not try to remove it again.
+
+Before removal, complete the exact Level 2 decision, evidence and independent review.
+Examine the identity again directly before removal.
+If a usual Git removal command gives a Git error, keep the worktree or branch that Git did not remove.
+Do not use force removal. Do not delete a branch in another repository.
+Do not invoke D-GOV-022 through this route.
+Before you select the next result, record the disposition that Recovery specifies.
+If necessary evidence is missing, keep the worktree and branch. Do not use a different removal procedure.
 
 ## Reconstruct repository authority
 
@@ -180,9 +199,10 @@ scope. Do not read the external PDF during a usual continuation cycle.
 
 For source and tests, use
 [`$tracktemplate-change-validation`](../tracktemplate-change-validation/SKILL.md)
-for proportionate final checks, failure records and classification. Add
-[canonical validation documentation](../../../reference/VALIDATION.md#document-boundary)
-only if its durable contract changes. Cover regression and lifecycle for
+for proportionate final checks, failure records and classification. Use the
+[validation-document boundary](../../../reference/VALIDATION.md#document-boundary).
+Only if its durable validation contract changes, include
+`reference/VALIDATION.md` in the work. Cover regression and lifecycle for
 affected document and ViewProvider behaviour.
 
 Give final source and raw proof to a different read-only
