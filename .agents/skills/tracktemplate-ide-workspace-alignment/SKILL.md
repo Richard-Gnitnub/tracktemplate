@@ -126,6 +126,13 @@ pull-request state gives no removal authority.
 
 ### Worktree retirement
 
+Before rechecking backups, verify the Codex task's actual primary checkout
+and managed worktree identity from the app's task and attachment data. Record
+these separately from the shell working directory and the PyCharm project.
+If the target is the task's primary checkout, defer its retirement until
+the task uses a different checkout. If app ownership remains uncertain,
+keep the target and report the missing evidence.
+
 Use the [worktree retirement procedure](../../../reference/RECOVERY_AND_BACKUP.md#worktree-retirement).
 Show that the accepted commit for `origin/main` contains the branch tip. Show
 that the accepted commit contains each branch commit. Show tracked cleanliness.

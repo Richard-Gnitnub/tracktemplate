@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from html import unescape
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -89,6 +90,13 @@ TT_DOC_DESCRIPTION_FRAGMENTS = {
 }
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+HEADING_RE = re.compile(
+    r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE
+)
+EXPLICIT_ANCHOR_RE = re.compile(
+    r"""<a\b[^>]*\s(?:id|name)\s*=\s*(["'])(.*?)\1""", re.IGNORECASE
+)
 REGISTER_HEADING_RE = re.compile(r"^### `([a-z0-9]+(?:-[a-z0-9]+)*)`$", re.MULTILINE)
 REGISTER_PATH_RE = re.compile(
     r"^Path: `(\.agents/skills/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md)`$",
@@ -117,8 +125,11 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def read(path: Path) -> str:
-    require(path.is_file(), f"missing required agent guidance: {path.relative_to(ROOT)}")
+def read(path: Path, repository_root: Path = ROOT) -> str:
+    require(
+        path.is_file(),
+        f"missing required agent guidance: {path.relative_to(repository_root)}",
+    )
     return path.read_text(encoding="utf-8")
 
 
@@ -449,17 +460,19 @@ def parse_frontmatter(path: Path, text: str) -> dict[str, str]:
     return fields
 
 
+def markdown_destination(raw_target: str) -> str:
+    target = raw_target.strip()
+    if target.startswith("<") and ">" in target:
+        return target[1:target.index(">")]
+    return target.split(maxsplit=1)[0] if target else ""
+
+
 def markdown_target(
     document: Path,
     raw_target: str,
     repository_root: Path = ROOT,
 ) -> Path | None:
-    target = raw_target.strip()
-    if target.startswith("<") and ">" in target:
-        target = target[1:target.index(">")]
-    else:
-        target = target.split(maxsplit=1)[0]
-
+    target = markdown_destination(raw_target)
     if not target or target.startswith("#"):
         return None
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target) or target.startswith("//"):
@@ -1177,17 +1190,78 @@ def validate_vision_led_workflows(workflows: str) -> None:
     )
 
 
-def validate_links(documents: list[Path]) -> None:
+def outside_fences(text: str) -> str:
+    """Keep prose lines outside Markdown's backtick or tilde fences."""
+    prose: list[str] = []
+    fence = ""
+    for line in text.splitlines(keepends=True):
+        marker = FENCE_RE.match(line)
+        if not fence:
+            if marker:
+                fence = marker[1]
+            else:
+                prose.append(line)
+        elif (
+            marker
+            and marker[1].startswith(fence)
+            and not line[marker.end():].strip()
+        ):
+            fence = ""
+    return "".join(prose)
+
+
+def markdown_anchors(text: str) -> set[str]:
+    """Collect explicit anchor tags and ATX headings in repository prose."""
+    prose = outside_fences(text)
+    headings: set[str] = set()
+    for heading in HEADING_RE.findall(prose):
+        heading = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading)
+        heading = unescape(re.sub(r"<[^>]+>", "", heading))
+        slug = re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+        anchor = slug
+        number = 1
+        while anchor in headings:
+            anchor = f"{slug}-{number}"
+            number += 1
+        headings.add(anchor)
+    explicit = {unescape(value) for _, value in EXPLICIT_ANCHOR_RE.findall(prose)}
+    return headings | explicit
+
+
+def validate_links(
+    documents: list[Path], repository_root: Path = ROOT,
+) -> None:
     broken: list[str] = []
+    anchors: dict[Path, set[str]] = {}
     for document in documents:
-        text = read(document)
+        text = read(document, repository_root)
+        prose_links = set(LINK_RE.findall(outside_fences(text)))
+        origin = document.relative_to(repository_root)
         for raw_target in LINK_RE.findall(text):
-            target = markdown_target(document, raw_target)
+            target = markdown_target(document, raw_target, repository_root)
             if target is not None and not target.exists():
                 broken.append(
-                    f"{document.relative_to(ROOT)} -> {target.relative_to(ROOT)}"
+                    f"{origin} -> {target.relative_to(repository_root)}"
                 )
-    require(not broken, "broken agent-guidance Markdown targets:\n" + "\n".join(broken))
+                continue
+            if raw_target not in prose_links:
+                continue
+            destination = markdown_destination(raw_target)
+            fragment = unquote(destination.partition("#")[2])
+            if destination.startswith("#"):
+                target = document
+            if not fragment or target is None or target.suffix.lower() != ".md":
+                continue
+            if target not in anchors:
+                anchors[target] = markdown_anchors(read(target, repository_root))
+            if fragment not in anchors[target]:
+                broken.append(
+                    f"{origin} -> {target.relative_to(repository_root)}#{fragment}"
+                )
+    require(
+        not broken,
+        "broken agent-guidance Markdown targets:\n" + "\n".join(broken),
+    )
 
 
 def validate_documentation_profile_routing(

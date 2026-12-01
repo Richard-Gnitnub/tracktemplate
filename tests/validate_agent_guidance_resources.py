@@ -145,9 +145,46 @@ def validate_line_budget() -> None:
         )
 
 
+def validate_markdown_anchors() -> None:
+    """Check existing anchors and reject missing or fenced examples."""
+    with tempfile.TemporaryDirectory(
+        prefix="tracktemplate-skill-anchors-"
+    ) as temporary:
+        fixture_root = Path(temporary)
+        skill = fixture_root / "SKILL.md"
+        write_file(
+            fixture_root / "decisions.md",
+            "<a id=\"record-1\"></a>\n"
+            "## Review `order`\n"
+            "## Review `order`\n"
+            "```markdown\n"
+            "## Example only\n"
+            "```\n",
+        )
+        valid = (
+            "# This skill\n"
+            "[Record](decisions.md#record%2D1)\n"
+            "[Second heading](decisions.md#review-order-1)\n"
+            "[Back to top](#this-skill)\n"
+            "```markdown\n"
+            "[Example link](decisions.md#missing)\n"
+            "```\n"
+        )
+        write_file(skill, valid)
+        guidance.validate_links([skill], fixture_root)
+
+        for broken in ("decisions.md#example-only", "#missing"):
+            write_file(skill, valid + f"[Broken link]({broken})\n")
+            require_failure(
+                lambda: guidance.validate_links([skill], fixture_root),
+                broken,
+            )
+
+
 def main() -> None:
     validate_direct_resource_routing()
     validate_line_budget()
+    validate_markdown_anchors()
     print("TrackTemplate skill resource-routing validation passed")
 
 
