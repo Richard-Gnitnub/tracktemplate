@@ -5117,3 +5117,32 @@ Use `github.run_attempt == 1` for `gui`.
 After `gui`, an independent reviewer checks the result and the copy on the other device.
 Apply the stop conditions and exclusions in D-P9-032.
 Phase 9B stays Open at 3/6. Exit 9B-3 stays Pending.
+
+## REA B8 rail ends on GitHub — 2026-12-02
+
+<a id="rea-b8-hosted-rail-end-result"></a>
+
+This result gives evidence for the straight B8 turnout.
+The limits of [D-P9-032](#rea-b8-hosted-validation-panel) apply.
+Exit 9B-3 stays Pending.
+
+[CI `46923183700`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46923183700)
+gave 198 PASS results at `6326808b720bc310ba97ce895bdf5033fbd099e4`.
+The [`readiness` test `46925094576`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46925094576)
+and the [`gui` test `46926367981`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46926367981)
+gave PASS results at the same commit. Each test had `run_attempt` 1.
+
+The `gui` test compared all eight rail ends with the specified source data before `saveAs`.
+This check gave a PASS result.
+The test used `saveAs`, `closeDocument`, `openDocument` and **Rebuild display**.
+After the test selected **Rebuild display**, all eight positions were the same as before `saveAs`.
+After the test selected **Inherited**, the turnout data and display
+were the same as before the test selected **Normal B8**.
+
+Each `download-artifact` step used the `artifact-id` from its `upload-artifact` step.
+The checks of `evidence.tar` and `publication.tar` gave PASS results.
+Cleanup gave a PASS result.
+The independent review and independent preservation gave PASS results for each test.
+
+The [initial result `46919426686`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46919426686)
+keeps its `INCOMPLETE` status. The project keeps its evidence and independent reviews.
