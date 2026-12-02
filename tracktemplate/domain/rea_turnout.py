@@ -18,7 +18,7 @@ _SOURCE_MAX_RADIUS = 99995000.0  # control_room.pas:486; source sentinel.
 _SOURCE_ARCHIVE_SHA256 = (
     "2faddc9c1bc0ab3a60553f8a9ab14b9e04d7a14608f3404259cbf262f7309cf3"
 )
-_B8_NORMAL_RAIL_END_PROFILE = "templot-556b-b8-normal-free-end"
+B8_NORMAL_RAIL_END_PROFILE = "templot-556b-b8-normal-free-end"
 
 
 # Prototype inches and RAM ratios, switch_select.pas:1749-1858.
@@ -187,13 +187,9 @@ def rea_turnout_exit_sleepers(spec, profile):
     } for index, offset in enumerate((12.0, 38.5))]
 
 
-def rea_b8_normal_rail_end_profile(spec, dimensions, profile_id):
-    """Return the normal free-end B8 face stations in toe-local model mm.
-
-    Use the fixed 60 ft sleeper spacing, normal roads, zero joint offsets
-    and no return curve. The module envelope still supplies host limits.
-    """
-    if type(profile_id) is not str or profile_id != _B8_NORMAL_RAIL_END_PROFILE:
+def require_b8_normal_rail_end_profile(spec, profile_id):
+    """Require the admitted source specification and rail profile identity."""
+    if type(profile_id) is not str or profile_id != B8_NORMAL_RAIL_END_PROFILE:
         raise ReaTurnoutError(
             "unsupported-rail-end-profile",
             "Select the explicit 556b normal free-end rail profile.",
@@ -204,6 +200,14 @@ def rea_b8_normal_rail_end_profile(spec, dimensions, profile_id):
             "The normal free-end rail profile requires REA B8.",
         )
 
+
+def rea_b8_normal_rail_end_profile(spec, dimensions, profile_id):
+    """Return the normal free-end B8 face stations in toe-local model mm.
+
+    Use the fixed 60 ft sleeper spacing, normal roads, zero joint offsets
+    and no return curve. The module envelope still supplies host limits.
+    """
+    require_b8_normal_rail_end_profile(spec, profile_id)
     inch = dimensions["inch"]
     angle = dimensions["k3"]
     gauge_shift = dimensions["gauge"] * math.sin(angle)

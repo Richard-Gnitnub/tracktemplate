@@ -2104,6 +2104,121 @@ class StraightGuiControls(unittest.TestCase):
         self.assertEqual(text.count('timeout-minutes: 45'), 1)
 
 
+class B8RailEndGuiControls(unittest.TestCase):
+    """Bind the rail-end case to its reviewed public checkout and readiness."""
+
+    workload = 'rea-b8-rail-ends'
+    ref = 'refs/heads/agent/b8-rail-end-editor'
+    scope = 'REA-B8-RAIL-END-GUI-001'
+
+    def environment(self, stage='gui'):
+        return dict(ReaGuiControls.environment(stage),
+                    TRACKTEMPLATE_GUI_WORKLOAD=self.workload,
+                    GITHUB_REF=self.ref)
+
+    def authority(self, stage='gui'):
+        record = ReaGuiControls().authority(stage)
+        record.update(scope_id=self.scope, workload=self.workload,
+                      source_ref=self.ref)
+        record['input_hashes'] = dict.fromkeys(gui.REA_B8_INPUTS, 'e' * 64)
+        record['handling_review']['gui_images'] = 1
+        if stage == 'gui':
+            ready = record['gui_readiness_review']
+            ready.update(scope_id=self.scope, workload=self.workload,
+                         handling_review=record['handling_review'].copy(),
+                         input_hashes=record['input_hashes'].copy(),
+                         sentinel=gui.sentinel('readiness', self.workload))
+        return record
+
+    def test_b8_scope_requires_exact_first_attempt_host(self):
+        memory = ('MemTotal: 16777216 kB\nMemAvailable: 12845056 kB\n'
+                  'SwapTotal: 0 kB\nSwapFree: 0 kB\n')
+        environ = self.environment()
+        self.assertEqual(gui.selected_workload(environ), self.workload)
+        self.assertEqual(gui.rea_scope(self.workload), self.scope)
+        self.assertEqual(gui.rea_ref(self.workload), self.ref)
+        gui.validate_host(environ, memory)
+        for key, value in (('GITHUB_REF', 'refs/heads/main'),
+                           ('GITHUB_REF', gui.rea_ref('rea-bc-straight')),
+                           ('GITHUB_RUN_ATTEMPT', '2'),
+                           ('L1_LIFECYCLE_DIAGNOSTIC', 'true')):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                gui.validate_host(dict(environ, **{key: value}), memory)
+
+    def test_b8_readiness_cannot_be_replaced_by_prior_workload(self):
+        gui.validate_authority(self.authority('readiness'),
+                               self.environment('readiness'))
+        gui.validate_authority(self.authority(), self.environment())
+        for field, value in (('workload', 'rea-bc-straight'),
+                             ('source_commit', '0' * 40),
+                             ('input_hashes', {}), ('run_id', 42),
+                             ('independent_preservation', False)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                record = self.authority()
+                record['gui_readiness_review'][field] = value
+                gui.validate_authority(record, self.environment())
+        record = self.authority()
+        record['handling_review']['gui_images'] = 7
+        with self.assertRaises(ValueError):
+            gui.validate_authority(record, self.environment())
+        record = self.authority('readiness')
+        record['input_hashes'].pop('tests/validate_rea_b8_rail_ends.py')
+        with self.assertRaises(ValueError):
+            gui.validate_authority(record, self.environment('readiness'))
+
+    def test_b8_witness_rejects_incomplete_or_inconsistent_proof(self):
+        from validate_rea_b8_rail_ends import SOURCE_FIXTURE, source_endpoints
+
+        fixture = json.loads(SOURCE_FIXTURE.read_text(encoding='utf-8'))
+        endpoints = source_endpoints(fixture)['endpoints']
+        points = {name: [x, y, 0.0] for name, (x, y) in endpoints.items()}
+        witness = {
+            'inherited_intent_sha256': 'a' * 64,
+            'selected_intent_sha256': 'b' * 64,
+            'reopened_intent_sha256': 'b' * 64,
+            'restored_intent_sha256': 'a' * 64,
+            'inherited_scene_sha256': 'c' * 64,
+            'restored_scene_sha256': 'c' * 64,
+            'selected_rail_ends_mm': points,
+            'rebuilt_rail_ends_mm': copy.deepcopy(points),
+        }
+        gui.validate_rea_b8_witness(witness)
+        missing = copy.deepcopy(witness)
+        missing['rebuilt_rail_ends_mm'].pop(next(iter(points)))
+        for candidate in (
+            missing,
+            dict(witness, reopened_intent_sha256='9' * 64),
+            dict(witness, restored_scene_sha256='9' * 64),
+            dict(witness, restored_intent_sha256='9' * 64),
+        ):
+            with self.assertRaises(ValueError):
+                gui.validate_rea_b8_witness(candidate)
+
+        name = next(iter(points))
+        for values in ([float('nan'), 0, 0], [False, 0, 0], [0, 0, 1]):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                invalid = dict(points, **{name: values})
+                gui.validate_rea_b8_witness(dict(
+                    witness, selected_rail_ends_mm=invalid,
+                    rebuilt_rail_ends_mm=invalid,
+                ))
+
+    def test_workflow_routes_only_the_b8_candidate_to_the_bounded_job(self):
+        text = (ROOT / '.github/workflows/l1-gui-validation.yml').read_text()
+        job = text.split('\n  rea-bc-gui:\n', 1)[1]
+        self.assertIn(f"(inputs.workload == '{self.workload}' &&\n"
+                      f"        github.ref == '{self.ref}'))", job)
+        self.assertIn('github.run_attempt == 1', job)
+        self.assertIn('timeout-minutes: 45', job)
+        self.assertIn('REA_B8_RAIL_END_GUI_CONTROL: '
+                      '${{ vars.REA_B8_RAIL_END_GUI_CONTROL }}', job)
+        for stage in ('readiness', 'gui'):
+            self.assertEqual(gui.limits(stage, self.workload),
+                             gui.limits(stage, 'rea-bc'))
+            self.assertEqual(gui.display_limits(stage, self.workload),
+                             gui.display_limits(stage, 'rea-bc'))
+
+
 class HostedToSingleGuiControls(unittest.TestCase):
     def reuse_authority(self, stage='readiness'):
         record = self.to_authority(stage)
