@@ -5002,3 +5002,147 @@ If an error occurs during a change, the tests make sure that the document
 data and display stay the same.
 The FreeCAD GUI check stays Pending.
 [Tests for the rail-end selection](../../tests/validate_rea_b8_rail_end_editor.py)
+
+## D-P9-032 B8 GUI checks on GitHub — 2026-12-02
+
+<a id="rea-b8-hosted-validation-panel"></a>
+
+The project owner gives authority to use the specified FreeCAD replacement for B8 on GitHub.
+The owner gave this instruction in reply to the test conditions for `REA-B8-RAIL-END-GUI-001`.
+
+> I approve
+
+Use `rea-b8-rail-ends` on `agent/b8-rail-end-editor` in `Richard-Gnitnub/tracktemplate`.
+Use GitHub Actions with Ubuntu 24.04 X64.
+Start the `readiness` test one time.
+Only after all the `readiness` checks below give PASS results, start the `gui` test one time.
+Use `github.run_attempt == 1` for each test.
+
+Use FreeCAD 1.1.4 with CPython 3.13.16, Qt and PySide6 6.11.3,
+OpenCASCADE 7.8.1 and SIM Coin 4.0.10.
+Use `xcb` as the Qt platform. Use `llvmpipe` for OpenGL.
+
+| Package | Exact Flatpak commit |
+| --- | --- |
+| FreeCAD application | `b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811` |
+| KDE 6.11 runtime | `2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d` |
+
+Use the public inputs and test limits in `hosted-check-scope-draft.json`.
+The SHA-256 of this record is `baef62b3937ba41158ccba7ddcd0f47c9410d6939569443fd5b987317c0c88f8`.
+Check the exact source and input identities. Use no external or private inputs.
+Before each test starts, check that at least 8192 MiB of memory is available.
+Use zero swap. Use `timeout-minutes: 45` for each test.
+The installation limit is 570 seconds.
+
+| Process | Memory, CPU and task limits | `readiness` time limit | `gui` time limit |
+| --- | --- | ---: | ---: |
+| FreeCAD | 4096 MiB, 100%, 128 tasks | 90 seconds | 900 seconds |
+| Display | 256 MiB, 25%, 16 tasks | 190 seconds | 1000 seconds |
+
+Check for `tests = 1` and `skips = 0` in each result.
+The `readiness` test opens one empty document. Its result must show `geometry_builds = 0`.
+The `gui` test uses one straight B8 turnout. Its result must show `geometry_builds = 4`.
+
+Use the [test and evidence controls](../../tools/hosted_l1_gui_validation.py) for these checks.
+
+1. After the test selects **Normal B8**, compare all eight rail ends.
+2. Use `saveAs` to write the document.
+3. Use `closeDocument` to close the document.
+4. Use `openDocument` to open the document again.
+5. Select **Rebuild display**.
+6. Compare all eight rail ends again.
+7. Select **Inherited**.
+8. Compare the data and display with their initial values.
+
+Keep `b8-rail-end-readiness-panel.png`, `b8-rail-ends-restored.png`
+and the permitted results and diagnostics in GitHub Actions for 30 days.
+Do not publish the temporary FreeCAD document, source archives, operator documents,
+exports or private inputs.
+
+### Safety and risk panel
+
+Richard is the project owner who makes the decision. The change owner gives
+ the limits of the work. An independent reviewer checks the limits and evidence before each test starts.
+Use the [B8 editor result](#rea-b8-rail-end-selection--2026-12-02),
+the [replacement host evidence](#to-zy-replacement-readiness-panel)
+and the record that gives the test conditions for this assessment.
+The panel recommendation is **Proceed with bounded conditions**.
+The B8 GUI result is Pending.
+
+| Due risk | Action and owner |
+| --- | --- |
+| `PR-06`, `PR-07`, `PR-21` | Before each test starts, the change owner and independent reviewer check the exact inputs and permitted outputs. |
+| `PR-13` | Before each test starts, the change owner preserves the candidate and inputs. The independent reviewer checks the copy on the other device. After each test, the reviewer checks the result and its copy on the other device. |
+| `PR-22` | Before each test starts, the change owner and independent reviewer check the exact source, host profile and controls. Check the CI PASS result for that source. Before `gui` starts, the independent reviewer checks the `readiness` PASS result for that source. The reviewer checks preservation of that result. |
+
+If a necessary check gives a FAIL result, stop.
+If cleanup is incomplete, stop.
+If necessary evidence is missing, stop.
+Keep the evidence for FAIL results.
+This decision gives no authority to repeat a test or use a host matrix.
+It gives no authority for host-profile qualification, output clearance or phase acceptance.
+Phase 9B stays Open at 3/6. Exit 9B-3 stays Pending.
+
+## D-P9-033 B8 evidence file check on GitHub — 2026-12-02
+
+<a id="rea-b8-evidence-file-panel"></a>
+
+The project owner gave this instruction for the B8 change and tests.
+
+> perfect, lets do that
+
+In [GitHub Actions test `46919426686`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46919426686),
+the FreeCAD `readiness` test gave a PASS result.
+GitHub Actions did not find the primary file ID 220 milliseconds after it completed the primary `upload-artifact` operation.
+The cause of this failure is not known.
+An independent reviewer verified that a subsequent copy for the same ID had the SHA-256 in the `upload-artifact` record.
+The published summary shows `INCOMPLETE`.
+The job did not verify the primary file or complete the necessary cleanup checks.
+Keep the initial result, the copies on the other device and the independent reviews.
+
+For `rea-b8-rail-ends`, when the primary `upload-artifact` step gives a `success` result, wait for two seconds.
+When the wait gives a `success` result, use the same `artifact-id` for the `download-artifact` step.
+Keep the [inputs, limits and evidence checks in D-P9-032](#rea-b8-hosted-validation-panel).
+
+### Safety and risk panel
+
+The panel recommendation is **Proceed with bounded conditions**.
+Before the change owner starts a test, an independent reviewer checks the source and validation evidence.
+Before each test, make sure that CI gives a PASS result for the exact source.
+Before each test, an independent reviewer checks the backup copy on the other device.
+Start one new `readiness` test on GitHub. Use `github.run_attempt == 1`.
+After `readiness`, an independent reviewer checks the result and the copy on the other device.
+When all `readiness` checks give PASS results, start `gui` one time at the same commit.
+Use `github.run_attempt == 1` for `gui`.
+After `gui`, an independent reviewer checks the result and the copy on the other device.
+Apply the stop conditions and exclusions in D-P9-032.
+Phase 9B stays Open at 3/6. Exit 9B-3 stays Pending.
+
+## REA B8 rail ends on GitHub — 2026-12-02
+
+<a id="rea-b8-hosted-rail-end-result"></a>
+
+This result gives evidence for the straight B8 turnout.
+The limits of [D-P9-032](#rea-b8-hosted-validation-panel) apply.
+Exit 9B-3 stays Pending.
+
+[CI `46923183700`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46923183700)
+gave 198 PASS results at `6326808b720bc310ba97ce895bdf5033fbd099e4`.
+The [`readiness` test `46925094576`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46925094576)
+and the [`gui` test `46926367981`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46926367981)
+gave PASS results at the same commit. Each test had `run_attempt` 1.
+
+The `gui` test compared all eight rail ends with the specified source data before `saveAs`.
+This check gave a PASS result.
+The test used `saveAs`, `closeDocument`, `openDocument` and **Rebuild display**.
+After the test selected **Rebuild display**, all eight positions were the same as before `saveAs`.
+After the test selected **Inherited**, the turnout data and display
+were the same as before the test selected **Normal B8**.
+
+Each `download-artifact` step used the `artifact-id` from its `upload-artifact` step.
+The checks of `evidence.tar` and `publication.tar` gave PASS results.
+Cleanup gave a PASS result.
+The independent review and independent preservation gave PASS results for each test.
+
+The [initial result `46919426686`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46919426686)
+keeps its `INCOMPLETE` status. The project keeps its evidence and independent reviews.

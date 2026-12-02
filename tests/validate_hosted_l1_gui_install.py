@@ -1,5 +1,6 @@
 """Offline installer ownership and cleanup regressions; no OS installation."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -126,6 +127,21 @@ class InstallerControls(unittest.TestCase):
         self.assertEqual(result['exit_status'], 0)
         self.assertIn('XDG_RUNTIME_DIR=', Path(os.environ['GITHUB_ENV']).read_text())
         self.assertTrue(installer.cleanup(self.work)['cleanup'])
+
+    def test_replacement_installer_binds_script_to_owned_cleanup(self):
+        from tools import hosted_l1_gui_validation as gui
+
+        script = gui._b8_install_script()
+        self.assertNotEqual(script, installer.INSTALL_SCRIPT)
+        self.assertEqual(installer.run(self.work, script=script), 0)
+        intent = json.loads(
+            (self.work / 'evidence/installer-intent.json').read_text()
+        )
+        self.assertEqual(intent['script_sha256'],
+                         hashlib.sha256(script.encode()).hexdigest())
+        self.assertEqual((self.work / 'installer.sh').read_text(), script)
+        self.assertFalse(installer.cleanup(self.work)['cleanup'])
+        self.assertTrue(installer.cleanup(self.work, script=script)['cleanup'])
 
     def test_install_failure_is_retained_and_cleaned_without_retry(self):
         self.exit_status = 100

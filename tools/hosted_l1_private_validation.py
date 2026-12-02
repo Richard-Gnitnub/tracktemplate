@@ -906,7 +906,8 @@ def validate_readiness(review, config, current_run, control):
             'Reviewed evidence identity absent')
 
 
-def qualified_runtime(stdout, *, workload="l1"):
+def qualified_runtime(stdout, *, workload="l1",
+                      expected_profile=original.EXPECTED_PROFILE):
     selectors = to_profile(workload)['selectors'] if workload != 'l1' else SELECTORS
     prefix = 'TRACKTEMPLATE_B16_FOUNDATION='
     frames = [prefix, *(f'{selector.rsplit(".", 1)[1]} ({selector}) ... {prefix}'
@@ -918,7 +919,7 @@ def qualified_runtime(stdout, *, workload="l1"):
     report = json.loads(lines[0])
     require(isinstance(report, dict)
             and report.get('status') == 'modular-foundation-ready'
-            and report.get('matched_profile_id') == original.EXPECTED_PROFILE
+            and report.get('matched_profile_id') == expected_profile
             and report.get('document_mutation') is False
             and report.get('workflow_launched') is False,
             'Qualified native foundation unproved')

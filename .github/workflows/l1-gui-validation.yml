@@ -293,7 +293,7 @@ jobs:
           exec >> "$l1_work/evidence/prepare.log" 2>&1
           python3 tools/hosted_l1_gui_validation.py prepare
 
-      - name: Install the unchanged qualified runtime
+      - name: Install the exact reviewed runtime
         id: install
         timeout-minutes: 10
         shell: bash
@@ -371,9 +371,21 @@ jobs:
           if-no-files-found: error
           path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/evidence.tar
 
+      - name: Wait for B8 primary artifact visibility
+        id: b8_primary_readback_wait
+        if: >-
+          always() && inputs.workload == 'rea-b8-rail-ends' &&
+          steps.primary_artifact.outcome == 'success'
+        timeout-minutes: 1
+        shell: bash
+        run: sleep 2
+
       - name: Read back the exact primary artifact
         id: primary_readback
-        if: always() && steps.primary_artifact.outcome == 'success'
+        if: >-
+          always() && steps.primary_artifact.outcome == 'success' &&
+          (inputs.workload != 'rea-b8-rail-ends' ||
+           steps.b8_primary_readback_wait.outcome == 'success')
         timeout-minutes: 1
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:

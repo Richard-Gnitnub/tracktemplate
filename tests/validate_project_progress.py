@@ -1433,6 +1433,10 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          'f7a0c63cb29a85ad3788973b36f389292d3c9d02b2a42189d74142b4643ee6a4'),
         ('D-P9-031',
          '8fdc10bc48ea76f49b1807a07e0d19a2eb0df1b172f50b287678bb0333468de0'),
+        ('D-P9-032',
+         '616afcbff9e7c79b729ab19dd012fc19022a327172a46617716adabd02700550'),
+        ('D-P9-033',
+         'f6c133d1871657d304b97c8976079b9a13085ae083661d30981ea194016e7d40'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8119,6 +8123,40 @@ def _validate_dp9_031_construction(evidence: str, record: dict) -> None:
     )
 
 
+def _validate_dp9_032_b8_gui(evidence: str, record: dict) -> None:
+    """Keep the exact B8 host, runs and publication authority."""
+    heading = "D-P9-032 B8 GUI checks on GitHub — 2026-12-02"
+    panel = _section(evidence, heading)
+    _require(
+        record["id"] == "D-P9-032"
+        and evidence.count("## " + heading + "\n") == 1
+        and evidence.count('<a id="rea-b8-hosted-validation-panel"></a>') == 1
+        and _blockquote_paragraphs(panel) == [record["authority"]]
+        and hashlib.sha256(
+            _semantic_markdown(panel).encode("utf-8")
+        ).hexdigest()
+        == "20485016a5f03d0fc4141a37f0535862f5329470b95961b44bcaf8c4e1959e98",
+        "D-P9-032 B8 GUI authority or boundaries drifted",
+    )
+
+
+def _validate_dp9_033_b8_file_check(evidence: str, record: dict) -> None:
+    """Bind the B8 file check and further test authority to the exact panel."""
+    heading = "D-P9-033 B8 evidence file check on GitHub — 2026-12-02"
+    panel = _section(evidence, heading)
+    _require(
+        record["id"] == "D-P9-033"
+        and evidence.count("## " + heading + "\n") == 1
+        and evidence.count('<a id="rea-b8-evidence-file-panel"></a>') == 1
+        and _blockquote_paragraphs(panel) == [record["authority"]]
+        and hashlib.sha256(
+            _semantic_markdown(panel).encode("utf-8")
+        ).hexdigest()
+        == "3e056c7f84dc7e7ac103c818317e1df4ce016c7573013a7572979b2188fdac78",
+        "D-P9-033 B8 file check authority or boundaries drifted",
+    )
+
+
 def _validate_dp9_019_combinations(evidence: str, record: dict) -> None:
     """Keep the source menu, wider domain and exact owner quote distinct."""
     panel = _section(evidence, "D-P9-019 REA B and C turnout scope — 2026-11-01")
@@ -8196,13 +8234,13 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
         set(document) == set(archive)
         and document["schema_version"] == 1
         and document["current_phase"] == 9
-        and document["updated_on"] == "2026-11-28",
+        and document["updated_on"] == "2026-12-02",
         "Phase 9B current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 19
+        and len(records) == 21
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8231,6 +8269,10 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
          '8b32204e2af939732a8a1e070eb685e29aed96268e4cc45ce81c825b8dab0194'),
         (18, 'D-P9-031',
          '5f3ec4cfc1644f67d1f2cc32dc4730edb93643c00bfe5c6476be25d76d163e96'),
+        (19, 'D-P9-032',
+         'd0ca58c1bb469a42c7fdbc253d4d106fd69c4a647cd49c9400abe956ba903f27'),
+        (20, 'D-P9-033',
+         '1bcc02c5520b88fcd49b09525b5b64f27b03edb1c48906bec336644531a9e480'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -9324,7 +9366,8 @@ def _validate_decisions(plan: str) -> None:
         in decision_section
         and "current decision register" in decision_flat
         and "keeps D-P6-008 in full and records D-P9-010 through D-P9-022, "
-        "D-P9-030, D-P9-031, D-GOV-024, D-GOV-025 and D-GOV-026" in decision_flat,
+        "D-P9-030 through D-P9-033, D-GOV-024, D-GOV-025 and D-GOV-026"
+        in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
     plan_ids = set(
@@ -9343,7 +9386,9 @@ def _validate_decisions(plan: str) -> None:
         | {"D-P9-001", "D-P9-002", "D-P9-003", "D-P9-004",
            "D-P9-005", "D-P9-006", "D-P9-007", "D-P9-008", "D-P9-009",
            "D-P9-010", "D-P9-011", "D-P9-012", "D-P9-013", "D-P9-014", "D-P9-015", "D-P9-016", "D-P9-017", "D-P9-018", "D-P9-019", "D-P9-020",
-           "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-GOV-023",
+           "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-P9-032",
+           "D-P9-033",
+           "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
     )
@@ -11135,6 +11180,14 @@ def main() -> None:
     _validate_dp9_031_construction(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][18],
+    )
+    _validate_dp9_032_b8_gui(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][19],
+    )
+    _validate_dp9_033_b8_file_check(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][20],
     )
     _validate_dgov024_panel(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_014_policy(

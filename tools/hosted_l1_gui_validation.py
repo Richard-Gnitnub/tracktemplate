@@ -109,6 +109,28 @@ REA_STRAIGHT_REF = 'refs/heads/codex/rea-bc-straight-closure'
 REA_B8_WORKLOAD = 'rea-b8-rail-ends'
 REA_B8_SCOPE = 'REA-B8-RAIL-END-GUI-001'
 REA_B8_REF = 'refs/heads/agent/b8-rail-end-editor'
+REA_B8_RUNTIME = {
+    'profile_id': ('linux-x86_64-flatpak-freecad-1.1.4-'
+                   'py3.13.16-qt6.11.3-coin4.0.10'),
+    'freecad_app_commit': original.OBSERVATION_APP_COMMIT,
+    'kde_runtime_commit': original.OBSERVATION_RUNTIME_COMMIT,
+}
+REA_B8_RUNTIME_FIELDS = {
+    'freecad.available': True,
+    'freecad.coin_version': 'SIM Coin 4.0.10',
+    'freecad.opencascade_version': '7.8.1',
+    'freecad.pyside_version': '6.11.3',
+    'freecad.qt_binding': 'PySide6',
+    'freecad.qt_version': '6.11.3',
+    'freecad.version_info': [1, 1, 4],
+    'platform.flatpak_id': guard.APP_ID,
+    'platform.machine': 'x86_64',
+    'platform.packaging': 'flatpak',
+    'platform.system': 'Linux',
+    'python.implementation': 'CPython',
+    'python.version': '3.13.16',
+    'python.version_info': [3, 13, 16],
+}
 REA_ROUTES = {
     'rea-bc': (REA_SCOPE, REA_REF),
     'rea-bc-straight': (REA_STRAIGHT_SCOPE, REA_STRAIGHT_REF),
@@ -593,6 +615,38 @@ def rea_geometry_builds(stage, workload='rea-bc'):
     return 4 if workload == REA_B8_WORKLOAD else 8
 
 
+def rea_runtime_profile(workload):
+    if workload == REA_B8_WORKLOAD:
+        return REA_B8_RUNTIME['profile_id']
+    return original.EXPECTED_PROFILE
+
+
+def validate_b8_runtime_observation(observed):
+    """Require the exact live tuple and continuing ordinary guard refusal."""
+    require(type(observed) is dict
+            and set(observed) == {'ordinary_status', 'exact_match'}
+            and observed['ordinary_status'] == 'unqualified',
+            'B8 ordinary runtime guard refusal unproved')
+    fields = observed['exact_match']
+    require(type(fields) is dict and set(fields) == set(REA_B8_RUNTIME_FIELDS),
+            'B8 replacement runtime fields incomplete')
+    for key, expected in REA_B8_RUNTIME_FIELDS.items():
+        value = fields[key]
+        require(type(value) is type(expected) and value == expected,
+                'B8 replacement runtime differs: ' + key)
+        if type(expected) is list:
+            require(all(type(item) is int for item in value),
+                    'B8 replacement version component type differs: ' + key)
+
+
+def validate_b8_runtime_instance(deployment):
+    """Compare the actual sandbox deployment with the approved exact pins."""
+    expected = {name: REA_B8_RUNTIME[name]
+                for name in ('freecad_app_commit', 'kde_runtime_commit')}
+    require(type(deployment) is dict and deployment == expected,
+            'Running B8 Flatpak deployment differs')
+
+
 def rea_images(stage, workload='rea-bc'):
     rea_scope(workload)
     require(stage in ('readiness', 'gui'), 'Unsupported GUI image stage')
@@ -681,6 +735,8 @@ def validate_rea_authority(record, environ):
         'freecad_limits': vars(limits(stage, workload)),
         'display_limits': vars(display_limits(stage, workload)),
     }
+    if workload == REA_B8_WORKLOAD:
+        expected['runtime_binding'] = REA_B8_RUNTIME
     require(type(record) is dict and all(
         type(record.get(key)) is type(value) and record[key] == value
         for key, value in expected.items()
@@ -738,6 +794,8 @@ def validate_rea_authority(record, environ):
                 'handling_review',
             )
         }
+        if workload == REA_B8_WORKLOAD:
+            expected_ready['runtime_binding'] = record['runtime_binding']
         expected_ready.update(
             status='PASS', independent_review='PASS', stage='readiness',
             freecad_limits=vars(limits('readiness', workload)),
@@ -1591,13 +1649,42 @@ def gui_argv(clean, macro):
 
 def qualified_runtime(stdout):
     """Reuse the accepted strict parser with the one actual GUI test frame."""
+    workload = selected_workload(os.environ)
     selector = ('hosted_rea_trackwork_gui_suite.ReaGui.test_authorised_gui_stage'
-                if selected_workload(os.environ) in REA_WORKLOADS
+                if workload in REA_WORKLOADS
                 else 'hosted_l1_gui_suite.L1Gui.test_authorised_gui_stage')
-    if selected_workload(os.environ) in TO_WORKLOADS:
-        selector = to_profile(selected_workload(os.environ))['selector']
+    if workload in TO_WORKLOADS:
+        selector = to_profile(workload)['selector']
     with patch.object(native, 'SELECTORS', {'gui': selector}):
-        native.qualified_runtime(stdout)
+        if workload == REA_B8_WORKLOAD:
+            native.qualified_runtime(
+                stdout, expected_profile=rea_runtime_profile(workload)
+            )
+        else:
+            native.qualified_runtime(stdout)
+
+
+def _verify_runtime_deployment(workload):
+    app_commit, kde_commit = original.APP_COMMIT, original.RUNTIME_COMMIT
+    if workload == REA_B8_WORKLOAD:
+        app_commit = REA_B8_RUNTIME['freecad_app_commit']
+        kde_commit = REA_B8_RUNTIME['kde_runtime_commit']
+    app = native.command('flatpak', 'info', '--system', '--show-commit',
+                         guard.APP_ID)
+    require(app == app_commit, 'FreeCAD build differs')
+    runtime = native.command('flatpak', 'info', '--system', '--show-runtime',
+                             guard.APP_ID)
+    require(runtime == original.RUNTIME, 'Runtime differs')
+    kde = native.command('flatpak', 'info', '--system', '--show-commit',
+                         runtime)
+    require(kde == kde_commit, 'Runtime build differs')
+    return {'freecad_app_commit': app, 'kde_runtime_commit': kde,
+            'runtime_ref': runtime}
+
+
+def _verify_b8_run_control(work):
+    control = json.loads((work / 'control.json').read_text())
+    validate_rea_authority(control, os.environ)
 
 
 def record_diagnostic_assessment(work, assessment, *, assessor=None):
@@ -1630,6 +1717,8 @@ def run(work):
     stage = selected_stage(os.environ)
     validate_host(os.environ, Path('/proc/meminfo').read_text())
     workload = selected_workload(os.environ)
+    if workload == REA_B8_WORKLOAD:
+        _verify_b8_run_control(work)
     if workload in REA_WORKLOADS:
         require_rea_finalization_time(stage, os.environ, time.time())
     else:
@@ -1637,14 +1726,7 @@ def run(work):
             'readiness' if stage == 'readiness' else 'native',
             os.environ, time.time(),
         )
-    require(native.command('flatpak', 'info', '--system', '--show-commit',
-                           guard.APP_ID) == original.APP_COMMIT,
-            'FreeCAD build differs')
-    require(native.command('flatpak', 'info', '--system', '--show-runtime',
-                           guard.APP_ID) == original.RUNTIME, 'Runtime differs')
-    require(native.command('flatpak', 'info', '--system', '--show-commit',
-                           original.RUNTIME) == original.RUNTIME_COMMIT,
-            'Runtime build differs')
+    deployment = _verify_runtime_deployment(workload)
     display_samples = []
     host_samples = []
     started = time.monotonic()
@@ -1723,6 +1805,8 @@ def run(work):
         else:
             validate_gui_receipt(receipt, work, stage=stage)
         assessment['gui_receipt'] = receipt
+        if workload == REA_B8_WORKLOAD:
+            assessment['runtime_deployment'] = deployment
         assessment['scope'] = (rea_scope(workload)
                                if workload in REA_WORKLOADS
                                else SCOPE)
@@ -1947,7 +2031,7 @@ def validate_rea_receipt(receipt, work, *, stage, workload='rea-bc'):
     control = json.loads((work / 'control.json').read_text())
     expected = {
         'status': 'PASS', 'stage': stage, 'scope_id': rea_scope(workload),
-        'workload': workload, 'profile': original.EXPECTED_PROFILE,
+        'workload': workload, 'profile': rea_runtime_profile(workload),
         'source_commit': control['source_commit'],
         'source_tree_sha256': control['source_tree_sha256'],
         'input_hashes': control['input_hashes'],
@@ -1963,6 +2047,8 @@ def validate_rea_receipt(receipt, work, *, stage, workload='rea-bc'):
             'B/C GUI receipt incomplete')
     validate_rea_counts(receipt.get('checks'), stage, workload)
     if workload == REA_B8_WORKLOAD:
+        validate_b8_runtime_instance(receipt.get('runtime_instance'))
+        validate_b8_runtime_observation(receipt.get('runtime_observation'))
         if stage == 'gui':
             validate_rea_b8_witness(receipt.get('b8_rail_end_witness'))
         else:
@@ -2079,6 +2165,19 @@ def _installation_was_skipped(work):
     return True
 
 
+def _b8_install_script():
+    """Reuse unchanged installer containment with only the approved pins."""
+    return installer.INSTALL_SCRIPT.replace(
+        original.APP_COMMIT, REA_B8_RUNTIME['freecad_app_commit'],
+    ).replace(original.RUNTIME_COMMIT, REA_B8_RUNTIME['kde_runtime_commit'])
+
+
+def _installer_cleanup(work):
+    if selected_workload(os.environ) == REA_B8_WORKLOAD:
+        return installer.cleanup(work, script=_b8_install_script())
+    return installer.cleanup(work)
+
+
 def finalize(work, public):
     started = time.monotonic()
     if _installation_was_skipped(work):
@@ -2097,7 +2196,7 @@ def finalize(work, public):
     else:
         native_result, process = _native_cleanup(work, public)
         if (work / 'evidence/installer-intent.json').exists():
-            setup = installer.cleanup(work)
+            setup = _installer_cleanup(work)
             if not setup['cleanup']:
                 process['cleanup'] = False
                 process['errors'].append('Installer cleanup unproved')
@@ -2159,7 +2258,7 @@ def _failed_install_cleanup(work, public):
                 require(path.name in names and not path.is_symlink()
                         and (path == evidence or path.is_file()),
                         'Unexpected state after installation failure')
-        setup = installer.cleanup(work)
+        setup = _installer_cleanup(work)
         require(setup['cleanup'] is True, 'Installer cleanup unproved')
         if shutil.which('flatpak') is not None:
             with patch.object(original, 'OUTPUT', evidence):
@@ -2320,6 +2419,9 @@ def main():
     if operation == 'prepare':
         prepare(work)
     elif operation == 'install':
+        if selected_workload(os.environ) == REA_B8_WORKLOAD:
+            _verify_b8_run_control(work)
+            return installer.run(work, script=_b8_install_script())
         return installer.run(work)
     elif operation == 'acquire':
         acquire(work)

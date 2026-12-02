@@ -2119,7 +2119,8 @@ class B8RailEndGuiControls(unittest.TestCase):
     def authority(self, stage='gui'):
         record = ReaGuiControls().authority(stage)
         record.update(scope_id=self.scope, workload=self.workload,
-                      source_ref=self.ref)
+                      source_ref=self.ref,
+                      runtime_binding=gui.REA_B8_RUNTIME.copy())
         record['input_hashes'] = dict.fromkeys(gui.REA_B8_INPUTS, 'e' * 64)
         record['handling_review']['gui_images'] = 1
         if stage == 'gui':
@@ -2127,6 +2128,7 @@ class B8RailEndGuiControls(unittest.TestCase):
             ready.update(scope_id=self.scope, workload=self.workload,
                          handling_review=record['handling_review'].copy(),
                          input_hashes=record['input_hashes'].copy(),
+                         runtime_binding=record['runtime_binding'].copy(),
                          sentinel=gui.sentinel('readiness', self.workload))
         return record
 
@@ -2151,6 +2153,7 @@ class B8RailEndGuiControls(unittest.TestCase):
         gui.validate_authority(self.authority(), self.environment())
         for field, value in (('workload', 'rea-bc-straight'),
                              ('source_commit', '0' * 40),
+                             ('runtime_binding', {}),
                              ('input_hashes', {}), ('run_id', 42),
                              ('independent_preservation', False)):
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -2165,6 +2168,131 @@ class B8RailEndGuiControls(unittest.TestCase):
         record['input_hashes'].pop('tests/validate_rea_b8_rail_ends.py')
         with self.assertRaises(ValueError):
             gui.validate_authority(record, self.environment('readiness'))
+
+    def test_b8_authority_requires_both_exact_pins_and_runtime_profile(self):
+        for field in gui.REA_B8_RUNTIME:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                record = self.authority('readiness')
+                record['runtime_binding'][field] = 'different'
+                gui.validate_authority(record, self.environment('readiness'))
+
+    def test_b8_deployment_does_not_fall_back_or_change_older_workloads(self):
+        original = gui.original
+        replacement = (
+            original.OBSERVATION_APP_COMMIT, original.RUNTIME,
+            original.OBSERVATION_RUNTIME_COMMIT,
+        )
+        previous = (original.APP_COMMIT, original.RUNTIME,
+                    original.RUNTIME_COMMIT)
+        self.assertEqual(gui._b8_install_script(), gui.installer.INSTALL_SCRIPT
+                         .replace(previous[0], replacement[0])
+                         .replace(previous[2], replacement[2]))
+        for workload, result in ((self.workload, replacement),
+                                 ('rea-bc', previous), ('l1', previous)):
+            with (self.subTest(workload=workload), patch.object(
+                    gui.native, 'command', side_effect=result)):
+                deployment = gui._verify_runtime_deployment(workload)
+            self.assertEqual(tuple(deployment[key] for key in (
+                'freecad_app_commit', 'runtime_ref', 'kde_runtime_commit',
+            )), result)
+        mismatches = (
+            (self.workload, previous),
+            (self.workload, (replacement[0], 'wrong', replacement[2])),
+            (self.workload, (replacement[0], replacement[1], previous[2])),
+            ('rea-bc', replacement),
+            ('rea-bc-straight', replacement),
+            ('l1', replacement),
+        )
+        for workload, result in mismatches:
+            with (self.subTest(workload=workload, result=result),
+                  patch.object(gui.native, 'command', side_effect=result),
+                  self.assertRaises(ValueError)):
+                gui._verify_runtime_deployment(workload)
+
+    def test_b8_running_instance_binds_actual_app_and_runtime(self):
+        from hosted_rea_trackwork_gui_suite import _b8_flatpak_instance
+
+        with tempfile.TemporaryDirectory() as raw:
+            metadata = Path(raw) / 'flatpak-info'
+            for section, app, kde in (
+                    ('Instance', gui.REA_B8_RUNTIME['freecad_app_commit'],
+                     gui.REA_B8_RUNTIME['kde_runtime_commit']),
+                    ('Application', gui.REA_B8_RUNTIME['freecad_app_commit'],
+                     gui.REA_B8_RUNTIME['kde_runtime_commit']),
+                    ('Instance', 'other-app',
+                     gui.REA_B8_RUNTIME['kde_runtime_commit']),
+                    ('Instance', gui.REA_B8_RUNTIME['freecad_app_commit'],
+                     'other-runtime')):
+                metadata.write_text(
+                    f'[{section}]\napp-commit={app}\nruntime-commit={kde}\n',
+                    encoding='utf-8',
+                )
+                if section != 'Instance':
+                    with self.assertRaises(KeyError):
+                        _b8_flatpak_instance(metadata)
+                elif (app, kde) == (gui.REA_B8_RUNTIME['freecad_app_commit'],
+                                    gui.REA_B8_RUNTIME['kde_runtime_commit']):
+                    gui.validate_b8_runtime_instance(
+                        _b8_flatpak_instance(metadata),
+                    )
+                else:
+                    with self.assertRaises(ValueError):
+                        gui.validate_b8_runtime_instance(
+                            _b8_flatpak_instance(metadata),
+                        )
+
+    def test_replacement_foundation_is_b8_only_and_ordinary_guard_refuses(self):
+        from hosted_rea_trackwork_gui_suite import _load_b8_foundation
+        from tracktemplate import bootstrap
+
+        observed = {}
+        for path, value in gui.REA_B8_RUNTIME_FIELDS.items():
+            section, name = path.split('.', 1)
+            observed.setdefault(section, {})[name] = copy.deepcopy(value)
+        contract = ROOT / 'reference/contracts/phase1-compatibility.json'
+        hashes = {name: gui.digest(ROOT / name) for name in (
+            'TrackTemplate.FCMacro', contract.relative_to(ROOT).as_posix(),
+        )}
+        original_loader = bootstrap.load_contract
+        with patch.object(bootstrap, 'runtime_record', return_value=observed):
+            with self.assertRaises(bootstrap.RuntimeQualificationError):
+                bootstrap.require_qualified_runtime(contract)
+            with patch('sys.stdout', new_callable=io.StringIO) as output:
+                qualification, launcher, observation = _load_b8_foundation(
+                    bootstrap, gui, hashes,
+                )
+            with self.assertRaises(bootstrap.RuntimeQualificationError):
+                bootstrap.require_qualified_runtime(contract)
+        self.assertIs(bootstrap.load_contract, original_loader)
+        self.assertEqual(launcher['FOUNDATION_RESULT']['matched_profile_id'],
+                         gui.REA_B8_RUNTIME['profile_id'])
+        self.assertEqual(qualification['compatibility_evaluation']['status'],
+                         'qualified')
+        self.assertEqual(observation['ordinary_status'], 'unqualified')
+        gui.validate_b8_runtime_observation(observation)
+        with patch.dict(os.environ, self.environment(), clear=True):
+            gui.qualified_runtime(output.getvalue())
+        with (patch.dict(os.environ, ReaGuiControls.environment(), clear=True),
+              self.assertRaises(ValueError)):
+            gui.qualified_runtime(output.getvalue())
+        for section, name, value in (
+                ('freecad', 'available', 1),
+                ('freecad', 'qt_version', '6.11.2'),
+                ('freecad', 'version_info', [True, 1, 4]),
+                ('platform', 'machine', 'aarch64'),
+                ('python', 'version_info', [3, 13, 15])):
+            changed = copy.deepcopy(observed)
+            changed[section][name] = value
+            with (self.subTest(section=section, name=name),
+                  patch.object(bootstrap, 'runtime_record',
+                               return_value=changed),
+                  self.assertRaises(ValueError)):
+                _load_b8_foundation(bootstrap, gui, hashes)
+        with (patch.object(bootstrap, 'runtime_record', return_value=observed),
+              patch('runpy.run_path', side_effect=RuntimeError('injected')),
+              self.assertRaisesRegex(RuntimeError, 'injected')):
+            _load_b8_foundation(bootstrap, gui, hashes)
+        self.assertIs(bootstrap.load_contract, original_loader)
 
     def test_b8_witness_rejects_incomplete_or_inconsistent_proof(self):
         from validate_rea_b8_rail_ends import SOURCE_FIXTURE, source_endpoints
@@ -2217,6 +2345,43 @@ class B8RailEndGuiControls(unittest.TestCase):
                              gui.limits(stage, 'rea-bc'))
             self.assertEqual(gui.display_limits(stage, self.workload),
                              gui.display_limits(stage, 'rea-bc'))
+
+    def test_b8_primary_readback_requires_the_completed_wait(self):
+        workflow = ROOT / '.github/workflows/l1-gui-validation.yml'
+        shared, rea = workflow.read_text().split('\n  rea-bc-gui:\n', 1)
+        wait = 'b8_primary_readback_wait'
+        self.assertNotIn(wait, shared)
+        blocks = {}
+        for step in rea.split('\n      - name: ')[1:]:
+            marker = re.search(r'^        id: (\w+)$', step, re.MULTILINE)
+            if marker:
+                blocks[marker[1]] = step
+        sequence = tuple(blocks)
+        start = sequence.index('primary_artifact')
+        self.assertEqual(sequence[start:start + 4], (
+            'primary_artifact', wait, 'primary_readback', 'publication',
+        ))
+        self.assertIn(
+            "        if: >-\n"
+            f"          always() && inputs.workload == '{self.workload}' &&\n"
+            "          steps.primary_artifact.outcome == 'success'\n",
+            blocks[wait],
+        )
+        self.assertIn('\n        run: sleep 2\n', blocks[wait])
+        self.assertIn(
+            "        if: >-\n"
+            "          always() && steps.primary_artifact.outcome == 'success' &&\n"
+            f"          (inputs.workload != '{self.workload}' ||\n"
+            f"           steps.{wait}.outcome == 'success')\n",
+            blocks['primary_readback'],
+        )
+        for readback, upload in (('primary_readback', 'primary_artifact'),
+                                 ('final_readback', 'final_artifact')):
+            self.assertIn(
+                'artifact-ids: ${{ steps.' + upload + '.outputs.artifact-id }}',
+                blocks[readback],
+            )
+        self.assertNotIn(wait, blocks['final_readback'])
 
 
 class HostedToSingleGuiControls(unittest.TestCase):
