@@ -4961,3 +4961,23 @@ Do not run the host matrix.
 Do not place the assembly.
 General host qualification and model admission stay Pending.
 Phase 9B stays Open at 3/6. Exit 9B-3 stays Pending.
+
+## REA B8 rail ends — 2026-12-02
+
+This Level 2 result gives evidence for Exit 9B-3.
+[D-P9-019](#rea-bc-scope-panel)
+
+For REA B8 on a straight centreline, the caller can select
+`templot-556b-b8-normal-free-end`.
+With this input, the turnout operation returns temporary geometry.
+The geometry uses the eight rail ends from Templot 556b.
+The previous module limit includes the full E2 timber.
+[Shared turnout adapter](../../tracktemplate/compatibility/rea_turnout.py)
+
+Five tests in standalone Python give a `PASS` result.
+The tests calculate source values with a different method.
+They compare the eight rail ends with these values.
+The tests check the optional E1 and E2 timbers and the host limit.
+The tests check the turnout and crossover results when the caller does not
+select the new input.
+[Tests for the rail ends](../../tests/validate_rea_b8_rail_ends.py)

@@ -18,6 +18,7 @@ _SOURCE_MAX_RADIUS = 99995000.0  # control_room.pas:486; source sentinel.
 _SOURCE_ARCHIVE_SHA256 = (
     "2faddc9c1bc0ab3a60553f8a9ab14b9e04d7a14608f3404259cbf262f7309cf3"
 )
+_B8_NORMAL_RAIL_END_PROFILE = "templot-556b-b8-normal-free-end"
 
 
 # Prototype inches and RAM ratios, switch_select.pas:1749-1858.
@@ -184,6 +185,50 @@ def rea_turnout_exit_sleepers(spec, profile):
         "length": 32.0, "near_y": -16.0, "far_y": 16.0,
         "joint_sleeper": index - 1, "key_towards": -1,
     } for index, offset in enumerate((12.0, 38.5))]
+
+
+def rea_b8_normal_rail_end_profile(spec, dimensions, profile_id):
+    """Return the normal free-end B8 face stations in toe-local model mm.
+
+    Use the fixed 60 ft sleeper spacing, normal roads, zero joint offsets
+    and no return curve. The module envelope still supplies host limits.
+    """
+    if type(profile_id) is not str or profile_id != _B8_NORMAL_RAIL_END_PROFILE:
+        raise ReaTurnoutError(
+            "unsupported-rail-end-profile",
+            "Select the explicit 556b normal free-end rail profile.",
+        )
+    if spec.switch_size != "B" or spec.crossing_ratio != 8.0:
+        raise ReaTurnoutError(
+            "incompatible-rail-end-profile",
+            "The normal free-end rail profile requires REA B8.",
+        )
+
+    inch = dimensions["inch"]
+    angle = dimensions["k3"]
+    gauge_shift = dimensions["gauge"] * math.sin(angle)
+    head_shift = dimensions["rail_head_width"] * math.sin(angle)
+    blunt_nose = dimensions["blunt_nose_x"]
+    joint = dimensions["vee_joint_x"]
+    # math_unit.pas:3983–3995,4045–4080; plain_track_unit.pas:602–633.
+    free_end = joint + (12.0 + 26.5) * inch
+    splice_end = blunt_nose + (joint - blunt_nose) * math.cos(angle) + 6 * inch
+    stock_end = splice_end - gauge_shift
+    return {
+        "profile_id": profile_id,
+        "source_archive_sha256": _SOURCE_ARCHIVE_SHA256,
+        "free_end_x_mm": free_end,
+        "face_end_x_mm": {
+            "main-side stock rail gauge face": free_end,
+            "main-side stock rail outer face": free_end,
+            "vee point rail gauge face": free_end,
+            "vee point rail outer face": free_end,
+            "turnout-side stock rail gauge face": stock_end,
+            "turnout-side stock rail outer face": stock_end - head_shift,
+            "vee splice rail gauge face": splice_end,
+            "vee splice rail outer face": splice_end + head_shift,
+        },
+    }
 
 
 def _require_specification(spec):

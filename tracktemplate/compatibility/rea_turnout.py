@@ -11,9 +11,34 @@ import math
 from tracktemplate.domain import rea_turnout
 from tracktemplate.domain.crossover import complete_radius_decision
 from tracktemplate.compatibility.rea_turnout_rails import (
+    clip_rea_rail_ends,
     rea_turnout_rail_polylines,
     validate_rea_inner_gauge_binding,
 )
+
+
+def _require_straight_rail_end_host(points):
+    """Require an ordered straight centreline for the B8 source profile."""
+    message = "The normal free-end rail profile requires a straight host."
+    if len(points) < 2:
+        raise ValueError(message)
+    start, finish = points[0], points[-1]
+    dx, dy = finish.x - start.x, finish.y - start.y
+    length = math.hypot(dx, dy)
+    if not math.isfinite(length) or length <= 0:
+        raise ValueError(message)
+    ux, uy = dx / length, dy / length
+    previous_along = previous_across = 0.0
+    for point in points[1:]:
+        x, y = point.x - start.x, point.y - start.y
+        along = x * ux + y * uy
+        across = y * ux - x * uy
+        step = along - previous_along
+        # A point can be near the chord while its short segment bends.
+        if not (step > 0 and abs(across) <= 1.0e-7
+                and abs(across - previous_across) <= step * 1.0e-10):
+            raise ValueError(message)
+        previous_along, previous_across = along, across
 
 
 @dataclass(frozen=True)
@@ -53,11 +78,13 @@ class ReaTurnoutGeometryAdapter:
         return toe
 
     def _turnout(self, doc, host, toe, handing, orientation, spec, dimensions,
-                 *, exit_sleeper_profile=None):
+                 *, exit_sleeper_profile=None, rail_end_record=None):
         module = self.module
         if "source_closure_kind" in dimensions:
             validate_rea_inner_gauge_binding(module)
         data, set_id = self._host(host)
+        if rail_end_record is not None:
+            _require_straight_rail_end_host(data["points"])
         toe = self._placement(data, dimensions, toe, handing, orientation)
         conflict, overlap = module._turnout_find_overlap(
             doc, host, toe, dimensions, orientation,
@@ -70,8 +97,13 @@ class ReaTurnoutGeometryAdapter:
         mapping = module.turnout_mapping_metrics(
             data, toe, orientation, handing, dimensions,
         )
+        rail_faces = rea_turnout_rail_polylines(module, dimensions)
+        if rail_end_record is not None:
+            rail_faces = clip_rea_rail_ends(
+                rail_faces, rail_end_record["face_end_x_mm"],
+            )
         rails = []
-        for name, local in rea_turnout_rail_polylines(module, dimensions):
+        for name, local in rail_faces:
             points = module._turnout_map_polyline(
                 data, toe, orientation, handing, local,
             )
@@ -130,15 +162,28 @@ class ReaTurnoutGeometryAdapter:
                 "source production lengths remain unqualified."
             )
             result["qualification_gaps"] = tuple(gaps)
+        if rail_end_record is not None:
+            result["rail_end_profile"] = rail_end_record
+            result["qualification_gaps"] = (
+                "Other rail-end modes and R1/R2 sleeper stations remain "
+                "unqualified.",
+                *result["qualification_gaps"][1:],
+            )
         return result
 
     def turnout(self, doc, host, toe, handing, orientation, specification,
-                *, exit_sleeper_profile=None):
+                *, exit_sleeper_profile=None, rail_end_profile=None):
         """Return actual mapped source rails and timbers without mutation."""
         dimensions = rea_turnout.rea_turnout_dimensions(specification)
+        rail_end_record = None
+        if rail_end_profile is not None:
+            rail_end_record = rea_turnout.rea_b8_normal_rail_end_profile(
+                specification, dimensions, rail_end_profile,
+            )
         return self._turnout(
             doc, host, toe, handing, orientation, specification, dimensions,
             exit_sleeper_profile=exit_sleeper_profile,
+            rail_end_record=rail_end_record,
         )
 
     def crossover(
