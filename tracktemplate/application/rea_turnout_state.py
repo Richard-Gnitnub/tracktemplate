@@ -14,6 +14,7 @@ import math
 from tracktemplate.domain.rea_turnout import ReaExitSleeperProfile
 from tracktemplate.domain.rea_turnout import ReaTurnoutError
 from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
+from tracktemplate.domain.rea_turnout import require_b8_normal_rail_end_profile
 
 
 REA_TRACKWORK_SCHEMA_ID = "tracktemplate.rea-trackwork-intent"
@@ -179,6 +180,7 @@ class ReaTrackworkIntent:
     arrangement: str | None = None
     minimum_radius_mm: float | None = None
     exit_sleeper_profile: ReaExitSleeperProfile | None = None
+    rail_end_profile: str | None = None
 
     def __post_init__(self):
         for field in ("entity_id", "template_set_id"):
@@ -224,6 +226,21 @@ class ReaTrackworkIntent:
                 raise ReaTrackworkStateError(
                     "invalid-exit-profile", "$.intent.exit_sleeper_profile",
                     str(error),
+                ) from error
+        if self.rail_end_profile is not None:
+            path = "$.intent.rail_end_profile"
+            if self.entity_kind != "turnout":
+                raise ReaTrackworkStateError(
+                    "incompatible-rail-end-profile", path,
+                    "The normal B8 rail-end profile requires a turnout.",
+                )
+            try:
+                require_b8_normal_rail_end_profile(
+                    source, self.rail_end_profile,
+                )
+            except ReaTurnoutError as error:
+                raise ReaTrackworkStateError(
+                    error.code, path, error.detail,
                 ) from error
         chainage = _number(
             self.reference_chainage_mm, "$.intent.reference_chainage_mm",
@@ -292,10 +309,15 @@ def _record(intent):
             "minimum_radius_mm": intent.minimum_radius_mm,
         },
     }
-    if intent.exit_sleeper_profile is not None:
+    sleeper_profile = intent.exit_sleeper_profile
+    if intent.rail_end_profile is not None:
+        record["schema_version"] = 3
+        record["intent"]["rail_end_profile"] = intent.rail_end_profile
+    elif sleeper_profile is not None:
         record["schema_version"] = 2
+    if record["schema_version"] >= 2:
         record["intent"]["exit_sleeper_profile"] = (
-            intent.exit_sleeper_profile.to_record()
+            None if sleeper_profile is None else sleeper_profile.to_record()
         )
     return record
 
@@ -348,19 +370,21 @@ def rea_trackwork_intent_from_json(text):
             "unsupported-schema", "$.schema",
             "The explicit REA trackwork intent schema is required.",
         )
-    if (type(record["schema_version"]) is not int
-            or record["schema_version"] not in (1, 2)):
+    version = record["schema_version"]
+    if type(version) is not int or version not in (1, 2, 3):
         raise ReaTrackworkStateError(
             "unsupported-schema-version", "$.schema_version",
-            "Only source intent versions 1 and 2 are supported.",
+            "Only source intent versions 1, 2 and 3 are supported.",
         )
     fields = (
         "entity_id", "entity_kind", "template_set_id", "host_names",
         "source_specification", "reference_chainage_mm", "handing",
         "orientation", "arrangement", "minimum_radius_mm",
     )
-    if record["schema_version"] == 2:
+    if version >= 2:
         fields += ("exit_sleeper_profile",)
+    if version == 3:
+        fields += ("rail_end_profile",)
     intent = _object(record["intent"], fields, "$.intent")
     if type(intent["host_names"]) is not list:
         raise ReaTrackworkStateError(
@@ -368,7 +392,12 @@ def rea_trackwork_intent_from_json(text):
             "Ordered host references must be a JSON array.",
         )
     values = dict(intent)
-    if record["schema_version"] == 2:
+    if version == 3 and intent["rail_end_profile"] is None:
+        raise ReaTrackworkStateError(
+            "invalid-rail-end-profile", "$.intent.rail_end_profile",
+            "Source intent version 3 requires a rail-end profile.",
+        )
+    if version == 2 or values.get("exit_sleeper_profile") is not None:
         values["exit_sleeper_profile"] = _exit_profile_from_record(
             intent["exit_sleeper_profile"],
         )

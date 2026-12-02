@@ -317,6 +317,7 @@ class ReaTrackworkWorkflow:
                 document, hosts[0], intent.reference_chainage_mm,
                 intent.handing, intent.orientation, intent.source_specification,
                 exit_sleeper_profile=intent.exit_sleeper_profile,
+                rail_end_profile=intent.rail_end_profile,
             )
         return self._geometry.crossover(
             document, *hosts, intent.reference_chainage_mm,

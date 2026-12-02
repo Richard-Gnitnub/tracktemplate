@@ -4981,3 +4981,24 @@ The tests check the optional E1 and E2 timbers and the host limit.
 The tests check the turnout and crossover results when the caller does not
 select the new input.
 [Tests for the rail ends](../../tests/validate_rea_b8_rail_ends.py)
+
+## REA B8 rail-end selection — 2026-12-02
+
+This Level 2 result gives evidence for Exit 9B-3.
+[D-P9-019](#rea-bc-scope-panel)
+
+For REA B8 on a straight centreline, a person can select
+**Normal B8** in **Rail ends**.
+The document contains the profile identity in version 3 of the source
+intent record.
+The display uses the rail ends that TrackTemplate calculates.
+[Turnout controls](../../tracktemplate/ui/rea_trackwork_editor.py)
+
+Five tests in standalone Python give a `PASS` result.
+The tests compare the eight rail ends before and after they read a copy of
+the document data.
+They also examine versions 1 and 2 and the **Inherited** selection.
+If an error occurs during a change, the tests make sure that the document
+data and display stay the same.
+The FreeCAD GUI check stays Pending.
+[Tests for the rail-end selection](../../tests/validate_rea_b8_rail_end_editor.py)

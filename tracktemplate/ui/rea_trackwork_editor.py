@@ -8,9 +8,13 @@ from tracktemplate.application.rea_turnout_state import (
     ReaTrackworkIntent,
 )
 from tracktemplate.domain.rea_turnout import (
+    B8_NORMAL_RAIL_END_PROFILE,
     ReaExitSleeperProfile,
     ReaTurnoutSpecification,
 )
+
+
+_KEEP_RAIL_END_PROFILE = ...
 
 
 @dataclass(frozen=True)
@@ -111,7 +115,7 @@ class ReaTrackworkEditorController:
     def create(self, *, entity_kind, host_names, switch_size, crossing_ratio,
                reference_chainage_mm, handing, orientation=None,
                arrangement=None, minimum_radius_mm=None,
-               exit_sleeper_profile=None):
+               exit_sleeper_profile=None, rail_end_profile=None):
         """Create from explicit source choices through the existing command."""
         self._active()
         hosts = self._selected_hosts(host_names)
@@ -125,6 +129,7 @@ class ReaTrackworkEditorController:
             orientation=orientation, arrangement=arrangement,
             minimum_radius_mm=minimum_radius_mm,
             exit_sleeper_profile=exit_sleeper_profile,
+            rail_end_profile=rail_end_profile,
         )
         obj = self.workflow.create(self.document, intent)
         self.refresh()
@@ -133,8 +138,9 @@ class ReaTrackworkEditorController:
     def apply_changes(self, *, host_names, switch_size, crossing_ratio,
                       reference_chainage_mm, handing, orientation=None,
                       arrangement=None, minimum_radius_mm=None,
-                      exit_sleeper_profile=None):
-        """Refuse stale forms before preparing a replacement intent."""
+                      exit_sleeper_profile=None,
+                      rail_end_profile=_KEEP_RAIL_END_PROFILE):
+        """Refuse stale forms and keep an omitted rail-end choice."""
         previous = self.editing_intent
         if previous is None:
             raise ValueError("Select a stored REA B/C record to edit.")
@@ -146,6 +152,8 @@ class ReaTrackworkEditorController:
         hosts = self._selected_hosts(host_names)
         if hosts[0].template_set_id != previous.template_set_id:
             raise ValueError("An edit must keep the original template set.")
+        if rail_end_profile is _KEEP_RAIL_END_PROFILE:
+            rail_end_profile = previous.rail_end_profile
         replacement = replace(
             previous, host_names=host_names,
             source_specification=replace(
@@ -156,6 +164,7 @@ class ReaTrackworkEditorController:
             orientation=orientation, arrangement=arrangement,
             minimum_radius_mm=minimum_radius_mm,
             exit_sleeper_profile=exit_sleeper_profile,
+            rail_end_profile=rail_end_profile,
         )
         result = self.workflow.update(self.document, obj, replacement)
         self.refresh()
@@ -220,6 +229,11 @@ class ReaTrackworkEditorPanel:
             "00-D0GAF — full-length 32 mm source profile",
             "templot-556b-00-D0GAF-32mm-full-exit",
         )
+        self.rail_end_profile_combo = qt_widgets.QComboBox()
+        self.rail_end_profile_combo.addItem("Inherited", None)
+        self.rail_end_profile_combo.addItem(
+            "Normal B8", B8_NORMAL_RAIL_END_PROFILE,
+        )
 
         self._field(layout, qt_widgets, "Trackwork", self.kind_combo)
         self._field(layout, qt_widgets, "Switch size", self.size_combo)
@@ -242,6 +256,8 @@ class ReaTrackworkEditorPanel:
         )
         self._field(layout, qt_widgets, "Exit sleepers",
                     self.exit_profile_combo)
+        self._field(layout, qt_widgets, "Rail ends",
+                    self.rail_end_profile_combo)
         self.status_label = qt_widgets.QLabel("")
         self.status_label.setWordWrap(True)
         self.status_label.setObjectName("TrackTemplateReaStatus")
@@ -269,6 +285,7 @@ class ReaTrackworkEditorPanel:
             ("Direction", self.direction_combo),
             ("MinimumRadius", self.minimum_radius_edit),
             ("ExitProfile", self.exit_profile_combo),
+            ("RailEndProfile", self.rail_end_profile_combo),
         ):
             widget.setObjectName("TrackTemplateRea" + name)
         self.kind_combo.currentIndexChanged.connect(self._mode_changed)
@@ -354,6 +371,7 @@ class ReaTrackworkEditorPanel:
             self.identity_label.setText("New REA B/C research record")
             self._loaded_numbers = {}
             self.exit_profile_combo.setCurrentIndex(0)
+            self.rail_end_profile_combo.setCurrentIndex(0)
             self.last_error = None
             self.status_label.setText("Research: ready for an explicit action.")
         except (TypeError, ValueError, RuntimeError) as error:
@@ -395,6 +413,7 @@ class ReaTrackworkEditorPanel:
             ) if crossover else None),
             exit_sleeper_profile=(ReaExitSleeperProfile(profile_id)
                                   if profile_id is not None else None),
+            rail_end_profile=self.rail_end_profile_combo.currentData(),
         )
 
     def _load_form(self, intent):
@@ -409,6 +428,9 @@ class ReaTrackworkEditorPanel:
             self.exit_profile_combo.findData(
                 profile.profile_id if profile is not None else None,
             ),
+        )
+        self.rail_end_profile_combo.setCurrentIndex(
+            self.rail_end_profile_combo.findData(intent.rail_end_profile),
         )
         self.host_a_combo.setCurrentIndex(self.host_a_combo.findData(
             intent.host_names[0],
@@ -482,6 +504,7 @@ class ReaTrackworkEditorPanel:
         self._set_editing(False)
         self.size_combo.setCurrentIndex(0)
         self.exit_profile_combo.setCurrentIndex(0)
+        self.rail_end_profile_combo.setCurrentIndex(0)
         self.ratio_edit.setText("")
         self.chainage_edit.setText("")
         self._loaded_numbers = {}

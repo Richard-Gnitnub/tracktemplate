@@ -106,6 +106,15 @@ REA_SCOPE = 'REA-BC-LIFECYCLE-GUI-001'
 REA_REF = 'refs/heads/codex/rea-bc-exit-profile'
 REA_STRAIGHT_SCOPE = 'REA-BC-STRAIGHT-GUI-001'
 REA_STRAIGHT_REF = 'refs/heads/codex/rea-bc-straight-closure'
+REA_B8_WORKLOAD = 'rea-b8-rail-ends'
+REA_B8_SCOPE = 'REA-B8-RAIL-END-GUI-001'
+REA_B8_REF = 'refs/heads/agent/b8-rail-end-editor'
+REA_ROUTES = {
+    'rea-bc': (REA_SCOPE, REA_REF),
+    'rea-bc-straight': (REA_STRAIGHT_SCOPE, REA_STRAIGHT_REF),
+    REA_B8_WORKLOAD: (REA_B8_SCOPE, REA_B8_REF),
+}
+REA_WORKLOADS = tuple(REA_ROUTES)
 REA_ENTRY = 'tests/hosted_rea_trackwork_gui_suite.py'
 REA_INPUTS = (
     'tests/fixtures/phase9b-rea-bc-source.json',
@@ -116,6 +125,17 @@ REA_INPUTS = (
     'model_railway_curve_template_multitrack_v10_2a8a7b15_'
     'chair_performance_and_representation.FCMacro',
 )
+REA_B8_INPUTS = (
+    *REA_INPUTS,
+    'tests/validate_rea_b8_rail_ends.py',
+    'tests/validate_phase9b_rea_bc_consumers.py',
+)
+REA_B8_ENDS = {
+    f'{rail} {face} face'
+    for rail in ('main-side stock rail', 'turnout-side stock rail',
+                 'vee point rail', 'vee splice rail')
+    for face in ('gauge', 'outer')
+}
 REA_CONTROL_FILES = (
     '.github/workflows/l1-gui-validation.yml',
     'tools/hosted_l1_gui_validation.py',
@@ -497,7 +517,7 @@ def validate_to_authority(record, environ):
 def selected_workload(environ):
     """Preserve L1 as the default; admit only the separate reviewed route."""
     value = environ.get('TRACKTEMPLATE_GUI_WORKLOAD', 'l1')
-    require(value in ('l1', 'rea-bc', 'rea-bc-straight', *TO_WORKLOADS),
+    require(value in ('l1', *REA_WORKLOADS, *TO_WORKLOADS),
         'Unsupported GUI workload')
     return value
 
@@ -507,14 +527,13 @@ def _hash(value):
 
 
 def rea_scope(workload='rea-bc'):
-    require(workload in ('rea-bc', 'rea-bc-straight'),
-            'Unsupported B/C GUI workload')
-    return REA_STRAIGHT_SCOPE if workload == 'rea-bc-straight' else REA_SCOPE
+    require(workload in REA_ROUTES, 'Unsupported B/C GUI workload')
+    return REA_ROUTES[workload][0]
 
 
 def rea_ref(workload='rea-bc'):
     rea_scope(workload)
-    return REA_STRAIGHT_REF if workload == 'rea-bc-straight' else REA_REF
+    return REA_ROUTES[workload][1]
 
 
 def rea_counts(stage, workload='rea-bc'):
@@ -540,6 +559,16 @@ def rea_counts(stage, workload='rea-bc'):
             viewport_images=5, dialog_images=2, screenshots_total=7,
             straight_boundary_edits=2, initial_straight_source_roads=3,
         )
+    elif workload == REA_B8_WORKLOAD:
+        counts = dict.fromkeys(counts, 0)
+        counts.update(
+            tests=1, fresh_documents=1, reopens=1, source_records_created=1,
+            successful_parameter_updates=2, explicit_rebuilds=1,
+            viewport_images=1, screenshots_total=1,
+            rail_end_profile_selections=1, rail_end_profile_deselections=1,
+            selected_rail_end_profile_reopens=1, selected_rail_end_checks=8,
+            rebuilt_rail_end_checks=8,
+        )
     if stage == 'readiness':
         counts = dict.fromkeys(counts, 0)
         counts.update(tests=1, fresh_documents=1, dialog_images=1,
@@ -555,6 +584,15 @@ def validate_rea_counts(counts, stage, workload='rea-bc'):
             'B/C GUI operation counts differ')
 
 
+def rea_geometry_builds(stage, workload='rea-bc'):
+    """Return the exact number of builds in the selected REA journey."""
+    require(stage in ('readiness', 'gui'), 'Unsupported GUI stage')
+    rea_scope(workload)
+    if stage == 'readiness':
+        return 0
+    return 4 if workload == REA_B8_WORKLOAD else 8
+
+
 def rea_images(stage, workload='rea-bc'):
     rea_scope(workload)
     require(stage in ('readiness', 'gui'), 'Unsupported GUI image stage')
@@ -566,6 +604,10 @@ def rea_images(stage, workload='rea-bc'):
             'upper-out-refused.png', 'straight-reopened-empty.png',
             'straight-rebuilt-picked.png', 'to-b8-returned.png',
             'xo-straight.png',
+        }
+    if workload == REA_B8_WORKLOAD:
+        return {'b8-rail-end-readiness-panel.png'} if stage == 'readiness' else {
+            'b8-rail-ends-restored.png',
         }
     if stage == 'readiness':
         return {'readiness-panel.png'}
@@ -651,8 +693,9 @@ def validate_rea_authority(record, environ):
             and _hash(record.get('source_tree_sha256'))
             and _hash(record.get('gui_entry_sha256')),
             'B/C source or decision identity absent')
+    inputs = REA_B8_INPUTS if workload == REA_B8_WORKLOAD else REA_INPUTS
     for key, paths in (('control_files_sha256', REA_CONTROL_FILES),
-                       ('input_hashes', REA_INPUTS)):
+                       ('input_hashes', inputs)):
         hashes = record.get(key)
         require(type(hashes) is dict and set(hashes) == set(paths)
                 and all(_hash(value) for value in hashes.values()),
@@ -661,8 +704,8 @@ def validate_rea_authority(record, environ):
     expected_handling = {
         'independent_review': 'PASS', 'public_research_screenshots': True,
         'retention_days': 30, 'independent_preservation': True,
-        'readiness_images': 1,
-        'gui_images': 7 if workload == 'rea-bc-straight' else 13,
+        'readiness_images': len(rea_images('readiness', workload)),
+        'gui_images': len(rea_images('gui', workload)),
         'source_archive_upload': False, 'operator_documents': False,
         'exact_exports': False, 'fcstd_upload': False,
     }
@@ -1012,17 +1055,17 @@ def selected_stage(environ):
 
 def limits(stage, workload='l1'):
     require(stage in ('readiness', 'gui'), 'Unsupported GUI stage')
-    require(workload in ('l1', 'rea-bc', 'rea-bc-straight', *TO_WORKLOADS),
+    require(workload in ('l1', *REA_WORKLOADS, *TO_WORKLOADS),
         'Unsupported GUI workload')
-    full = 900 if workload in ('rea-bc', 'rea-bc-straight') else 7200
+    full = 900 if workload in REA_WORKLOADS else 7200
     return guard.ValidationLimits(4096, 90 if stage == 'readiness' else full)
 
 
 def display_limits(stage, workload='l1'):
     require(stage in ('readiness', 'gui'), 'Unsupported GUI stage')
-    require(workload in ('l1', 'rea-bc', 'rea-bc-straight', *TO_WORKLOADS),
+    require(workload in ('l1', *REA_WORKLOADS, *TO_WORKLOADS),
         'Unsupported GUI workload')
-    full = 1000 if workload in ('rea-bc', 'rea-bc-straight') else 7300
+    full = 1000 if workload in REA_WORKLOADS else 7300
     return guard.ValidationLimits(256, 190 if stage == 'readiness' else full,
                                   25, 16)
 
@@ -1042,7 +1085,12 @@ def sentinel(stage, workload='l1'):
         return ('REA B straight hosted GUI readiness passed'
                 if stage == 'readiness'
                 else 'REA B straight hosted GUI validation passed')
-    if workload in ('rea-bc', 'rea-bc-straight'):
+    if workload == REA_B8_WORKLOAD:
+        require(stage in ('readiness', 'gui'), 'Unsupported B8 GUI stage')
+        return ('TRACKTEMPLATE_REA_B8_RAIL_END_GUI_READINESS_PASS'
+                if stage == 'readiness'
+                else 'TRACKTEMPLATE_REA_B8_RAIL_END_GUI_PASS')
+    if workload in REA_WORKLOADS:
         return ('REA B/C hosted GUI readiness passed' if stage == 'readiness'
                 else 'REA B/C hosted GUI validation passed')
     require(workload == 'l1', 'Unsupported GUI workload')
@@ -1075,7 +1123,7 @@ def validate_readiness(review, control, current_run):
 
 def validate_host(environ, memory):
     """Keep native admission and add the display ceiling to initial reserve."""
-    if selected_workload(environ) in ('rea-bc', 'rea-bc-straight'):
+    if selected_workload(environ) in REA_WORKLOADS:
         require(environ.get('GITHUB_REF') == rea_ref(selected_workload(environ))
                 and environ.get('GITHUB_RUN_ID', '').isdigit()
                 and not diagnostic_enabled(environ),
@@ -1095,7 +1143,7 @@ def validate_host(environ, memory):
 
 def validate_authority(record, environ):
     """Require a separate explicit GUI scope; native approval is insufficient."""
-    if selected_workload(environ) in ('rea-bc', 'rea-bc-straight'):
+    if selected_workload(environ) in REA_WORKLOADS:
         return validate_rea_authority(record, environ)
     if selected_workload(environ) in TO_WORKLOADS:
         return validate_to_authority(record, environ)
@@ -1162,8 +1210,11 @@ def prepare(work):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     admission = validate_host(os.environ, Path('/proc/meminfo').read_text())
     workload = selected_workload(os.environ)
-    key = {'to-single': 'TO_SINGLE_GUI_CONTROL',
-           'to-crossing': 'TO_CROSSING_GUI_CONTROL'}.get(workload, 'L1_GUI_CONTROL')
+    key = {
+        'to-single': 'TO_SINGLE_GUI_CONTROL',
+        'to-crossing': 'TO_CROSSING_GUI_CONTROL',
+        REA_B8_WORKLOAD: 'REA_B8_RAIL_END_GUI_CONTROL',
+    }.get(workload, 'L1_GUI_CONTROL')
     control = json.loads(os.environ[key])
     validate_authority(control, os.environ)
     require(native.command('git', 'rev-parse', 'HEAD') == control['source_commit'],
@@ -1171,7 +1222,7 @@ def prepare(work):
     require(not native.command('git', 'status', '--porcelain',
                                '--untracked-files=no'), 'Dirty source checkout')
     workload = selected_workload(os.environ)
-    if workload in ('rea-bc', 'rea-bc-straight'):
+    if workload in REA_WORKLOADS:
         require(rea_source_tree() == control['source_tree_sha256'],
                 'Reviewed modular source tree changed')
         for name, expected in control['input_hashes'].items():
@@ -1201,7 +1252,7 @@ def prepare(work):
             'Reviewed GUI control changed')
     if diagnostic_enabled(os.environ):
         validate_diagnostic_source(control)
-    entry = REA_ENTRY if workload in ('rea-bc', 'rea-bc-straight') else ENTRY
+    entry = REA_ENTRY if workload in REA_WORKLOADS else ENTRY
     if workload in TO_WORKLOADS:
         entry = to_profile(workload)['entry']
     require(digest(ROOT / entry) == control['gui_entry_sha256'],
@@ -1215,7 +1266,7 @@ def prepare(work):
 
 def acquire(work):
     """Reuse L1 acquisition; B/C uses only its exact reviewed public tree."""
-    if selected_workload(os.environ) in ('rea-bc', 'rea-bc-straight'):
+    if selected_workload(os.environ) in REA_WORKLOADS:
         control = json.loads((work / 'control.json').read_text())
         config = {
             'schema': 1, 'workload': selected_workload(os.environ),
@@ -1343,7 +1394,7 @@ def start_display(work):
     require(state.get('ActiveState') == 'active'
             and state.get('RuntimeMaxUSec') == (
                 '3min 10s' if stage == 'readiness' else
-                '16min 40s' if workload in ('rea-bc', 'rea-bc-straight')
+                '16min 40s' if workload in REA_WORKLOADS
                 else '2h 1min 40s')
             and state.get('TimeoutStopUSec') == '5s'
             and state.get('KillMode') == 'control-group'
@@ -1459,7 +1510,7 @@ def child_environment(work):
                  DISPLAY=DISPLAY, XAUTHORITY=str(work / 'display/Xauthority'),
                  QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1',
                  GALLIUM_DRIVER='llvmpipe')
-    if selected_workload(os.environ) in ('rea-bc', 'rea-bc-straight'):
+    if selected_workload(os.environ) in REA_WORKLOADS:
         clean['TRACKTEMPLATE_GUI_WORKLOAD'] = selected_workload(os.environ)
         clean['GITHUB_REF'] = os.environ['GITHUB_REF']
     if selected_workload(os.environ) in TO_WORKLOADS:
@@ -1492,7 +1543,7 @@ def write_gui_macro(work):
             f'observer.install({str(work / "evidence")!r})\n'
         )
     suite = ('hosted_rea_trackwork_gui_suite'
-             if selected_workload(os.environ) in ('rea-bc', 'rea-bc-straight')
+             if selected_workload(os.environ) in REA_WORKLOADS
              else 'hosted_l1_gui_suite')
     if selected_workload(os.environ) in TO_WORKLOADS:
         suite = Path(to_profile(selected_workload(os.environ))['entry']).stem
@@ -1523,9 +1574,7 @@ def gui_argv(clean, macro):
              'DISPLAY', 'XAUTHORITY', 'QT_QPA_PLATFORM',
              'LIBGL_ALWAYS_SOFTWARE', 'GALLIUM_DRIVER',
              'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS')
-    if clean.get('TRACKTEMPLATE_GUI_WORKLOAD') in (
-        'rea-bc', 'rea-bc-straight',
-    ):
+    if clean.get('TRACKTEMPLATE_GUI_WORKLOAD') in REA_WORKLOADS:
         names += ('TRACKTEMPLATE_GUI_WORKLOAD', 'GITHUB_REF')
     if clean.get('TRACKTEMPLATE_GUI_WORKLOAD') in TO_WORKLOADS:
         names = tuple(name for name in names
@@ -1543,9 +1592,7 @@ def gui_argv(clean, macro):
 def qualified_runtime(stdout):
     """Reuse the accepted strict parser with the one actual GUI test frame."""
     selector = ('hosted_rea_trackwork_gui_suite.ReaGui.test_authorised_gui_stage'
-                if selected_workload(os.environ) in (
-                    'rea-bc', 'rea-bc-straight',
-                )
+                if selected_workload(os.environ) in REA_WORKLOADS
                 else 'hosted_l1_gui_suite.L1Gui.test_authorised_gui_stage')
     if selected_workload(os.environ) in TO_WORKLOADS:
         selector = to_profile(selected_workload(os.environ))['selector']
@@ -1583,7 +1630,7 @@ def run(work):
     stage = selected_stage(os.environ)
     validate_host(os.environ, Path('/proc/meminfo').read_text())
     workload = selected_workload(os.environ)
-    if workload in ('rea-bc', 'rea-bc-straight'):
+    if workload in REA_WORKLOADS:
         require_rea_finalization_time(stage, os.environ, time.time())
     else:
         native.require_finalization_time(
@@ -1664,7 +1711,7 @@ def run(work):
             )
         assess_display(display_samples)
         receipt = json.loads((work / 'evidence/gui/result.json').read_text())
-        if workload in ('rea-bc', 'rea-bc-straight'):
+        if workload in REA_WORKLOADS:
             require(rea_report((guard_dir / 'stdout').read_text()) == receipt,
                     'B/C stdout and retained report differ')
             validate_rea_receipt(receipt, work, stage=stage, workload=workload)
@@ -1677,7 +1724,7 @@ def run(work):
             validate_gui_receipt(receipt, work, stage=stage)
         assessment['gui_receipt'] = receipt
         assessment['scope'] = (rea_scope(workload)
-                               if workload in ('rea-bc', 'rea-bc-straight')
+                               if workload in REA_WORKLOADS
                                else SCOPE)
         if workload in TO_WORKLOADS:
             assessment['scope'] = to_profile(workload)['scope']
@@ -1864,6 +1911,37 @@ def validate_gui_receipt(receipt, work, *, stage='gui'):
     require(names == expected_images, 'GUI screenshot witness set differs')
 
 
+def validate_rea_b8_witness(witness):
+    """Require eight rebuilt ends and the restored inherited state."""
+    digests = {
+        'inherited_intent_sha256', 'selected_intent_sha256',
+        'reopened_intent_sha256', 'restored_intent_sha256',
+        'inherited_scene_sha256', 'restored_scene_sha256',
+    }
+    endpoints = {'selected_rail_ends_mm', 'rebuilt_rail_ends_mm'}
+    require(type(witness) is dict and set(witness) == digests | endpoints
+            and all(_hash(witness[key]) for key in digests),
+            'B8 rail-end witness incomplete')
+    require(witness['inherited_intent_sha256']
+            == witness['restored_intent_sha256']
+            != witness['selected_intent_sha256']
+            == witness['reopened_intent_sha256']
+            and witness['inherited_scene_sha256']
+            == witness['restored_scene_sha256'],
+            'B8 rail-end persistence or restoration differs')
+    for key in endpoints:
+        points = witness[key]
+        require(type(points) is dict and set(points) == REA_B8_ENDS
+                and all(type(point) is list and len(point) == 3
+                        and all(type(value) is int or (
+                            type(value) is float and math.isfinite(value)
+                        ) for value in point)
+                        and point[2] == 0 for point in points.values()),
+                'B8 rail-end coordinates incomplete')
+    require(witness['selected_rail_ends_mm'] == witness['rebuilt_rail_ends_mm'],
+            'B8 rail-end coordinates changed after rebuild')
+
+
 def validate_rea_receipt(receipt, work, *, stage, workload='rea-bc'):
     """Require the real B/C journey, source identities and each visible witness."""
     control = json.loads((work / 'control.json').read_text())
@@ -1877,13 +1955,19 @@ def validate_rea_receipt(receipt, work, *, stage, workload='rea-bc'):
         'input_bindings_unchanged': True, 'owned_documents_closed': True,
         'owned_windows_closed': True, 'cleanup_errors': [],
         'documents_remaining': 0, 'failures': 0, 'errors': 0, 'skips': 0,
-        'geometry_builds': 0 if stage == 'readiness' else 8,
+        'geometry_builds': rea_geometry_builds(stage, workload),
         'sentinel': sentinel(stage, workload),
     }
     require(all(type(receipt.get(key)) is type(value)
                 and receipt[key] == value for key, value in expected.items()),
             'B/C GUI receipt incomplete')
     validate_rea_counts(receipt.get('checks'), stage, workload)
+    if workload == REA_B8_WORKLOAD:
+        if stage == 'gui':
+            validate_rea_b8_witness(receipt.get('b8_rail_end_witness'))
+        else:
+            require('b8_rail_end_witness' not in receipt,
+                    'Unexpected B8 rail-end witness during readiness')
     elapsed = receipt.get('total_seconds')
     require(type(elapsed) in (int, float)
             and 0 <= elapsed <= limits(stage, workload).timeout_seconds
@@ -2091,8 +2175,7 @@ def _failed_install_cleanup(work, public):
 
 def exclude_gui_copy(work):
     """Retain the one copied document outside the diagnostic archive."""
-    if selected_workload(os.environ) in ('rea-bc', 'rea-bc-straight',
-                                         *TO_WORKLOADS):
+    if selected_workload(os.environ) in (*REA_WORKLOADS, *TO_WORKLOADS):
         _retain_rea_guard_profile(work)
         validate_rea_evidence(work, stage=selected_stage(os.environ),
                               workload=selected_workload(os.environ))
@@ -2151,7 +2234,7 @@ def publish(work):
             'copied_input_absent': not target.exists(),
             'display_cookie_absent': not cookie.exists(),
         })
-        if selected_workload(os.environ) in ('rea-bc', 'rea-bc-straight'):
+        if selected_workload(os.environ) in REA_WORKLOADS:
             cleanup_rea_documents(work)
         cleanup = (native.cleanup_to_staging(
                        work, evidence, workload=selected_workload(os.environ))
@@ -2162,7 +2245,7 @@ def publish(work):
         publication['errors'].append(traceback.format_exc())
     write(work / 'evidence/publication.json', publication)
     exclude_gui_copy(work)
-    if selected_workload(os.environ) in ('rea-bc', 'rea-bc-straight'):
+    if selected_workload(os.environ) in REA_WORKLOADS:
         validate_rea_evidence(work, stage=selected_stage(os.environ),
                               workload=selected_workload(os.environ))
     native.evidence_archive(work, work / 'publication.tar')
@@ -2174,7 +2257,7 @@ def complete(work, public):
     workload = selected_workload(os.environ)
     summary = {'schema': 1,
                'scope_id': (rea_scope(workload)
-                            if workload in ('rea-bc', 'rea-bc-straight')
+                            if workload in REA_WORKLOADS
                             else SCOPE),
                'outcome': 'INCOMPLETE',
                'source_commit': os.environ['GITHUB_SHA'],
@@ -2198,12 +2281,12 @@ def complete(work, public):
                 and publication['primary'] and not publication['errors']
                 and assessment['status'] == 'PASS' and cleanup['cleanup']
                 and len(cleanup['staging_inputs_removed'])
-                == (0 if workload in ('rea-bc', 'rea-bc-straight')
+                == (0 if workload in REA_WORKLOADS
                     else len(native.to_profile(workload)['input_hashes'])
                     if workload in TO_WORKLOADS else 10)
                 and display['cleanup'] and staging['copied_input_absent']
                 and staging['display_cookie_absent'], 'GUI proof incomplete')
-        if workload in ('rea-bc', 'rea-bc-straight'):
+        if workload in REA_WORKLOADS:
             documents = json.loads((work / 'evidence/gui-document-cleanup.json').read_text())
             require(documents['cleanup'] is True,
                     'B/C temporary document cleanup unproved')

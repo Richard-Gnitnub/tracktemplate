@@ -868,6 +868,161 @@ class ReaGui(unittest.TestCase):
         self.pick(xo)
         self.image("xo-straight.png")
 
+    def assert_b8_rail_ends(self, obj, expected):
+        """Read all eight world endpoints from the attached display scene."""
+        proxy = obj.ViewObject.Proxy
+        self.assertIsNotNone(proxy.scene)
+        entity_id = self.read(obj).entity_id
+        self.assertEqual(proxy.scene.entity_id, entity_id)
+        self.assertEqual(proxy.selection_root.getNumChildren(), 1)
+        lines = proxy.scene.lines
+        counts = tuple(len(line.points) for line in lines)
+        binding = proxy._binding
+        self.assertEqual(binding.coordinates.point.getNum(), sum(counts))
+        vertices = binding.line_set.numVertices
+        self.assertEqual(vertices.getNum(), len(lines))
+        self.assertEqual(tuple(vertices[i] for i in range(len(lines))), counts)
+        by_id = {line.visual_id: line for line in lines}
+        self.assertEqual(len(by_id), len(lines))
+        self.assertEqual(len(expected), 8)
+        observed = {}
+        for name, (x_mm, y_mm) in expected.items():
+            with self.subTest(rail=name):
+                line = by_id[f"{entity_id}:to:rail:{name}"]
+                self.assertEqual(line.layer_id, "rails")
+                end = line.points[-1]
+                self.assertAlmostEqual(end[0], 1500.0 + x_mm, places=8)
+                self.assertAlmostEqual(end[1], y_mm, places=8)
+                self.assertEqual(end[2], 0.0)
+                observed[name] = list(end)
+        return observed
+
+    def b8_rail_end_journey(self):
+        """Exercise Normal B8 and restore Inherited in one scratch document."""
+        from validate_rea_b8_rail_ends import (
+            PROFILE_ID as rail_end_profile,
+            SOURCE_FIXTURE, SOURCE_FIXTURE_SHA256, source_endpoints,
+        )
+
+        fixture = _regular(SOURCE_FIXTURE)
+        self.assertEqual(_digest(fixture), SOURCE_FIXTURE_SHA256)
+        expected = source_endpoints(json.loads(fixture.read_text()))[
+            "endpoints"
+        ]
+        doc = self.new_document("ReaGuiB8RailEnds")
+        created = []
+
+        def initial(panel, _dialog):
+            self.assertEqual(panel.rail_end_profile_combo.currentText(),
+                             "Inherited")
+            self.assertIsNone(panel.rail_end_profile_combo.currentData())
+            created.append(self.create(panel))
+
+        self.panel(initial)
+        obj, = created
+        obj.Label = "Straight B8 rail-end witness"
+        identity, name, label = self.read(obj).entity_id, obj.Name, obj.Label
+        inherited = obj.TrackTemplateReaIntentJSON
+        inherited_scene = _scene(obj.ViewObject.Proxy)
+        inherited_scene_hash = _scene_digest(obj.ViewObject.Proxy)
+
+        def apply_profile(panel, previous, profile):
+            self.select_record(panel, obj)
+            combo = panel.rail_end_profile_combo
+            self.assertEqual(combo.currentData(), previous)
+            self.assertEqual(combo.currentText(),
+                             "Normal B8" if previous else "Inherited")
+            self.combo(combo, profile)
+            self.assertEqual(combo.currentText(),
+                             "Normal B8" if profile else "Inherited")
+            self.click(panel.apply_button)
+            self.assertIsNone(panel.last_error)
+            self.assertIs(panel.last_result, obj)
+            self.count("successful_parameter_updates")
+            self.receipt["geometry_builds"] += 1
+
+        def select_normal(panel, _dialog):
+            apply_profile(panel, None, rail_end_profile)
+
+        self.panel(select_normal)
+        expected_record = json.loads(inherited)
+        expected_record["schema_version"] = 3
+        expected_record["intent"].update(
+            exit_sleeper_profile=None, rail_end_profile=rail_end_profile,
+        )
+        selected = obj.TrackTemplateReaIntentJSON
+        self.assertEqual(json.loads(selected), expected_record)
+        self.assertEqual(self.read(obj).rail_end_profile, rail_end_profile)
+        selected_scene = _scene(obj.ViewObject.Proxy)
+        self.assertNotEqual(selected_scene, inherited_scene)
+        self.assertEqual((obj.Name, obj.Label), (name, label))
+        self.assert_document_inventory(obj)
+        selected_ends = self.assert_b8_rail_ends(obj, expected)
+        self.count("selected_rail_end_checks", len(selected_ends))
+        self.count("rail_end_profile_selections")
+
+        doc.saveAs(str(self.saved))
+        attached = obj.ViewObject.Proxy
+        self.app.closeDocument(doc.Name)
+        self.settle()
+        self.assertIsNone(attached._observer_app)
+        doc = self.app.openDocument(str(self.saved))
+        doc.UndoMode = 1
+        self.owned_documents.append(doc.Name)
+        self.count("reopens")
+        obj = doc.getObject(name)
+        self.assertIsNotNone(obj)
+        self.assert_document_inventory(obj)
+        self.assertEqual(obj.Label, label)
+        reopened = obj.TrackTemplateReaIntentJSON
+        self.assertEqual(reopened, selected)
+        reopened_intent = self.read(obj)
+        self.assertEqual(reopened_intent.entity_id, identity)
+        self.assertEqual(reopened_intent.rail_end_profile, rail_end_profile)
+        reopened_proxy = obj.ViewObject.Proxy
+        self.assertIsNone(reopened_proxy.scene)
+        self.assertEqual(reopened_proxy.selection_root.getNumChildren(), 0)
+        self.count("selected_rail_end_profile_reopens")
+
+        self.rebuild(obj)
+        self.assertEqual(_scene(obj.ViewObject.Proxy), selected_scene)
+        rebuilt_ends = self.assert_b8_rail_ends(obj, expected)
+        self.assertEqual(rebuilt_ends, selected_ends)
+        self.count("rebuilt_rail_end_checks", len(rebuilt_ends))
+
+        def restore_inherited(panel, _dialog):
+            apply_profile(panel, rail_end_profile, None)
+
+        self.panel(restore_inherited)
+        restored = obj.TrackTemplateReaIntentJSON
+        self.assertEqual(restored, inherited)
+        intent = self.assert_record(obj, "B", 8.0, selected=False)
+        self.assertIsNone(intent.rail_end_profile)
+        self.assertEqual(intent.entity_id, identity)
+        self.assertEqual((obj.Name, obj.Label), (name, label))
+        self.assertEqual(_scene(obj.ViewObject.Proxy), inherited_scene)
+        self.count("rail_end_profile_deselections")
+        self.view(obj)
+        self.image("b8-rail-ends-restored.png")
+        self.receipt["b8_rail_end_witness"] = {
+            "inherited_intent_sha256": hashlib.sha256(
+                inherited.encode(),
+            ).hexdigest(),
+            "selected_intent_sha256": hashlib.sha256(
+                selected.encode(),
+            ).hexdigest(),
+            "reopened_intent_sha256": hashlib.sha256(
+                reopened.encode(),
+            ).hexdigest(),
+            "restored_intent_sha256": hashlib.sha256(
+                restored.encode(),
+            ).hexdigest(),
+            "inherited_scene_sha256": inherited_scene_hash,
+            "restored_scene_sha256": _scene_digest(obj.ViewObject.Proxy),
+            "selected_rail_ends_mm": selected_ends,
+            "rebuilt_rail_ends_mm": rebuilt_ends,
+        }
+
     def assert_source_tree(self, config, authority):
         # The host provides the tracked manifest. The sandbox verifies its
         # complete digest and bytes without needing git or a child process.
@@ -976,15 +1131,20 @@ class ReaGui(unittest.TestCase):
                     self.assertIsNone(panel.exit_profile_combo.currentData())
                     self.assertTrue(panel.create_button.isVisible())
                     self.assertEqual(doc.Objects, [])
-                    self.image("straight-readiness-panel.png"
-                               if self.workload == "rea-bc-straight"
-                               else "readiness-panel.png", dialog=dialog)
+                    if self.workload == "rea-b8-rail-ends":
+                        rail_ends = panel.rail_end_profile_combo
+                        self.assertIsNone(rail_ends.currentData())
+                        self.assertEqual(rail_ends.currentText(), "Inherited")
+                    image, = control.rea_images("readiness", self.workload)
+                    self.image(image, dialog=dialog)
                 self.panel(readiness)
                 self.assertEqual(doc.Objects, [])
             else:
                 temporary.mkdir(mode=0o700)
                 if self.workload == "rea-bc-straight":
                     self.straight_journey()
+                elif self.workload == "rea-b8-rail-ends":
+                    self.b8_rail_end_journey()
                 else:
                     self.full_journey()
             self.receipt["renderer"] = images._gl_record(
@@ -993,8 +1153,8 @@ class ReaGui(unittest.TestCase):
             self.count("tests")
             control.validate_rea_counts(self.receipt["checks"], self.stage,
                                         self.workload)
-            self.assertEqual(self.receipt["geometry_builds"],
-                             0 if self.stage == "readiness" else 8)
+            builds = control.rea_geometry_builds(self.stage, self.workload)
+            self.assertEqual(self.receipt["geometry_builds"], builds)
         except BaseException as error:
             failure = error
             self.receipt["traceback"] = traceback.format_exc()
