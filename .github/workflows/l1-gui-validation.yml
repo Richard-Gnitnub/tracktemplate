@@ -293,7 +293,7 @@ jobs:
           exec >> "$l1_work/evidence/prepare.log" 2>&1
           python3 tools/hosted_l1_gui_validation.py prepare
 
-      - name: Install the unchanged qualified runtime
+      - name: Install the exact reviewed runtime
         id: install
         timeout-minutes: 10
         shell: bash

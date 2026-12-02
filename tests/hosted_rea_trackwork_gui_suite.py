@@ -5,6 +5,7 @@ source/handling admission and evidence transport. Fixtures are generated in
 fresh documents; their temporary FCStd file is never diagnostic evidence.
 """
 
+import configparser
 import hashlib
 import json
 import os
@@ -14,12 +15,14 @@ import sys
 import time
 import traceback
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = "REA-BC-LIFECYCLE-GUI-001"
 PROFILE_ID = "templot-556b-00-D0GAF-32mm-full-exit"
 PREFIX = "TRACKTEMPLATE_REA_TRACKWORK_GUI="
+RUNTIME_CONTRACT = "reference/contracts/phase1-compatibility.json"
 
 
 def _digest(path):
@@ -37,6 +40,55 @@ def _regular(path):
     assert path.is_absolute() and path.is_file()
     assert not any(item.is_symlink() for item in (path, *path.parents))
     return path
+
+
+def _b8_flatpak_instance(path=Path("/.flatpak-info")):
+    """Read just the two deployment identities from Flatpak instance data."""
+    metadata = configparser.ConfigParser(interpolation=None)
+    with path.open(encoding="utf-8") as stream:
+        metadata.read_file(stream)
+    return {
+        "freecad_app_commit": metadata["Instance"]["app-commit"],
+        "kde_runtime_commit": metadata["Instance"]["runtime-commit"],
+    }
+
+
+def _load_b8_foundation(bootstrap, control, input_hashes):
+    """Qualify only this scratch GUI process against the approved exact tuple."""
+    macro = ROOT / "TrackTemplate.FCMacro"
+    contract_path = ROOT / RUNTIME_CONTRACT
+    for path in (macro, contract_path):
+        name = path.relative_to(ROOT).as_posix()
+        control.require(_digest(_regular(path)) == input_hashes[name],
+                        "Reviewed B8 foundation input changed")
+    control.require(Path(bootstrap.__file__).resolve()
+                    == ROOT / "tracktemplate/bootstrap.py",
+                    "B8 bootstrap is outside the reviewed source")
+    runtime = bootstrap.runtime_record()
+    load_contract = bootstrap.load_contract
+    ordinary = bootstrap.evaluate_runtime(runtime, load_contract(contract_path))
+    fields = {}
+    for key in control.REA_B8_RUNTIME_FIELDS:
+        section, field = key.split(".", 1)
+        fields[key] = runtime.get(section, {}).get(field)
+    observed = {"ordinary_status": ordinary["status"], "exact_match": fields}
+    control.validate_b8_runtime_observation(observed)
+    scoped_contract = {"runtime_baseline": {"qualified_profiles": [{
+        "profile_id": control.rea_runtime_profile(control.REA_B8_WORKLOAD),
+        "exact_match": control.REA_B8_RUNTIME_FIELDS,
+    }]}}
+
+    def load_scoped_contract(path):
+        return (scoped_contract if Path(path) == contract_path
+                else load_contract(path))
+
+    # Run the unchanged composition entry, then restore its normal contract.
+    with patch.object(bootstrap, "load_contract", load_scoped_contract):
+        qualification = bootstrap.require_qualified_runtime(
+            contract_path, record=runtime,
+        )
+        launcher = runpy.run_path(str(macro))
+    return qualification, launcher, observed
 
 
 def _selection(gui):
@@ -1079,7 +1131,7 @@ class ReaGui(unittest.TestCase):
             "status": "RUNNING", "stage": self.stage,
             "scope_id": control.rea_scope(self.workload),
             "workload": self.workload,
-            "profile": control.original.EXPECTED_PROFILE,
+            "profile": control.rea_runtime_profile(self.workload),
             "source_commit": authority["source_commit"],
             "source_tree_sha256": authority["source_tree_sha256"],
             "input_hashes": authority["input_hashes"],
@@ -1110,12 +1162,26 @@ class ReaGui(unittest.TestCase):
             self.assertTrue(app.GuiUp and gui.getMainWindow().isVisible())
             self.assertEqual(app.listDocuments(), {})
             self.assertEqual(QtGui.QGuiApplication.platformName(), "xcb")
-            self.qualification = bootstrap.require_qualified_runtime(
-                ROOT / "reference/contracts/phase1-compatibility.json",
+            if self.workload == control.REA_B8_WORKLOAD:
+                deployment = _b8_flatpak_instance()
+                control.validate_b8_runtime_instance(deployment)
+                self.receipt["runtime_instance"] = deployment
+                self.qualification, self.launcher, observation = (
+                    _load_b8_foundation(bootstrap, control,
+                                        authority["input_hashes"])
+                )
+                self.receipt["runtime_observation"] = observation
+            else:
+                self.qualification = bootstrap.require_qualified_runtime(
+                    ROOT / RUNTIME_CONTRACT,
+                )
+                self.launcher = runpy.run_path(
+                    str(ROOT / "TrackTemplate.FCMacro"),
+                )
+            self.assertEqual(
+                self.launcher["FOUNDATION_RESULT"]["matched_profile_id"],
+                self.receipt["profile"],
             )
-            self.launcher = runpy.run_path(str(ROOT / "TrackTemplate.FCMacro"))
-            self.assertEqual(self.launcher["FOUNDATION_RESULT"]["matched_profile_id"],
-                             control.original.EXPECTED_PROFILE)
             api, loader = self.launcher["_load_foundation"](ROOT)
             self.session, routing = self.launcher["_load_modular_transition_workflow"](
                 ROOT, api, loader,

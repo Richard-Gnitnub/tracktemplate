@@ -90,7 +90,7 @@ def _write(path, record):
         stream.write('\n')
 
 
-def _identity(work):
+def _identity(work, *, script=INSTALL_SCRIPT):
     _require(os.getuid() != 0, 'Installer coordinator must be non-root')
     _require(os.environ.get('GITHUB_ACTIONS') == 'true'
              and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
@@ -113,7 +113,7 @@ def _identity(work):
         'unit': 'tracktemplate-l1-install-' + run_id + '.service',
         'uid': os.getuid(), 'gid': os.getgid(),
         'module_sha256': _digest(Path(__file__)),
-        'script_sha256': hashlib.sha256(INSTALL_SCRIPT.encode()).hexdigest(),
+        'script_sha256': hashlib.sha256(script.encode()).hexdigest(),
         'command': ['/bin/bash', str(work / 'installer.sh')],
         'runtime_seconds': RUNTIME_SECONDS, 'stop_seconds': STOP_SECONDS,
     }
@@ -222,12 +222,12 @@ def _empty(group):
             and (group / 'pids.current').read_text().strip() == '0')
 
 
-def cleanup(work, *, deadline=None):
+def cleanup(work, *, deadline=None, script=INSTALL_SCRIPT):
     """Recheck ownership, stop only that unit and prove no owned processes."""
     deadline = time.monotonic() + 15 if deadline is None else deadline
     result = {'cleanup': False, 'errors': [], 'observations': []}
     try:
-        intent = _identity(work)
+        intent = _identity(work, script=script)
         for name in ('installer-intent.json', 'installer-ownership.json'):
             _regular(work / 'evidence' / name)
         _regular(work / 'installer.sh')
@@ -269,7 +269,7 @@ def cleanup(work, *, deadline=None):
     return result
 
 
-def run(work):
+def run(work, *, script=INSTALL_SCRIPT):
     """Run installation once; preserve failure, measurements and cleanup."""
     started = time.monotonic()
     # Leave the outer 600-second step time to flush receipts and return.
@@ -281,13 +281,13 @@ def run(work):
     owner = None
     validated = False
     try:
-        intent = _identity(work)
+        intent = _identity(work, script=script)
         validated = True
         _require(_absent(_show(intent['unit'], operation_deadline),
                          intent['unit']), 'Installer unit already exists')
         _write(work / 'evidence/installer-intent.json', intent)
         with (work / 'installer.sh').open('x', encoding='utf-8') as stream:
-            stream.write(INSTALL_SCRIPT)
+            stream.write(script)
         output = work / 'evidence/installer-output.log'
         with output.open('x', encoding='utf-8'):
             pass
@@ -351,7 +351,7 @@ def run(work):
         result['errors'].append(traceback.format_exc())
     finally:
         if owner is not None:
-            receipt = cleanup(work, deadline=cleanup_deadline)
+            receipt = cleanup(work, deadline=cleanup_deadline, script=script)
             result.update(cleanup=receipt['cleanup'], finalization=receipt)
         if samples:
             result['resources'] = {

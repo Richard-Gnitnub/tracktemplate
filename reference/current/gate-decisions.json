@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "current_phase": 9,
-  "updated_on": "2026-11-28",
+  "updated_on": "2026-12-02",
   "decisions": [
     {
       "id": "D-P6-008",
@@ -211,6 +211,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#to-zy-native-construction-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#to-zy-native-construction-panel"
+    },
+    {
+      "id": "D-P9-032",
+      "decided_on": "2026-12-02",
+      "status": "Accepted",
+      "decision": "Use the exact Flatpak commits in the panel only for REA-B8-RAIL-END-GUI-001. Start the readiness test one time on GitHub. Start the gui test one time on GitHub only after the readiness checks in the panel give PASS results. Use the record with SHA-256 baef62b3937ba41158ccba7ddcd0f47c9410d6939569443fd5b987317c0c88f8. Keep the permitted public evidence for 30 days. Check independent preservation.",
+      "authority": "I approve",
+      "exclusions": "This decision gives no authority to repeat a test or use a host matrix. It gives no authority for host-profile qualification, wider publication, output clearance or phase acceptance.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#rea-b8-hosted-validation-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#rea-b8-hosted-validation-panel"
     }
   ]
 }
