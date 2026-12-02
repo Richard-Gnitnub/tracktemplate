@@ -2346,6 +2346,43 @@ class B8RailEndGuiControls(unittest.TestCase):
             self.assertEqual(gui.display_limits(stage, self.workload),
                              gui.display_limits(stage, 'rea-bc'))
 
+    def test_b8_primary_readback_requires_the_completed_wait(self):
+        workflow = ROOT / '.github/workflows/l1-gui-validation.yml'
+        shared, rea = workflow.read_text().split('\n  rea-bc-gui:\n', 1)
+        wait = 'b8_primary_readback_wait'
+        self.assertNotIn(wait, shared)
+        blocks = {}
+        for step in rea.split('\n      - name: ')[1:]:
+            marker = re.search(r'^        id: (\w+)$', step, re.MULTILINE)
+            if marker:
+                blocks[marker[1]] = step
+        sequence = tuple(blocks)
+        start = sequence.index('primary_artifact')
+        self.assertEqual(sequence[start:start + 4], (
+            'primary_artifact', wait, 'primary_readback', 'publication',
+        ))
+        self.assertIn(
+            "        if: >-\n"
+            f"          always() && inputs.workload == '{self.workload}' &&\n"
+            "          steps.primary_artifact.outcome == 'success'\n",
+            blocks[wait],
+        )
+        self.assertIn('\n        run: sleep 2\n', blocks[wait])
+        self.assertIn(
+            "        if: >-\n"
+            "          always() && steps.primary_artifact.outcome == 'success' &&\n"
+            f"          (inputs.workload != '{self.workload}' ||\n"
+            f"           steps.{wait}.outcome == 'success')\n",
+            blocks['primary_readback'],
+        )
+        for readback, upload in (('primary_readback', 'primary_artifact'),
+                                 ('final_readback', 'final_artifact')):
+            self.assertIn(
+                'artifact-ids: ${{ steps.' + upload + '.outputs.artifact-id }}',
+                blocks[readback],
+            )
+        self.assertNotIn(wait, blocks['final_readback'])
+
 
 class HostedToSingleGuiControls(unittest.TestCase):
     def reuse_authority(self, stage='readiness'):

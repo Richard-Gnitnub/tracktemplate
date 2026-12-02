@@ -5082,3 +5082,38 @@ Keep the evidence for FAIL results.
 This decision gives no authority to repeat a test or use a host matrix.
 It gives no authority for host-profile qualification, output clearance or phase acceptance.
 Phase 9B stays Open at 3/6. Exit 9B-3 stays Pending.
+
+## D-P9-033 B8 evidence file check on GitHub — 2026-12-02
+
+<a id="rea-b8-evidence-file-panel"></a>
+
+The project owner gave this instruction for the B8 change and tests.
+
+> perfect, lets do that
+
+In [GitHub Actions test `46919426686`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46919426686),
+the FreeCAD `readiness` test gave a PASS result.
+GitHub Actions did not find the primary file ID 220 milliseconds after it completed the primary `upload-artifact` operation.
+The cause of this failure is not known.
+An independent reviewer verified that a subsequent copy for the same ID had the SHA-256 in the `upload-artifact` record.
+The published summary shows `INCOMPLETE`.
+The job did not verify the primary file or complete the necessary cleanup checks.
+Keep the initial result, the copies on the other device and the independent reviews.
+
+For `rea-b8-rail-ends`, when the primary `upload-artifact` step gives a `success` result, wait for two seconds.
+When the wait gives a `success` result, use the same `artifact-id` for the `download-artifact` step.
+Keep the [inputs, limits and evidence checks in D-P9-032](#rea-b8-hosted-validation-panel).
+
+### Safety and risk panel
+
+The panel recommendation is **Proceed with bounded conditions**.
+Before the change owner starts a test, an independent reviewer checks the source and validation evidence.
+Before each test, make sure that CI gives a PASS result for the exact source.
+Before each test, an independent reviewer checks the backup copy on the other device.
+Start one new `readiness` test on GitHub. Use `github.run_attempt == 1`.
+After `readiness`, an independent reviewer checks the result and the copy on the other device.
+When all `readiness` checks give PASS results, start `gui` one time at the same commit.
+Use `github.run_attempt == 1` for `gui`.
+After `gui`, an independent reviewer checks the result and the copy on the other device.
+Apply the stop conditions and exclusions in D-P9-032.
+Phase 9B stays Open at 3/6. Exit 9B-3 stays Pending.
