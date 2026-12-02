@@ -1,7 +1,7 @@
 """Compose explicit source rails using the inherited sampling convention.
 
 The unchanged legacy C10 rail builder remains the compatibility owner.
-Only the explicit B/C source path replaces the affected wing/check paths.
+The explicit B/C path supplies wing, check and selected rail-end geometry.
 """
 
 from dataclasses import dataclass
@@ -58,6 +58,31 @@ def validate_rea_inner_gauge_binding(module):
         if (getattr(caller, "__globals__", None) is not namespace
                 or code is None or REA_INNER_GAUGE_BINDING not in names):
             raise ValueError("The source inner-gauge caller binding is mixed.")
+
+
+def clip_rea_rail_ends(rails, face_end_x_mm):
+    """Clip the selected terminal lines in the inherited toe-local frame."""
+    if not face_end_x_mm.keys() <= {name for name, _points in rails}:
+        raise ValueError("The selected rail faces are unavailable.")
+    return [
+        (name, _clip_terminal_line(points, face_end_x_mm[name], name)
+         if name in face_end_x_mm else points)
+        for name, points in rails
+    ]
+
+
+def _clip_terminal_line(points, end_x_mm, name):
+    # Stock face samples can turn back in x near the switch toe.
+    for index in range(len(points) - 1, 0, -1):
+        left_x, left_y = points[index - 1]
+        right_x, right_y = points[index]
+        if left_x < end_x_mm <= right_x:
+            if end_x_mm == right_x:
+                return points[:index + 1]
+            fraction = (end_x_mm - left_x) / (right_x - left_x)
+            end_y = left_y + fraction * (right_y - left_y)
+            return [*points[:index], (end_x_mm, end_y)]
+    raise ValueError(f"The source end is outside the sampled rail {name}.")
 
 
 def rea_turnout_rail_polylines(module, dimensions):
