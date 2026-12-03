@@ -514,7 +514,7 @@ def _visible_centreline_target(view, target_record, *, hosted_pointer=False):
     }
 
 
-def _click_target(target, target_point, *, verify_pointer=None):
+def _click_target(target, target_point, *, verify_pointer=None, additive=False):
     QtTest.QTest.mouseMove(target, target_point)
     _process_gui()
     if verify_pointer is not None:
@@ -524,7 +524,7 @@ def _click_target(target, target_point, *, verify_pointer=None):
     QtTest.QTest.mouseClick(
         target,
         QtCore.Qt.LeftButton,
-        QtCore.Qt.NoModifier,
+        QtCore.Qt.ControlModifier if additive else QtCore.Qt.NoModifier,
         target_point,
     )
     if verify_pointer is not None:

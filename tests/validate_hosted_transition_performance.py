@@ -161,10 +161,12 @@ def _hosted_viewport_handoff():
         selection_for_element=lambda name: SimpleNamespace(domain_id=transition_id),
     )
     target = SimpleNamespace(Name="Exit", ViewObject=SimpleNamespace(Proxy=preview))
-    rows, actions = [], []
+    rows, actions, observers = [], [], []
     settle, correct_pointer, complete_element = [False], [True], [True]
     selection = SimpleNamespace(getSelectionEx=lambda *args: tuple(rows),
-                                clearSelection=rows.clear)
+                                clearSelection=rows.clear,
+                                addObserver=lambda observer, mode: observers.append(observer),
+                                removeObserver=observers.remove)
     gui = SimpleNamespace(Selection=selection, getMainWindow=lambda: None)
     adapter = SimpleNamespace(
         read_transition_object=lambda obj: state,
@@ -189,15 +191,21 @@ def _hosted_viewport_handoff():
         settle[0] = True
         actions.append("settle")
 
-    def click(*args):
-        actions.append("click")
-        names = (preview.element_name,) if settle[0] and complete_element[0] else ()
+    def click(widget, button, modifier, point):
+        actions.append(("click", modifier))
+        proxy_used = settle[0] and modifier == 2
+        if proxy_used:
+            preview.pick_callback_count += 1
+        names = (preview.element_name,) if proxy_used and complete_element[0] else ()
         rows.append(SimpleNamespace(Object=target, SubElementNames=names))
+        for observer in observers:
+            observer.events.append(("Disposable", target.Name, names[0] if names else "", ()))
 
     editing = SimpleNamespace(run={
         "Gui": gui, "adapter": adapter, "QtWidgets": None, "_process_gui": lambda: None,
         "QtTest": SimpleNamespace(QTest=SimpleNamespace(mouseMove=move, qWait=wait, mouseClick=click)),
-        "QtCore": SimpleNamespace(Qt=SimpleNamespace(LeftButton=1, NoModifier=0)),
+        "QtCore": SimpleNamespace(Qt=SimpleNamespace(LeftButton=1, NoModifier=0, ControlModifier=2)),
+        "_SelectionObserver": lambda: SimpleNamespace(events=[]),
         "editor": SimpleNamespace(
             SelectedTransition=editor.SelectedTransition,
             TransitionParameterEditorController=editor.TransitionParameterEditorController,
@@ -221,16 +229,19 @@ def _hosted_viewport_handoff():
         getObjectsInfo=lambda point: ({"Object": target.Name, "Component": preview.element_name},),
     )
     _reject(lambda: prepare(document, None, records, view))
+    rows.clear()
+    editing.run["_click_target"](None, None, verify_pointer=lambda: None)
+    assert rows[0].Object is target and rows[0].SubElementNames == ()
     actions.clear()
     _, bound, _ = prepare(document, None, records, view, hosted_pointer=True)
     assert bound.selected_transition_id == transition_id and bound.length_edit.text() == "420.000"
-    assert actions == ["move", "settle", "click", "settle"]
+    assert actions == ["move", "settle", ("click", 2), "settle"] and not observers
     complete_element[0] = False
     _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
     correct_pointer[0] = False
     actions.clear()
     _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
-    assert "click" not in actions
+    assert actions == ["move", "settle"] and not observers
 
 
 def _sample(timing):

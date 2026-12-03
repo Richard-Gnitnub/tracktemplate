@@ -281,6 +281,7 @@ def _prepare_edit(document, store, records, view, *, hosted_pointer=False):
     )
     proxy = target_record["proxy"]
     element = proxy.element_name
+    observer = editing._SelectionObserver() if hosted_pointer else None
 
     def verify_pointer():
         if Gui.Selection.getSelectionEx(document.Name, 0):
@@ -294,11 +295,20 @@ def _prepare_edit(document, store, records, view, *, hosted_pointer=False):
             (target_record["object"].Name, element),
         }:
             raise RuntimeError("The final pointer does not uniquely hit the Exit preview")
+        proxy.pick_callback_count = 0
+        observer.events.clear()
 
     Gui.Selection.clearSelection()
     proxy.pick_callback_count = 0
-    editing._click_target(target, target_point,
-                          verify_pointer=verify_pointer if hosted_pointer else None)
+    if observer is not None:
+        Gui.Selection.addObserver(observer, 0)
+    try:
+        # From an empty selection, Ctrl-click takes FreeCAD's direct element path.
+        editing._click_target(target, target_point, additive=hosted_pointer,
+                              verify_pointer=verify_pointer if hosted_pointer else None)
+    finally:
+        if observer is not None:
+            Gui.Selection.removeObserver(observer)
     selected = tuple(Gui.Selection.getSelectionEx(document.Name))
     assert len(selected) == 1
     assert selected[0].Object is target_record["object"]
@@ -311,6 +321,11 @@ def _prepare_edit(document, store, records, view, *, hosted_pointer=False):
             ):
                 raise RuntimeError("FreeCAD selection readback removed the Exit element")
         if not picked:
+            expected_event = (document.Name, target_record["object"].Name, element)
+            if any(event[:3] == expected_event for event in observer.events):
+                raise RuntimeError("FreeCAD reported the Exit element then lost it from selection")
+            if proxy.pick_callback_count == 0:
+                raise RuntimeError("The click did not call the Exit ViewProvider picker")
             raise RuntimeError("The viewport selection omitted the Coin preview element")
         if picked != (element,):
             raise RuntimeError("The viewport selected a different Coin element")
