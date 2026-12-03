@@ -538,10 +538,26 @@ def _clarify_target(target, target_point, obj, element, verify_pointer):
     completed = False
     failure = None
 
+    def owned_menu():
+        popup = application.activePopupWidget()
+        while isinstance(popup, QtWidgets.QMenu):
+            if popup.metaObject().className() == "Gui::SelectionMenu":
+                return popup
+            popup = popup.parentWidget()
+        return None
+
+    def close_on_deadline():
+        nonlocal failure
+        if failure is None:
+            failure = RuntimeError("The native selection menu did not finish")
+        menu = owned_menu()
+        if menu is not None:
+            menu.close()
+
     def choose():
         nonlocal completed, failure
-        menu = application.activePopupWidget()
-        if not isinstance(menu, QtWidgets.QMenu) or menu.parentWidget() is not target:
+        menu = owned_menu()
+        if menu is None or menu.parentWidget() is not target:
             failure = RuntimeError("The native selection menu was not identified")
             return
         try:
@@ -578,11 +594,16 @@ def _clarify_target(target, target_point, obj, element, verify_pointer):
     timer = QtCore.QTimer()
     timer.setSingleShot(True)
     timer.timeout.connect(choose)
+    deadline = QtCore.QTimer()
+    deadline.setSingleShot(True)
+    deadline.timeout.connect(close_on_deadline)
     timer.start(50)
+    deadline.start(3000)
     try:
         Gui.runCommand("Std_ClarifySelection")
     finally:
         timer.stop()
+        deadline.stop()
     if failure is not None:
         raise failure
     if not completed:

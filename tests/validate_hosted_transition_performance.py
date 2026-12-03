@@ -164,7 +164,7 @@ def _hosted_viewport_handoff():
                              ViewObject=SimpleNamespace(Proxy=preview))
     widget = object()
     rows, actions, observers, timer = [], [], [], []
-    popup, correct_pointer, correct_hover = [None], [True], [True]
+    popup, correct_pointer, correct_hover, commit_choice = [None], [True], [True], [True]
     hovered = SimpleNamespace(Object=None, SubElementNames=())
     selection = SimpleNamespace(getSelectionEx=lambda *args: tuple(rows),
                                 clearSelection=rows.clear,
@@ -200,13 +200,17 @@ def _hosted_viewport_handoff():
     category = SimpleNamespace(text=lambda: preview.element_name, menu=lambda: submenu,
                                isEnabled=lambda: True)
     menu = Menu(widget, [category])
+    menu.metaObject = lambda: SimpleNamespace(className=lambda: "Gui::SelectionMenu")
     menu.setActiveAction = lambda action: None
 
     def run_command(command):
         assert command == "Std_ClarifySelection"
         actions.append("clarify")
         popup[0] = menu
-        timer[-1]()
+        choose, deadline = timer[-2:]
+        choose()
+        if popup[0] is not None:
+            deadline()
         assert popup[0] is None
 
     def keyclick(menu_widget, key):
@@ -220,6 +224,8 @@ def _hosted_viewport_handoff():
 
     def click(mouse_widget, button, modifier, point):
         actions.append("menu-choice" if mouse_widget is submenu else "ordinary-click")
+        if mouse_widget is submenu and not commit_choice[0]:
+            return
         names = (preview.element_name,) if mouse_widget is submenu else ()
         rows.append(SimpleNamespace(Object=target, SubElementNames=names))
         for observer in observers:
@@ -272,7 +278,16 @@ def _hosted_viewport_handoff():
     assert bound.selected_transition_id == transition_id and bound.length_edit.text() == "420.000"
     assert actions == ["clarify", "menu-choice"] and not observers
     actions.clear()
+    commit_choice[0] = False
+    _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
+    assert actions == ["clarify", "menu-choice"] and popup[0] is None and not rows and not observers
+    commit_choice[0] = True
+    actions.clear()
     correct_hover[0] = False
+    _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
+    assert actions == ["clarify"] and popup[0] is None and not rows and not observers
+    actions.clear()
+    menu.parentWidget = lambda: object()
     _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
     assert actions == ["clarify"] and popup[0] is None and not rows and not observers
     actions.clear()
