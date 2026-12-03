@@ -1415,8 +1415,18 @@ def display_kernel_limits():
             'cpu.max': '25000 100000', 'pids.max': '16'}
 
 
-def start_display(work):
+def start_display(work, *, timeout_seconds=None):
     """Start only the owned X server, with its own systemd resource bounds."""
+    if timeout_seconds is None:
+        stage = selected_stage(os.environ)
+        workload = selected_workload(os.environ)
+        timeout_seconds = display_limits(stage, workload).timeout_seconds
+    deadline_text = {
+        190: '3min 10s',
+        1000: '16min 40s',
+        7300: '2h 1min 40s',
+    }
+    require(timeout_seconds in deadline_text, 'Unsupported display deadline')
     unit = display_unit(os.environ)
     require(not Path('/tmp/.X99-lock').exists()
             and not Path('/tmp/.X11-unix/X99').exists(),
@@ -1433,9 +1443,8 @@ def start_display(work):
                    check=True, capture_output=True, text=True, timeout=15)
     authority.chmod(0o600)
     argv = ['systemd-run', '--user', '--quiet', '--unit=' + unit]
-    stage = selected_stage(os.environ)
-    workload = selected_workload(os.environ)
-    properties = display_properties(stage, workload)
+    properties = display_properties()
+    properties['RuntimeMaxSec'] = str(timeout_seconds)
     properties.update(StandardOutput='append:' + str(work / 'evidence/xvfb.log'),
                       StandardError='append:' + str(work / 'evidence/xvfb.log'))
     argv += [f'--property={key}={value}' for key, value in properties.items()]
@@ -1450,10 +1459,7 @@ def start_display(work):
     write(work / 'evidence/display-ownership.json', owner)
     group = _display_group(owner)
     require(state.get('ActiveState') == 'active'
-            and state.get('RuntimeMaxUSec') == (
-                '3min 10s' if stage == 'readiness' else
-                '16min 40s' if workload in REA_WORKLOADS
-                else '2h 1min 40s')
+            and state.get('RuntimeMaxUSec') == deadline_text[timeout_seconds]
             and state.get('TimeoutStopUSec') == '5s'
             and state.get('KillMode') == 'control-group'
             and state.get('Restart') == 'no', 'Display deadline unproved')
@@ -1669,6 +1675,11 @@ def _verify_runtime_deployment(workload):
     if workload == REA_B8_WORKLOAD:
         app_commit = REA_B8_RUNTIME['freecad_app_commit']
         kde_commit = REA_B8_RUNTIME['kde_runtime_commit']
+    return verify_runtime_deployment(app_commit, kde_commit)
+
+
+def verify_runtime_deployment(app_commit, kde_commit):
+    """Verify the two pinned system deployments used by a hosted GUI run."""
     app = native.command('flatpak', 'info', '--system', '--show-commit',
                          guard.APP_ID)
     require(app == app_commit, 'FreeCAD build differs')

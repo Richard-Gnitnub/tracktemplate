@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Offline scope, measurement projection and failure-preservation checks."""
+
+import copy
+import json
+import os
+from contextlib import nullcontext
+from pathlib import Path
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+from time import monotonic
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tests import validate_phase6_transition_pipeline_performance as fixtures  # noqa: E402
+from tools import hosted_transition_performance as hosted  # noqa: E402
+
+COMMIT = "a" * 40
+DIGEST = "b" * 64
+MARKER = "/private/output-with-user-data.dxf"
+IDENTITY = {"stage": "measure", "commit": COMMIT, "run_id": "23"}
+
+
+def _reject(action):
+    try:
+        action()
+    except (ValueError, RuntimeError):
+        return
+    raise AssertionError("Invalid evidence was accepted")
+
+
+def _control(stage="measure"):
+    count, seconds, display_seconds = hosted.STAGES[stage]
+    return {
+        "schema_version": 1, "scope_id": hosted.entry.SCOPE_ID, "stage": stage,
+        "source_commit": COMMIT, "execution_authorized": True,
+        "runtime": copy.deepcopy(hosted.RUNTIME), "handling": copy.deepcopy(hosted.HANDLING),
+        "sample_count": count, "owner_decision_sha256": DIGEST, "source_review_sha256": DIGEST,
+        "preservation_sha256": DIGEST, "ci_run_id": "21",
+        "limits": dict(hosted.LIMITS, freecad_seconds=seconds, display_seconds=display_seconds),
+        "readiness": None if stage == "readiness" else {
+            "status": "PASS", "scope_id": hosted.entry.SCOPE_ID, "source_commit": COMMIT,
+            "archive_readback_verified": True, "cleanup": True,
+            "archive_sha256": DIGEST, "independent_review_sha256": DIGEST,
+            "preservation_sha256": DIGEST, "run_id": "22", "artifact_id": "24",
+        },
+    }
+
+
+def _controls():
+    hosted.validate_control(_control(), **IDENTITY)
+    hosted.validate_control(_control("readiness"), **dict(IDENTITY, stage="readiness"))
+    for fields in (
+        {"readiness": None}, {"execution_authorized": 1}, {"source_commit": "c" * 40},
+        {"ci_run_id": "23"}, {"sample_count": 1}, {"extra": MARKER},
+        {"runtime": dict(hosted.RUNTIME, freecad_app_commit="f" * 64)},
+        {"limits": dict(_control()["limits"], freecad_seconds=301)},
+        {"readiness": dict(_control()["readiness"], archive_readback_verified=False)},
+        {"readiness": dict(_control()["readiness"], run_id="23")},
+        {"readiness": dict(_control()["readiness"], independent_review_sha256=MARKER)},
+    ):
+        _reject(lambda: hosted.validate_control(dict(_control(), **fields), **IDENTITY))
+    assert hosted.INSTALL_SCRIPT.count(hosted.RUNTIME["freecad_app_commit"]) == 1
+    assert hosted.INSTALL_SCRIPT.count(hosted.RUNTIME["kde_runtime_commit"]) == 1
+
+
+def _sample(timing):
+    sample = fixtures._sample(0, *hosted.entry.EXPECTED_HOST)
+    sample["setup"] = {
+        "fixture": fixtures._measurement(0),
+        "select_and_open_dialog": fixtures._measurement(1),
+    }
+    sample["renderer"] = {
+        "platform": "xcb", "renderer": "llvmpipe " + MARKER,
+        "gui_up": True, "widget_valid": True,
+    }
+    sample["gui_monotonic"] = dict(zip(("macro_started", "sample_finished"), timing))
+    sample["entry_unchanged"] = True
+    sample["runtime"] = {}
+    for key, value in hosted.gui.REA_B8_RUNTIME_FIELDS.items():
+        section, field = key.split(".", 1)
+        sample["runtime"].setdefault(section, {})[field] = value
+    sample["runtime"]["local_path"] = MARKER
+    sample["fixture"]["pointer_target"] = MARKER
+    return sample
+
+
+def _projection():
+    sample = _sample((2, 3))
+    projected = hosted._project_sample(sample, 1, 0, 4)
+    assert len(projected["warm"]) == 3 and projected["cold"]["objects"] == 2
+    assert projected["process_lifecycle_seconds"]["guard_launch_to_macro"] == 2
+    assert MARKER not in json.dumps(projected)
+    _reject(lambda: hosted.profile.validate_sample(sample))
+    _reject(lambda: hosted._project_sample(sample, 1, 3, 4))
+    _reject(lambda: hosted._project_sample(dict(sample, entry_unchanged=False), 1, 0, 4))
+    assert hosted.profile.summarize_samples(
+        [sample, sample, sample], expected_host=hosted.entry.EXPECTED_HOST,
+    )["warm_observation_count"] == 9
+
+
+def _resource_row():
+    return {
+        "memory.current": "5", "memory.peak": "10", "memory.swap.current": "0",
+        "memory.events": "high 0\nmax 0\noom 0\noom_kill 0",
+        "memory.pressure": (
+            "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+            "full avg10=0.00 avg60=0.00 avg300=0.00 total=0"
+        ),
+        "cpu.stat": "usage_usec 25", "pids.current": "1",
+        "cgroup.events": "populated 1", "cgroup.procs": "1234",
+    }
+
+
+def _resources():
+    live = _resource_row()
+    removed = dict.fromkeys(live)
+    resource = hosted._resource_summary([live], 4096, 128, final=(removed, removed))
+    assert resource["memory_peak_bytes"] == 10 and resource["observations"] == 1
+    assert resource["accounting"] == "sampled-lower-bound"
+    stopped = dict(live, **{"pids.current": "0", "cgroup.procs": "",
+                           "cgroup.events": "populated 0"})
+    assert hosted._resource_summary([live], 4096, 128, final=(stopped,))["accounting"] == "final"
+    for invalid in (
+        {"memory.current": None}, {"memory.swap.current": "1"},
+        {"memory.events": "high 1\nmax 0\noom 0\noom_kill 0"},
+        {"memory.events": live["memory.events"] + "\noom_group_kill 1"},
+    ):
+        _reject(lambda: hosted._resource_summary(
+            [live], 4096, 128, final=(dict(live, **invalid),),
+        ))
+    _reject(lambda: hosted._resource_summary([live, removed, live], 4096, 128))
+
+
+def _exercise_run(work, stage, *, fail=False):
+    evidence = work / "evidence"
+    evidence.mkdir()
+    (work / "private").mkdir()
+    control = _control(stage)
+    identity = dict(IDENTITY, stage=stage)
+    hosted.gui.write(work / "control.json", control)
+    hosted.gui.write(evidence / "installer-result.json", {
+        "status": "PASS", "cleanup": True, "exit_status": 0, "elapsed_seconds": 5,
+        "resource_details": MARKER,
+    })
+    count, cap, _ = hosted.STAGES[stage]
+    row = _resource_row()
+
+    def launch(work, directory, macro, lease, context, seconds):
+        assert seconds == cap and macro.is_file()
+        guard = directory / "guard"
+        guard.mkdir()
+        receipt = {
+            "status": "failed" if fail else "completed", "process_exit": int(fail),
+            "cleanup_proved": True, "failure_reason": "payload-nonzero" if fail else None,
+            "error": MARKER,
+        }
+        if not fail:
+            hosted.gui.write(directory / "sample.json", _sample((monotonic(), monotonic())))
+            (guard / "stdout").write_text(hosted.entry.SUCCESS + "\n")
+            (guard / "measurements.jsonl").write_text(json.dumps(row) + "\n")
+            receipt.update(
+                deadline_cancellation_exit=5, limits=vars(hosted.guard.ValidationLimits(4096, cap)),
+                host_memory_bytes_before={"MemAvailable": hosted.AVAILABLE_BEFORE_LAUNCH},
+                before_cleanup=dict.fromkeys(row), after_cleanup=dict.fromkeys(row),
+                kernel_limits={
+                    "memory.max": str(4096 * 1024**2), "memory.high": str(4096 * 1024**2),
+                    "memory.swap.max": "0", "cpu.max": "100000 100000", "pids.max": "128",
+                },
+            )
+        hosted.gui.write(guard / "result.json", receipt)
+        (guard / "stderr").write_text(MARKER)
+        return receipt
+
+    bindings = {hosted.ENV_PREFIX + "INSTALL_OUTCOME": "success",
+                hosted.ENV_PREFIX + "RUN_OUTCOME": "failure" if fail else "success",
+                "XDG_RUNTIME_DIR": str(work)}
+    for name in ("installer-intent.json", "display-start-intent.json"):
+        (evidence / name).touch()
+    with (
+        patch.dict(os.environ, bindings),
+        patch.object(hosted.guard, "acquire_validation_lease", return_value=nullcontext(None)),
+        patch.object(hosted.guard, "_sample", return_value=row),
+        patch.object(hosted.gui, "start_display"),
+        patch.object(hosted.gui, "_display_group"),
+        patch.object(hosted.gui, "display_cleanup", return_value={"cleanup": True}),
+        patch.object(hosted.gui, "verify_runtime_deployment"),
+        patch.object(hosted.installer, "cleanup", return_value={"cleanup": True}),
+        patch.object(hosted, "_host_memory",
+                     return_value={"MemAvailable": hosted.AVAILABLE_BEFORE_LAUNCH}),
+        patch.object(hosted, "_host_pressure", return_value={"some": 0, "full": 0}),
+        patch.object(hosted, "_guard_clearance", return_value=(True, True)),
+        patch.object(hosted, "_launch_sample", side_effect=launch) as launcher,
+    ):
+        if fail:
+            _reject(lambda: hosted._run(work, identity))
+            launcher.assert_called_once()
+        else:
+            hosted._run(work, identity)
+            assert launcher.call_count == count
+        assert hosted._finalize(work, identity, control) == ("FAIL" if fail else "PASS")
+    with tarfile.open(work / "evidence.tar") as archive:
+        assert archive.getnames() == ["result.json"]
+        raw = archive.extractfile("result.json").read()
+    assert MARKER.encode() not in raw
+    report = json.loads(raw)
+    assert report["enters_measurement_series"] is (stage == "measure" and not fail)
+    assert report["installer"]["cleanup"]
+    assert report["final_process_cleanup"][0]["receipt_present"]
+    if fail:
+        assert report["assessment"]["process_guards"][0]["failure"] == "payload-nonzero"
+        assert not report["assessment"]["samples"]
+    else:
+        assert len(report["assessment"]["samples"]) == count
+        if stage == "measure":
+            assert report["assessment"]["summary"]["warm_observation_count"] == 9
+        else:
+            assert "summary" not in report["assessment"]
+
+
+def main():
+    _controls()
+    _projection()
+    _resources()
+    with TemporaryDirectory(prefix="tt-phase9b6-offline-") as path:
+        for name, stage, fail in (
+            ("readiness", "readiness", False), ("measure", "measure", False),
+            ("first-failure", "measure", True),
+        ):
+            work = Path(path) / name
+            work.mkdir()
+            _exercise_run(work, stage, fail=fail)
+    print("Hosted transition performance offline controls passed")
+
+
+if __name__ == "__main__":
+    main()

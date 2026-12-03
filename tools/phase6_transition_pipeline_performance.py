@@ -353,7 +353,7 @@ def _assert_reuse_cycle(cycle, label, cold, freecad_version):
         )
 
 
-def validate_sample(sample):
+def validate_sample(sample, *, expected_host=None):
     """Validate one qualified GUI sample without importing FreeCAD."""
     host_profile_id = (
         sample.get("host_profile_id") if isinstance(sample, dict) else None
@@ -361,14 +361,19 @@ def validate_sample(sample):
     freecad_version = (
         sample.get("freecad_version") if isinstance(sample, dict) else None
     )
+    if expected_host is None:
+        host_matches = (
+            isinstance(host_profile_id, str)
+            and host_profile_id in AUTHORISED_PERFORMANCE_HOSTS
+            and AUTHORISED_PERFORMANCE_HOSTS[host_profile_id] == freecad_version
+        )
+    else:
+        host_matches = (host_profile_id, freecad_version) == expected_host
     if (
         not isinstance(sample, dict)
         or sample.get("schema_version") != EVIDENCE_SCHEMA_VERSION
         or sample.get("profile_id") != PROFILE_ID
-        or not isinstance(host_profile_id, str)
-        or host_profile_id not in AUTHORISED_PERFORMANCE_HOSTS
-        or AUTHORISED_PERFORMANCE_HOSTS.get(host_profile_id)
-        != freecad_version
+        or not host_matches
     ):
         raise RuntimeError("The Phase 6 pipeline sample identity drifted.")
     fixture = sample.get("fixture")
@@ -526,13 +531,15 @@ def _stage_summary(records):
     }
 
 
-def summarize_samples(samples):
+def summarize_samples(samples, *, expected_host=None):
     """Summarise at least three fresh-process qualified samples."""
     if len(samples) < DEFAULT_PROCESS_REPETITIONS:
         raise ValueError(
             "Pipeline profiling requires at least three fresh processes."
         )
-    identities = [validate_sample(sample) for sample in samples]
+    identities = [
+        validate_sample(sample, expected_host=expected_host) for sample in samples
+    ]
     for key in identities[0]:
         if len({identity[key] for identity in identities}) != 1:
             raise RuntimeError(

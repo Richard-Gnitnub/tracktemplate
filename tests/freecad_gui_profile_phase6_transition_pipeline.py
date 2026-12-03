@@ -313,6 +313,26 @@ def _measured_edit(parameter_dialog, target_record):
     return state, record
 
 
+def _entry_readback(records):
+    (entry,) = (
+        record for record in records
+        if record["initial_state"].intent.end_name == "Entry"
+    )
+    state = transition_state.read_transition_object(entry["object"])
+    if (
+        state.intent.transition_id != editing._transition_id(0, "Entry")
+        or state.intent.end_name != "Entry"
+        or not math.isclose(
+            state.analysis.transition_length_mm,
+            editing.workload.ENTRY_TRANSITION_LENGTH_MM,
+            rel_tol=0.0,
+            abs_tol=editing.GEOMETRY_TOLERANCE,
+        )
+    ):
+        raise RuntimeError("The non-target Entry is not the accepted 300 mm transition")
+    return editing._canonical_record(entry)
+
+
 def _reuse_cycle(
     cache,
     state,
@@ -353,7 +373,7 @@ def _reuse_cycle(
     }
 
 
-def validate(output_directory):
+def validate(output_directory, *, qualification=None):
     """Run one qualified sample and print its structured sentinel."""
     output_directory = pathlib.Path(output_directory).resolve()
     if not output_directory.is_dir() or any(output_directory.iterdir()):
@@ -365,9 +385,11 @@ def validate(output_directory):
             "Phase 6 pipeline profiling requires an empty session"
         )
 
-    qualification = bootstrap.require_qualified_runtime(
-        ROOT / "reference" / "contracts" / "phase1-compatibility.json"
-    )
+    measure_setup = qualification is not None
+    if qualification is None:
+        qualification = bootstrap.require_qualified_runtime(
+            ROOT / "reference" / "contracts" / "phase1-compatibility.json"
+        )
     document = None
     records = []
     parameter_dialog = None
@@ -386,16 +408,28 @@ def validate(output_directory):
         observed_geometry_builder
     )
     try:
+        if measure_setup:
+            fixture_started = _measurement_start()
         document, store, records, view = editing._build_fixture(
             qualification,
             1,
         )
+        if measure_setup:
+            fixture_measurement = _measurement_finish(fixture_started)
+            entry_before = _entry_readback(records)
+            from PySide6 import QtGui, QtWidgets
+            from tests.hosted_l1_gui_suite import _gl_record
+
+            renderer = _gl_record(App, Gui, QtGui, QtWidgets)
+            dialog_started = _measurement_start()
         target_record, parameter_dialog, pointer_target = _prepare_edit(
             document,
             store,
             records,
             view,
         )
+        if measure_setup:
+            dialog_measurement = _measurement_finish(dialog_started)
         initial_snapshot = _application_snapshot(document, records)
         specification = api.TransitionExactSpecification(
             EXACT_CHORD_ERROR_MM,
@@ -427,6 +461,8 @@ def validate(output_directory):
             geometry_receipts,
         )
         end_to_end = _measurement_finish(parent_started)
+        if measure_setup and _entry_readback(records) != entry_before:
+            raise RuntimeError("The non-target Entry changed during the measured journey")
         _reconcile(end_to_end, (edit, exact_validation, dxf_export))
         _audit_dxf_export(dxf_export, output_directory)
         final_snapshot = _application_snapshot(document, records)
@@ -547,6 +583,13 @@ def validate(output_directory):
             "warm": warm,
             "warmup": warmup,
         }
+        if measure_setup:
+            payload["entry_unchanged"] = True
+            payload["renderer"] = renderer
+            payload["setup"] = {
+                "fixture": fixture_measurement,
+                "select_and_open_dialog": dialog_measurement,
+            }
         print(
             "TRACKTEMPLATE_PHASE6_TRANSITION_PIPELINE_SAMPLE="
             + json.dumps(payload, allow_nan=False, sort_keys=True)
@@ -564,3 +607,4 @@ def validate(output_directory):
             parameter_dialog.dialog.close()
         if document is not None and document.Name in App.listDocuments():
             App.closeDocument(document.Name)
+    return payload
