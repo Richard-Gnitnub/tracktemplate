@@ -67,6 +67,45 @@ def _controls():
     assert hosted.INSTALL_SCRIPT.count(hosted.RUNTIME["kde_runtime_commit"]) == 1
 
 
+def _display_handoff(work):
+    environment = dict.fromkeys((
+        "HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+        "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITHUB_SHA", "GITHUB_RUN_ATTEMPT",
+    ), "test")
+    environment.update(DISPLAY=":29", XAUTHORITY=MARKER, GITHUB_TOKEN=MARKER)
+    directory = work / "private/sample-01"
+    with patch.dict(os.environ, environment, clear=True), patch.object(
+        hosted.guard, "run_guarded_flatpak",
+    ) as launch:
+        hosted._launch_sample(work, directory, directory / "sample.FCMacro", None, None, 90)
+    arguments = launch.call_args.args[0]
+    host_environment = launch.call_args.kwargs["env"]
+    for key, value in (("DISPLAY", hosted.gui.DISPLAY),
+                       ("XAUTHORITY", str(work / "display/Xauthority"))):
+        assert host_environment.get(key) == value, f"Missing owned host {key}"
+        assert f"--env={key}={value}" in arguments
+    assert MARKER not in host_environment.values() and MARKER not in " ".join(arguments)
+
+
+def _startup_evidence(directory):
+    directory.mkdir()
+    (directory / "stderr").write_text(
+        f"qt.qpa.xcb: could not connect to display {MARKER}\n",
+    )
+    assert hosted._startup_diagnostic(directory) == {
+        "category": "display-connection", "macro_entry_marker": False,
+    }
+    (directory / "stderr").write_text(f'Could not load the Qt platform plugin {MARKER}\n')
+    (directory / "stdout").write_text(hosted.MACRO_ENTERED + "\n" + MARKER)
+    assert hosted._startup_diagnostic(directory) == {
+        "category": "qt-platform", "macro_entry_marker": True,
+    }
+    (directory / "stderr").write_text(MARKER)
+    assert hosted._startup_diagnostic(directory) == {
+        "category": "unclassified", "macro_entry_marker": True,
+    }
+
+
 def _sample(timing):
     sample = fixtures._sample(0, *hosted.entry.EXPECTED_HOST)
     sample["setup"] = {
@@ -212,6 +251,9 @@ def _exercise_run(work, stage, *, fail=False):
     assert report["final_process_cleanup"][0]["receipt_present"]
     if fail:
         assert report["assessment"]["process_guards"][0]["failure"] == "payload-nonzero"
+        assert report["assessment"]["process_guards"][0]["startup_diagnostic"] == {
+            "category": "unclassified", "macro_entry_marker": False,
+        }
         assert not report["assessment"]["samples"]
     else:
         assert len(report["assessment"]["samples"]) == count
@@ -226,6 +268,8 @@ def main():
     _projection()
     _resources()
     with TemporaryDirectory(prefix="tt-phase9b6-offline-") as path:
+        _display_handoff(Path(path))
+        _startup_evidence(Path(path) / "startup")
         for name, stage, fail in (
             ("readiness", "readiness", False), ("measure", "measure", False),
             ("first-failure", "measure", True),
