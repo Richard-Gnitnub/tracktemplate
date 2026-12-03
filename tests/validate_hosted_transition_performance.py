@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline scope, measurement projection and failure-preservation checks."""
 
+import ast
 import copy
 import json
 import os
@@ -19,6 +20,8 @@ sys.path.insert(0, str(ROOT))
 
 from tests import validate_phase6_transition_pipeline_performance as fixtures  # noqa: E402
 from tools import hosted_transition_performance as hosted  # noqa: E402
+from tools import phase5_transition_representative_workload as workload  # noqa: E402
+from tracktemplate.ui import transition_parameter_editor as editor  # noqa: E402
 
 COMMIT = "a" * 40
 DIGEST = "b" * 64
@@ -140,6 +143,94 @@ def _sample_channel(directory):
     assert MARKER not in json.dumps(found)
     (directory / "stderr").write_text(f"{hosted.entry.FAILURE}ValueError,{MARKER},1\n")
     assert hosted._worker_failure(directory) is None
+
+
+def _load_probe_functions(filename, names, namespace):
+    path = ROOT / "tests" / filename
+    functions = [node for node in ast.parse(path.read_bytes()).body
+                 if isinstance(node, ast.FunctionDef) and node.name in names]
+    assert {node.name for node in functions} == set(names)
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), namespace.run)
+
+
+def _hosted_viewport_handoff():
+    state = workload.initial_states()[1]
+    transition_id = state.intent.transition_id
+    preview = SimpleNamespace(
+        element_name="TransitionPreviewCentreline",
+        selection_for_element=lambda name: SimpleNamespace(domain_id=transition_id),
+    )
+    target = SimpleNamespace(Name="Exit", ViewObject=SimpleNamespace(Proxy=preview))
+    rows, actions = [], []
+    settle, correct_pointer, complete_element = [False], [True], [True]
+    selection = SimpleNamespace(getSelectionEx=lambda *args: tuple(rows),
+                                clearSelection=rows.clear)
+    gui = SimpleNamespace(Selection=selection, getMainWindow=lambda: None)
+    adapter = SimpleNamespace(
+        read_transition_object=lambda obj: state,
+        FreeCADTransitionEditPort=lambda *args: SimpleNamespace(apply_transition_edit=lambda *a: None),
+    )
+
+    def dialog(controller, widgets, parent):
+        selected = controller.selected().state
+        return SimpleNamespace(
+            selected_transition_id=selected.intent.transition_id,
+            length_edit=SimpleNamespace(text=lambda: f"{selected.analysis.transition_length_mm:.3f}"),
+            show=lambda: None,
+            last_error=None,
+        )
+
+    def move(*args):
+        settle[0] = False
+        actions.append("move")
+
+    def wait(milliseconds):
+        assert milliseconds == 50
+        settle[0] = True
+        actions.append("settle")
+
+    def click(*args):
+        actions.append("click")
+        names = (preview.element_name,) if settle[0] and complete_element[0] else ()
+        rows.append(SimpleNamespace(Object=target, SubElementNames=names))
+
+    editing = SimpleNamespace(run={
+        "Gui": gui, "adapter": adapter, "QtWidgets": None, "_process_gui": lambda: None,
+        "QtTest": SimpleNamespace(QTest=SimpleNamespace(mouseMove=move, qWait=wait, mouseClick=click)),
+        "QtCore": SimpleNamespace(Qt=SimpleNamespace(LeftButton=1, NoModifier=0)),
+        "editor": SimpleNamespace(
+            SelectedTransition=editor.SelectedTransition,
+            TransitionParameterEditorController=editor.TransitionParameterEditorController,
+            TransitionParameterEditorDialog=dialog,
+        ),
+    })
+    _load_probe_functions("freecad_gui_profile_phase5_transition_interaction_range.py",
+                          {"_click_target", "_selected_transition", "_open_dialog"}, editing)
+    editing.run["_visible_centreline_target"] = (
+        lambda view, record, **_kwargs: (None, None, {"viewport_point": (30, 60)})
+    )
+    pipeline = SimpleNamespace(run={
+        "Gui": gui, "editing": SimpleNamespace(**editing.run), "TARGET_TRANSITION_ID": transition_id,
+    })
+    _load_probe_functions("freecad_gui_profile_phase6_transition_pipeline.py", {"_prepare_edit"}, pipeline)
+    prepare = pipeline.run["_prepare_edit"]
+    document = SimpleNamespace(Name="Disposable", clearUndos=lambda: None)
+    records = [{"initial_state": state, "object": target, "proxy": preview}]
+    view = SimpleNamespace(
+        getCursorPos=lambda: (30, 60) if correct_pointer[0] else (20, 60),
+        getObjectsInfo=lambda point: ({"Object": target.Name, "Component": preview.element_name},),
+    )
+    _reject(lambda: prepare(document, None, records, view))
+    actions.clear()
+    _, bound, _ = prepare(document, None, records, view, hosted_pointer=True)
+    assert bound.selected_transition_id == transition_id and bound.length_edit.text() == "420.000"
+    assert actions == ["move", "settle", "click", "settle"]
+    complete_element[0] = False
+    _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
+    correct_pointer[0] = False
+    actions.clear()
+    _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
+    assert "click" not in actions
 
 
 def _sample(timing):
@@ -317,6 +408,7 @@ def _exercise_run(work, stage, *, fail=False, bad_marker=False):
 
 def main():
     _controls()
+    _hosted_viewport_handoff()
     _projection()
     _resources()
     with TemporaryDirectory(prefix="tt-phase9b6-offline-") as path:

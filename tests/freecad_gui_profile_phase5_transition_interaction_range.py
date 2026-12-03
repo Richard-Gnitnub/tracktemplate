@@ -358,7 +358,7 @@ def _build_fixture(qualification, set_count):
     return document, store, records, view
 
 
-def _visible_centreline_target(view, target_record):
+def _visible_centreline_target(view, target_record, *, hosted_pointer=False):
     main_window = Gui.getMainWindow()
     mdi_area = main_window.findChild(QtWidgets.QMdiArea)
     subwindow = None if mdi_area is None else mdi_area.activeSubWindow()
@@ -460,14 +460,22 @@ def _visible_centreline_target(view, target_record):
             )
         )
     target = targets[0]
-    target_point = QtCore.QPoint(
-        round(viewport_point[0] * target.width() / viewport_width),
-        round(
-            (viewport_height - 1 - viewport_point[1])
-            * target.height()
-            / viewport_height
-        ),
-    )
+    if hosted_pointer:
+        # Convert physical bottom-up pixels to logical Qt widget coordinates.
+        ratio = target.devicePixelRatioF()
+        x, y = viewport_point
+        target_point = QtCore.QPoint(
+            round(x / ratio), round((target.height() * ratio - y - 1) / ratio),
+        )
+    else:
+        target_point = QtCore.QPoint(
+            round(viewport_point[0] * target.width() / viewport_width),
+            round(
+                (viewport_height - 1 - viewport_point[1])
+                * target.height()
+                / viewport_height
+            ),
+        )
     if not target.rect().contains(target_point):
         raise RuntimeError(
             "the projected Exit point is outside the OpenGL widget"
@@ -476,6 +484,8 @@ def _visible_centreline_target(view, target_record):
     mdi_area.setActiveSubWindow(subwindow)
     target.setFocus()
     QtTest.QTest.mouseMove(target, target_point)
+    if hosted_pointer:
+        QtTest.QTest.qWait(50)
     _process_gui()
     cursor_point = tuple(int(value) for value in view.getCursorPos())
     if any(
@@ -504,15 +514,21 @@ def _visible_centreline_target(view, target_record):
     }
 
 
-def _click_target(target, target_point):
+def _click_target(target, target_point, *, verify_pointer=None):
     QtTest.QTest.mouseMove(target, target_point)
     _process_gui()
+    if verify_pointer is not None:
+        QtTest.QTest.qWait(50)
+        _process_gui()
+        verify_pointer()
     QtTest.QTest.mouseClick(
         target,
         QtCore.Qt.LeftButton,
         QtCore.Qt.NoModifier,
         target_point,
     )
+    if verify_pointer is not None:
+        QtTest.QTest.qWait(50)
     _process_gui()
 
 
