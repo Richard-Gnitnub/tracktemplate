@@ -160,14 +160,17 @@ def _hosted_viewport_handoff():
         element_name="TransitionPreviewCentreline",
         selection_for_element=lambda name: SimpleNamespace(domain_id=transition_id),
     )
-    target = SimpleNamespace(Name="Exit", ViewObject=SimpleNamespace(Proxy=preview))
-    rows, actions, observers = [], [], []
-    settle, correct_pointer, complete_element = [False], [True], [True]
+    target = SimpleNamespace(Name="Exit", Label="Track Template transition",
+                             ViewObject=SimpleNamespace(Proxy=preview))
+    widget = object()
+    rows, actions, observers, timer = [], [], [], []
+    popup, correct_pointer, correct_hover = [None], [True], [True]
+    hovered = SimpleNamespace(Object=None, SubElementNames=())
     selection = SimpleNamespace(getSelectionEx=lambda *args: tuple(rows),
                                 clearSelection=rows.clear,
                                 addObserver=lambda observer, mode: observers.append(observer),
-                                removeObserver=observers.remove)
-    gui = SimpleNamespace(Selection=selection, getMainWindow=lambda: None)
+                                removeObserver=observers.remove,
+                                getPreselection=lambda: hovered)
     adapter = SimpleNamespace(
         read_transition_object=lambda obj: state,
         FreeCADTransitionEditPort=lambda *args: SimpleNamespace(apply_transition_edit=lambda *a: None),
@@ -182,29 +185,62 @@ def _hosted_viewport_handoff():
             last_error=None,
         )
 
-    def move(*args):
-        settle[0] = False
-        actions.append("move")
+    class Menu:
+        def __init__(self, parent, entries):
+            self.parentWidget = lambda: parent
+            self.actions = lambda: entries
 
-    def wait(milliseconds):
-        assert milliseconds == 50
-        settle[0] = True
-        actions.append("settle")
+        def close(self):
+            popup[0] = None
 
-    def click(widget, button, modifier, point):
-        actions.append(("click", modifier))
-        proxy_used = settle[0] and modifier == 2
-        if proxy_used:
-            preview.pick_callback_count += 1
-        names = (preview.element_name,) if proxy_used and complete_element[0] else ()
+    leaf = SimpleNamespace(text=lambda: target.Label, menu=lambda: None, isEnabled=lambda: True)
+    submenu = Menu(None, [leaf])
+    submenu.isVisible = lambda: False
+    submenu.actionGeometry = lambda action: SimpleNamespace(center=lambda: (2, 5))
+    category = SimpleNamespace(text=lambda: preview.element_name, menu=lambda: submenu,
+                               isEnabled=lambda: True)
+    menu = Menu(widget, [category])
+    menu.setActiveAction = lambda action: None
+
+    def run_command(command):
+        assert command == "Std_ClarifySelection"
+        actions.append("clarify")
+        popup[0] = menu
+        timer[-1]()
+        assert popup[0] is None
+
+    def keyclick(menu_widget, key):
+        assert menu_widget is menu and key == 6
+        submenu.isVisible = lambda: True
+
+    def move(mouse_widget, point):
+        if mouse_widget is submenu:
+            hovered.Object = target if correct_hover[0] else None
+            hovered.SubElementNames = (preview.element_name,) if correct_hover[0] else ()
+
+    def click(mouse_widget, button, modifier, point):
+        actions.append("menu-choice" if mouse_widget is submenu else "ordinary-click")
+        names = (preview.element_name,) if mouse_widget is submenu else ()
         rows.append(SimpleNamespace(Object=target, SubElementNames=names))
         for observer in observers:
             observer.events.append(("Disposable", target.Name, names[0] if names else "", ()))
+        popup[0] = None
 
+    gui = SimpleNamespace(Selection=selection, getMainWindow=lambda: None, runCommand=run_command)
     editing = SimpleNamespace(run={
-        "Gui": gui, "adapter": adapter, "QtWidgets": None, "_process_gui": lambda: None,
-        "QtTest": SimpleNamespace(QTest=SimpleNamespace(mouseMove=move, qWait=wait, mouseClick=click)),
-        "QtCore": SimpleNamespace(Qt=SimpleNamespace(LeftButton=1, NoModifier=0, ControlModifier=2)),
+        "Gui": gui, "adapter": adapter, "_process_gui": lambda: None,
+        "QtWidgets": SimpleNamespace(QMenu=Menu, QApplication=SimpleNamespace(
+            activePopupWidget=lambda: popup[0],
+        )),
+        "QtTest": SimpleNamespace(QTest=SimpleNamespace(
+            mouseMove=move, qWait=lambda milliseconds: None, mouseClick=click, keyClick=keyclick,
+        )),
+        "QtCore": SimpleNamespace(
+            Qt=SimpleNamespace(LeftButton=1, NoModifier=0, Key_Right=6),
+            QTimer=lambda: SimpleNamespace(setSingleShot=lambda _: None,
+                                           timeout=SimpleNamespace(connect=timer.append),
+                                           start=lambda _: None, stop=lambda: None),
+        ),
         "_SelectionObserver": lambda: SimpleNamespace(events=[]),
         "editor": SimpleNamespace(
             SelectedTransition=editor.SelectedTransition,
@@ -213,9 +249,10 @@ def _hosted_viewport_handoff():
         ),
     })
     _load_probe_functions("freecad_gui_profile_phase5_transition_interaction_range.py",
-                          {"_click_target", "_selected_transition", "_open_dialog"}, editing)
+                          {"_clarify_target", "_click_target", "_selected_transition", "_open_dialog"},
+                          editing)
     editing.run["_visible_centreline_target"] = (
-        lambda view, record, **_kwargs: (None, None, {"viewport_point": (30, 60)})
+        lambda view, record, **_kwargs: (widget, None, {"viewport_point": (30, 60)})
     )
     pipeline = SimpleNamespace(run={
         "Gui": gui, "editing": SimpleNamespace(**editing.run), "TARGET_TRANSITION_ID": transition_id,
@@ -229,19 +266,19 @@ def _hosted_viewport_handoff():
         getObjectsInfo=lambda point: ({"Object": target.Name, "Component": preview.element_name},),
     )
     _reject(lambda: prepare(document, None, records, view))
-    rows.clear()
-    editing.run["_click_target"](None, None, verify_pointer=lambda: None)
-    assert rows[0].Object is target and rows[0].SubElementNames == ()
+    assert actions == ["ordinary-click"] and not observers
     actions.clear()
     _, bound, _ = prepare(document, None, records, view, hosted_pointer=True)
     assert bound.selected_transition_id == transition_id and bound.length_edit.text() == "420.000"
-    assert actions == ["move", "settle", ("click", 2), "settle"] and not observers
-    complete_element[0] = False
-    _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
-    correct_pointer[0] = False
+    assert actions == ["clarify", "menu-choice"] and not observers
     actions.clear()
+    correct_hover[0] = False
     _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
-    assert actions == ["move", "settle"] and not observers
+    assert actions == ["clarify"] and popup[0] is None and not rows and not observers
+    actions.clear()
+    correct_pointer[0] = False
+    _reject(lambda: prepare(document, None, records, view, hosted_pointer=True))
+    assert not actions and not observers
 
 
 def _sample(timing):

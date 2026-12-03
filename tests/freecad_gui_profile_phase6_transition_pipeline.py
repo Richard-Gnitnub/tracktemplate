@@ -303,9 +303,11 @@ def _prepare_edit(document, store, records, view, *, hosted_pointer=False):
     if observer is not None:
         Gui.Selection.addObserver(observer, 0)
     try:
-        # From an empty selection, Ctrl-click takes FreeCAD's direct element path.
-        editing._click_target(target, target_point, additive=hosted_pointer,
-                              verify_pointer=verify_pointer if hosted_pointer else None)
+        if hosted_pointer:
+            editing._clarify_target(target, target_point, target_record["object"],
+                                    element, verify_pointer)
+        else:
+            editing._click_target(target, target_point)
     finally:
         if observer is not None:
             Gui.Selection.removeObserver(observer)

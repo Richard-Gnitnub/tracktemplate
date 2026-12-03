@@ -514,21 +514,79 @@ def _visible_centreline_target(view, target_record, *, hosted_pointer=False):
     }
 
 
-def _click_target(target, target_point, *, verify_pointer=None, additive=False):
+def _click_target(target, target_point):
     QtTest.QTest.mouseMove(target, target_point)
     _process_gui()
-    if verify_pointer is not None:
-        QtTest.QTest.qWait(50)
-        _process_gui()
-        verify_pointer()
     QtTest.QTest.mouseClick(
         target,
         QtCore.Qt.LeftButton,
-        QtCore.Qt.ControlModifier if additive else QtCore.Qt.NoModifier,
+        QtCore.Qt.NoModifier,
         target_point,
     )
-    if verify_pointer is not None:
-        QtTest.QTest.qWait(50)
+    _process_gui()
+
+
+def _clarify_target(target, target_point, obj, element, verify_pointer):
+    """Choose the actual viewport hit from FreeCAD's native selection menu."""
+    QtTest.QTest.mouseMove(target, target_point)
+    QtTest.QTest.qWait(50)
+    _process_gui()
+    verify_pointer()
+    application = QtWidgets.QApplication
+    if application.activePopupWidget() is not None:
+        raise RuntimeError("Another popup is open before Clarify Selection")
+    completed = False
+    failure = None
+
+    def choose():
+        nonlocal completed, failure
+        menu = application.activePopupWidget()
+        if not isinstance(menu, QtWidgets.QMenu) or menu.parentWidget() is not target:
+            failure = RuntimeError("The native selection menu was not identified")
+            return
+        try:
+            categories = [action for action in menu.actions()
+                          if action.text() == element and action.menu() is not None]
+            if len(categories) != 1 or not categories[0].isEnabled():
+                raise RuntimeError("The native menu lacks the exact centreline category")
+            category = categories[0]
+            submenu = category.menu()
+            menu.setActiveAction(category)
+            if not submenu.isVisible():
+                QtTest.QTest.keyClick(menu, QtCore.Qt.Key_Right)
+                QtTest.QTest.qWait(50)
+            if not submenu.isVisible():
+                raise RuntimeError("The native centreline submenu did not open")
+            labels = (str(obj.Label), f"{obj.Label} ({element})")
+            leaves = [action for action in submenu.actions()
+                      if action.text() in labels and action.menu() is None]
+            if len(leaves) != 1 or not leaves[0].isEnabled():
+                raise RuntimeError("The native menu does not identify one Exit candidate")
+            point = submenu.actionGeometry(leaves[0]).center()
+            QtTest.QTest.mouseMove(submenu, point)
+            QtTest.QTest.qWait(50)
+            hovered = Gui.Selection.getPreselection()
+            if hovered.Object is not obj or tuple(hovered.SubElementNames) != (element,):
+                raise RuntimeError("The native menu hover does not confirm the exact Exit element")
+            QtTest.QTest.mouseClick(submenu, QtCore.Qt.LeftButton,
+                                   QtCore.Qt.NoModifier, point)
+            completed = True
+        except (AttributeError, RuntimeError, TypeError, ValueError) as error:
+            failure = error
+            menu.close()
+
+    timer = QtCore.QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(choose)
+    timer.start(50)
+    try:
+        Gui.runCommand("Std_ClarifySelection")
+    finally:
+        timer.stop()
+    if failure is not None:
+        raise failure
+    if not completed:
+        raise RuntimeError("Clarify Selection returned without a native menu choice")
     _process_gui()
 
 
