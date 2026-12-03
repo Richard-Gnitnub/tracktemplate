@@ -4,12 +4,14 @@
 import copy
 import json
 import os
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
 from time import monotonic
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,6 +108,40 @@ def _startup_evidence(directory):
     }
 
 
+def _sample_channel(directory):
+    directory.mkdir()
+    stdout, stderr = StringIO(), StringIO()
+    stdout.write("Unterminated native progress")
+    window = SimpleNamespace(isVisible=lambda: True)
+    exits = []
+    qt = SimpleNamespace(
+        QtCore=SimpleNamespace(
+            QTimer=SimpleNamespace(singleShot=lambda delay, callback: callback()),
+            QCoreApplication=SimpleNamespace(exit=exits.append),
+        ),
+        QtWidgets=SimpleNamespace(
+            QApplication=SimpleNamespace(topLevelWidgets=lambda: []),
+        ),
+    )
+    modules = {"FreeCAD": SimpleNamespace(),
+               "FreeCADGui": SimpleNamespace(getMainWindow=lambda: window),
+               "PySide6": qt}
+    with patch.dict(sys.modules, modules), redirect_stdout(stdout), redirect_stderr(stderr):
+        with patch.object(hosted.entry, "_run"):
+            hosted.entry.start("private config", "test digest")
+        assert stdout.getvalue().splitlines().count(hosted.entry.SUCCESS) == 1
+        with patch.object(hosted.entry, "_run", side_effect=ValueError(MARKER)):
+            hosted.entry.start("private config", "test digest")
+    assert exits == [0, 1]
+    (directory / "stderr").write_text(stderr.getvalue(), encoding="utf-8")
+    found = hosted._worker_failure(directory)
+    assert found["type"] == "ValueError" and found["component"] == "worker"
+    assert type(found["line"]) is int and found["line"] > 0
+    assert MARKER not in json.dumps(found)
+    (directory / "stderr").write_text(f"{hosted.entry.FAILURE}ValueError,{MARKER},1\n")
+    assert hosted._worker_failure(directory) is None
+
+
 def _sample(timing):
     sample = fixtures._sample(0, *hosted.entry.EXPECTED_HOST)
     sample["setup"] = {
@@ -174,7 +210,7 @@ def _resources():
     _reject(lambda: hosted._resource_summary([live, removed, live], 4096, 128))
 
 
-def _exercise_run(work, stage, *, fail=False):
+def _exercise_run(work, stage, *, fail=False, bad_marker=False):
     evidence = work / "evidence"
     evidence.mkdir()
     (work / "private").mkdir()
@@ -199,7 +235,8 @@ def _exercise_run(work, stage, *, fail=False):
         }
         if not fail:
             hosted.gui.write(directory / "sample.json", _sample((monotonic(), monotonic())))
-            (guard / "stdout").write_text(hosted.entry.SUCCESS + "\n")
+            prefix = "Unterminated progress" if bad_marker else ""
+            (guard / "stdout").write_text(prefix + hosted.entry.SUCCESS + "\n")
             (guard / "measurements.jsonl").write_text(json.dumps(row) + "\n")
             receipt.update(
                 deadline_cancellation_exit=5, limits=vars(hosted.guard.ValidationLimits(4096, cap)),
@@ -211,11 +248,13 @@ def _exercise_run(work, stage, *, fail=False):
                 },
             )
         hosted.gui.write(guard / "result.json", receipt)
-        (guard / "stderr").write_text(MARKER)
+        diagnostic = f"{hosted.entry.FAILURE}RuntimeError,worker,123\n" if fail else ""
+        (guard / "stderr").write_text(diagnostic + MARKER)
         return receipt
 
+    failed = fail or bad_marker
     bindings = {hosted.ENV_PREFIX + "INSTALL_OUTCOME": "success",
-                hosted.ENV_PREFIX + "RUN_OUTCOME": "failure" if fail else "success",
+                hosted.ENV_PREFIX + "RUN_OUTCOME": "failure" if failed else "success",
                 "XDG_RUNTIME_DIR": str(work)}
     for name in ("installer-intent.json", "display-start-intent.json"):
         (evidence / name).touch()
@@ -234,19 +273,19 @@ def _exercise_run(work, stage, *, fail=False):
         patch.object(hosted, "_guard_clearance", return_value=(True, True)),
         patch.object(hosted, "_launch_sample", side_effect=launch) as launcher,
     ):
-        if fail:
+        if failed:
             _reject(lambda: hosted._run(work, identity))
             launcher.assert_called_once()
         else:
             hosted._run(work, identity)
             assert launcher.call_count == count
-        assert hosted._finalize(work, identity, control) == ("FAIL" if fail else "PASS")
+        assert hosted._finalize(work, identity, control) == ("FAIL" if failed else "PASS")
     with tarfile.open(work / "evidence.tar") as archive:
         assert archive.getnames() == ["result.json"]
         raw = archive.extractfile("result.json").read()
     assert MARKER.encode() not in raw
     report = json.loads(raw)
-    assert report["enters_measurement_series"] is (stage == "measure" and not fail)
+    assert report["enters_measurement_series"] is (stage == "measure" and not failed)
     assert report["installer"]["cleanup"]
     assert report["final_process_cleanup"][0]["receipt_present"]
     if fail:
@@ -254,9 +293,22 @@ def _exercise_run(work, stage, *, fail=False):
         assert report["assessment"]["process_guards"][0]["startup_diagnostic"] == {
             "category": "unclassified", "macro_entry_marker": False,
         }
+        assert report["assessment"]["process_guards"][0]["worker_failure"] == {
+            "type": "RuntimeError", "component": "worker", "line": 123,
+        }
         assert not report["assessment"]["samples"]
+    elif bad_marker:
+        assessment = report["assessment"]
+        assert assessment["failure"] == "gui-sentinel" and not assessment["samples"]
+        process = assessment["process_guards"][0]
+        assert process["process_exit"] == 0
+        assert process["sample_evidence"]["sample_file_present"] is True
+        assert process["sample_evidence"]["exact_success_marker"] is False
     else:
         assert len(report["assessment"]["samples"]) == count
+        assert all(row["sample_evidence"]["exact_success_marker"]
+                   and row["sample_evidence"]["sample_file_present"]
+                   for row in report["assessment"]["process_guards"])
         if stage == "measure":
             assert report["assessment"]["summary"]["warm_observation_count"] == 9
         else:
@@ -270,6 +322,7 @@ def main():
     with TemporaryDirectory(prefix="tt-phase9b6-offline-") as path:
         _display_handoff(Path(path))
         _startup_evidence(Path(path) / "startup")
+        _sample_channel(Path(path) / "channel")
         for name, stage, fail in (
             ("readiness", "readiness", False), ("measure", "measure", False),
             ("first-failure", "measure", True),
@@ -277,6 +330,9 @@ def main():
             work = Path(path) / name
             work.mkdir()
             _exercise_run(work, stage, fail=fail)
+        bad_marker = Path(path) / "bad-marker"
+        bad_marker.mkdir()
+        _exercise_run(bad_marker, "readiness", bad_marker=True)
     print("Hosted transition performance offline controls passed")
 
 

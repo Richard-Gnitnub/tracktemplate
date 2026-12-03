@@ -214,7 +214,7 @@ def _sample_config(directory, identity, number):
     macro = directory / "sample.FCMacro"
     macro.write_text(
         "import sys\n"
-        f"print({MACRO_ENTERED!r}, flush=True)\n"
+        f"print('\\n' + {MACRO_ENTERED!r}, flush=True)\n"
         f"sys.path.insert(0, {str(ROOT)!r})\n"
         "from tests import hosted_transition_performance_gui_sample as sample\n"
         f"sample.start({str(config)!r}, {gui.digest(config)!r})\n",
@@ -248,19 +248,19 @@ def _launch_sample(work, directory, macro, lease, context, seconds):
     )
 
 
+def _bounded_log(path):
+    if path.is_file() and not path.is_symlink():
+        try:
+            with path.open("rb") as stream:
+                return stream.read(65536)
+        except OSError:
+            pass
+    return b""
+
+
 def _startup_diagnostic(directory):
     """Report fixed categories from bounded private output."""
-    output = dict.fromkeys(("stdout", "stderr"), b"")
-    for name in output:
-        path = directory / name
-        if path.is_file() and not path.is_symlink():
-            try:
-                with path.open("rb") as stream:
-                    output[name] = stream.read(65536)
-            except OSError:
-                pass
-
-    stderr = output["stderr"].lower()
+    stderr = _bounded_log(directory / "stderr").lower()
     category = "unclassified"
     if re.search(rb"^(?:qt\.qpa\.xcb: )?could not connect to display\b",
                  stderr, re.MULTILINE):
@@ -270,8 +270,21 @@ def _startup_diagnostic(directory):
         category = "qt-platform"
     return {
         "category": category,
-        "macro_entry_marker": MACRO_ENTERED.encode() in output["stdout"].splitlines(),
+        "macro_entry_marker": MACRO_ENTERED.encode()
+        in _bounded_log(directory / "stdout").splitlines(),
     }
+
+
+def _worker_failure(directory):
+    types = "|".join(entry.ERROR_TYPES)
+    components = "|".join((*entry.TRACE_COMPONENTS.values(), "unknown"))
+    pattern = rf"^{entry.FAILURE}({types}),({components}),(0|[1-9][0-9]{{0,5}})$"
+    log = _bounded_log(directory / "stderr").decode("utf-8", errors="replace")
+    matches = re.findall(pattern, log, re.MULTILINE)
+    if len(matches) == 1:
+        kind, component, line = matches[0]
+        return {"type": kind, "component": component, "line": int(line)}
+    return None
 
 
 def _resource_summary(rows, memory_mib, tasks_max, *, final=()):
@@ -469,6 +482,7 @@ def _run(work, identity):
                         guard_record["startup_diagnostic"] = _startup_diagnostic(
                             directory / "guard",
                         )
+                        guard_record["worker_failure"] = _worker_failure(directory / "guard")
                     host_available.append(_host_memory()["MemAvailable"])
                     pressure_after = _host_pressure()
                     require(all(pressure_after[key] >= pressure[key] for key in pressure),
@@ -489,14 +503,30 @@ def _run(work, identity):
                         rows, 4096, 128, final=terminal,
                     )
                     guard_record["kernel_limits"] = receipt["kernel_limits"]
-                    assessment["failure"] = "gui-sample"
-                    require((directory / "guard/stdout").read_text(
+                    assessment["failure"] = "gui-sentinel"
+                    lines = (directory / "guard/stdout").read_text(
                         encoding="utf-8", errors="replace",
-                    ).splitlines().count(entry.SUCCESS) == 1, "GUI success sentinel absent")
+                    ).splitlines()
+                    proof = {
+                        "macro_entry_marker": MACRO_ENTERED in lines,
+                        "exact_success_marker": lines.count(entry.SUCCESS) == 1,
+                        "sample_file_present": (directory / "sample.json").is_file(),
+                        "worker_failure": _worker_failure(directory / "guard"),
+                    }
+                    guard_record["sample_evidence"] = proof
+                    require(proof["exact_success_marker"], "GUI success sentinel absent")
+                    assessment["failure"] = "gui-receipt"
                     sample = _read_json(directory / "sample.json")
-                    assessment["samples"].append(
-                        _project_sample(sample, number, started, finished),
-                    )
+                    assessment["failure"] = "gui-projection"
+                    try:
+                        projected = _project_sample(sample, number, started, finished)
+                    except (KeyError, TypeError, ValueError, RuntimeError) as error:
+                        kind, component, line = entry.diagnostic_error(error)
+                        proof["projection_failure"] = {
+                            "type": kind, "component": component, "line": line,
+                        }
+                        raise
+                    assessment["samples"].append(projected)
                     raw_samples.append(sample)
                 assessment["failure"] = "sample-equivalence"
                 if identity["stage"] == "measure":
