@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "current_phase": 9,
-  "updated_on": "2026-12-02",
+  "updated_on": "2026-12-04",
   "decisions": [
     {
       "id": "D-P6-008",
@@ -233,6 +233,29 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#rea-b8-evidence-file-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#rea-b8-evidence-file-panel"
+    },
+    {
+      "id": "D-P9-036",
+      "decided_on": "2026-12-03",
+      "status": "Accepted",
+      "decision": "Apply the limits to the wall_ms values for the transition test on Track 2. Use 60 ms for Edit. Use 160 ms from Edit to the end of Export.",
+      "authority": "Approved",
+      "exclusions": "The Edit measurement starts with the TrackTemplate transition editor open. These limits apply to this test only. Exit 9B-6 stays Pending. Phase 9B stays Open at 3/6. This decision gives no authority for a new test or for general use of the host profile. D-P6-008 stays Deferred — unmet.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#transition-performance-budget-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#transition-performance-budget-panel"
+    },
+    {
+      "id": "D-P9-037",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "Accept only Phase 9B Exit 9B-6 as Evidenced and owner-accepted. Use the Track 2 transition test in the SET-001 fixture and the limits in D-P9-036 as the evidence for this acceptance. Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037. Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending. All six criteria stay unchanged.",
+      "authority": "I do",
+      "exclusions": "The question to the owner was “Do you approve formally closing 9B-6 on that basis and opening the decision PR?” Keep the reviewed Track 2 evidence and the D-P9-036 limits. The Core Generate tests give one time for each type of file. Use each time as the value to decrease in future performance work. The DXF test after these measurements validated operation of the check boxes and the DXF output files.\n\nKeep PR-15 and QA-R04 Open. D-P6-008 stays Deferred — unmet. Richard must accept evidence that meets D-P6-008 before Phase 10 beta acceptance. The results give no performance values for all types of file on the current build. The decision gives no authority for a new test. The decision gives no authority for general use of the host profile, output clearance or a release.\n\nOpen one draft pull request for this decision. CI validates the exact HEAD of the branch. Stop for integration authority after CI gives a PASS result.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-6-acceptance-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-6-acceptance-panel"
     }
+
   ]
 }

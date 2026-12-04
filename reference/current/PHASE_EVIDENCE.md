@@ -1,7 +1,7 @@
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
-scope. Phase 9B is Open at 3/6 under D-P9-012, D-P9-015 and D-P9-017. Only Exits 9B-2, 9B-4 and 9B-5 are Evidenced and owner-accepted. Exits 9B-1, 9B-3 and 9B-6 stay Pending.**
+scope. Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037. Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending.**
 
 The [Phase 9A closeout](../history/phase-closeouts/PHASE9A_CLOSEOUT.md),
 [decisions](../history/phase-closeouts/PHASE9A_GATE_DECISIONS.json) and
@@ -512,7 +512,7 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). Phase 9B is Open at 3/6 under [D-P9-012](#phase-9b-exit-2-acceptance-panel), [D-P9-015](#phase-9b-exit-5-acceptance-panel) and [D-P9-017](#phase-9b-exit-4-acceptance-panel). Only Exits 9B-2, 9B-4 and 9B-5 are Evidenced and owner-accepted. Exits 9B-1, 9B-3 and 9B-6 stay Pending. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). Phase 9B is Open at 4/6 under [D-P9-012](#phase-9b-exit-2-acceptance-panel), [D-P9-015](#phase-9b-exit-5-acceptance-panel), [D-P9-017](#phase-9b-exit-4-acceptance-panel) and [D-P9-037](#phase-9b-exit-6-acceptance-panel). Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending. |
 | What changed | [D-P9-019](#rea-bc-scope-panel) adds all REA B and C turnout sizes to Phase 9B for completion before Phase 10. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. |
 | What now works | The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
@@ -1318,11 +1318,12 @@ private-development and project status stays `unknown`.
 
 ## Phase 9B exit conditions
 
-All six criteria stay unchanged. Only Exits 9B-2, 9B-4 and 9B-5 are Evidenced — owner-accepted.
+All six criteria stay unchanged. Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037.
+Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending.
 [D-P9-012](#phase-9b-exit-2-acceptance-panel) accepts Exit 9B-2 on 2026-10-11.
 [D-P9-015](#phase-9b-exit-5-acceptance-panel) accepts Exit 9B-5 on 2026-10-13.
 [D-P9-017](#phase-9b-exit-4-acceptance-panel) accepts Exit 9B-4 on 2026-10-13.
-Exits 9B-1, 9B-3 and 9B-6 stay Pending.
+[D-P9-037](#phase-9b-exit-6-acceptance-panel) accepts Exit 9B-6 on 2026-12-04.
 
 | Phase 9B exit | Original exit | Exact criterion |
 | --- | ---: | --- |
@@ -5147,6 +5148,55 @@ The independent review and independent preservation gave PASS results for each t
 The [initial result `46919426686`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46919426686)
 keeps its `INCOMPLETE` status. The project keeps its evidence and independent reviews.
 
+<a id="transition-performance-budget-panel"></a>
+
+## D-P9-036 Limits for the transition test on Track 2 — 2026-12-03
+
+Richard accepts limits of **60 ms for Edit** and **160 ms from Edit to the end of Export**.
+Use these limits for the `wall_ms` measurements in this test only. Exit 9B-6
+stays Pending. Phase 9B stays Open at 3/6.
+
+The test on GitHub used `Entry` and `Exit` on Track 2 in the `SET-001` fixture.
+The test used FreeCAD 1.1.4 and commit `a85d631026850d99e94c040f16029415dc5cb48f`.
+The `TrackTemplate transition editor` was open at the start of the measurements.
+The test changed `Exit` from 420 mm to 360 mm. The `Entry` value stayed at 300 mm.
+`Validate` used 0.05 for `exact_chord_error_mm` and 64 for `exact_maximum_segments`.
+
+The measurement stopped when `Export` gave a result. `Export` made a DXF file and its manifest.
+
+| Wall time | Limit for this test | Maximum from three processes |
+| --- | ---: | ---: |
+| Edit | 60 ms | 58.113370 ms |
+| Edit to the end of Export | 160 ms | 156.165223 ms |
+
+Each of the three processes gave a PASS result for `Validate`, `Export` and cleanup.
+The limits apply only to the cold journeys. The measurements for the limits do
+not include setup, `readiness` or warm cycles. The project has no approved limit
+for the nine measured warm cycles.
+
+Richard was the project owner. The implementing agent collected the evidence.
+An independent reviewer examined the limits, the evidence and the risks.
+The panel recommendation was **Proceed with bounded conditions**.
+The risk review result agrees with the panel recommendation.
+
+Richard used the measurements from the three processes to set the limits.
+The check against the limits uses the same measurements. The evidence gives
+results for one GitHub system and one Core workflow.
+
+> Approved
+
+This decision applies to the two limits. PR-15 and QA-R04 stay Open.
+D-P6-008 stays Deferred — unmet. Before a decision on Exit 9B-6, examine which
+tests are necessary for that exit. This decision gives no authority for a new
+test or for general use of the host profile.
+
+The [measurement test on GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47279680172)
+gave a PASS result on the first attempt. The `artifact_id` in the review is `15815013272`.
+The `evidence.tar` file has SHA-256 `1d7bc6fcac0e21e8a08aace5cef85b9d87091cc5344569e8c7f1c16ab4e5c6f8`.
+The independent review of the measurement result gave a PASS result. The checks
+of copies on different devices gave PASS results. The independent review file
+has SHA-256 `1d5662af2edeb7927894f9a9915863a9cff49b5f89bed9fac07c415e2698da57`.
+
 ## Core Generate format controls
 
 In the `Core Generate` window, the user can select one type of export file.
@@ -5182,3 +5232,74 @@ function. The adapter that sets the function now gives an error if a
 
 One DXF test on GitHub is necessary to examine the check boxes and the
 output files.
+
+<a id="phase-9b-exit-6-acceptance-panel"></a>
+
+## D-P9-037 Phase 9B Exit 6 acceptance panel — 2026-12-04
+
+Richard accepts Exit 9B-6 as Evidenced and owner-accepted. The Track 2
+transition test in the `SET-001` fixture supplies the evidence for this
+acceptance. The exact criterion stays unchanged.
+
+> Do you approve formally closing 9B-6 on that basis and opening the decision PR?
+
+Richard gave this answer on 2026-12-04.
+
+> I do
+
+The test used the FreeCAD 1.1.4 build in D-P9-036 and commit
+`a85d631026850d99e94c040f16029415dc5cb48f`. The transition editor was open
+at the start of the measured time. The measured time stopped at the end
+of `Export`. The three processes ran on one GitHub system.
+Each process gave a `PASS` result for validation, DXF output and cleanup.
+[GitHub run `47279680172`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47279680172)
+
+| Wall time | D-P9-036 limit | Maximum from three processes |
+| --- | ---: | ---: |
+| Edit | 60 ms | 58.113370 ms |
+| Edit to the end of Export | 160 ms | 156.165223 ms |
+
+Richard used these cold results to set the two limits. The same results
+show that the test meets the limits. The processes also gave nine results
+from warm cycles. These nine results have no approved limit. The code for
+the measured Track 2 workflow is the same at protected `main`
+`8c33e4cb67d38676e656864ecb2d6bc7ed253527`.
+
+The `Core Generate` tests measured one type of file at a time.
+The tests give one time for each of the four types of file. Use each time
+as the value to decrease in future performance work.
+[GitHub run `47294594134`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47294594134)
+
+| Type of file | Wall time |
+| --- | ---: |
+| DXF | 4.741 s |
+| SVG | 5.471 s |
+| STL | 5.062 s |
+| STEP | 6.834 s |
+
+The DXF test after these measurements validated operation of the check
+boxes and the DXF output files.
+[GitHub run `47349183768`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47349183768)
+
+Richard is the project owner and panel chair. The independent reviewer
+`checkbox_independent_review` examined the evidence and risks. The reviewer
+did not author this record. The reviewer agrees with the panel recommendation
+**Proceed with bounded conditions**.
+
+The reviewed cold results are sufficient for this exit. New tests can
+compare times for the same workflow or measure different workflows.
+The [risk register](risks.json) keeps PR-15 and QA-R04 Open.
+D-P6-008 stays Deferred — unmet. Richard must accept evidence that meets
+D-P6-008 before Phase 10 beta acceptance.
+
+Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037.
+Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted.
+Exits 9B-1 and 9B-3 stay Pending. All six criteria stay unchanged.
+
+This decision uses the reviewed results. The results give no performance
+values for all types of file on the current build. The decision gives no
+authority for a new test. The decision gives no authority for general use
+of the host profile, output clearance or a release.
+
+Open one draft pull request for this decision. CI validates the exact `HEAD`
+of the branch. Stop for integration authority after CI gives a `PASS` result.

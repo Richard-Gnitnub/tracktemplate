@@ -587,9 +587,9 @@ def validate_documentation_profile(
     require(
         all(fragment in " ".join(owner_view.split()) for fragment in (
             'Phase 9A stays closed at 4/4 under [D-P9-010]',
-            'Phase 9B is Open at 3/6',
-            'Only Exits 9B-2, 9B-4 and 9B-5 are Evidenced and owner-accepted',
-            'Exits 9B-1, 9B-3 and 9B-6 stay Pending',
+            'Phase 9B is Open at 4/6',
+            'Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted',
+            'Exits 9B-1 and 9B-3 stay Pending',
             'records the completed LMS chair development model as the owner\'s "prototype"',
             'More LMS chair development is paused until after Phase 11',
             'The LMS chair that the project keeps has three parts: a complete casting, a key and a rail',
