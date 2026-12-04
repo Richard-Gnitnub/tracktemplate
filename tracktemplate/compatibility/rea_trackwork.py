@@ -16,6 +16,9 @@ from tracktemplate.application.rea_turnout_state import (
     rea_trackwork_geometry_signature,
     rea_trackwork_intent_to_json,
 )
+from tracktemplate.compatibility.b8_heel_closure import (
+    prepare_b8_heel_closure_placements,
+)
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
 from tracktemplate.compatibility.rea_turnout import ReaTurnoutGeometryAdapter
 from tracktemplate.domain.crossover import complete_radius_decision
@@ -541,21 +544,45 @@ class ReaTrackworkWorkflow:
     def can_preview_b8_heel_chairs(self, intent):
         """Identify the source options covered by the reviewed B8 model."""
         return (
+            self.can_preview_b8_heel_closure_chairs(intent)
+            and intent.reference_chainage_mm == REVIEWED_TOE_CHAINAGE_MM
+        )
+
+    def can_preview_b8_heel_closure_chairs(self, intent):
+        """Identify the source options for the S11 and T1 chair rule."""
+        return (
             intent.entity_kind == "turnout"
             and intent.rail_end_profile == B8_NORMAL_RAIL_END_PROFILE
             and intent.handing == self.module.TURNOUT_HAND_LEFT
             and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
             and intent.exit_sleeper_profile is None
-            and intent.reference_chainage_mm == REVIEWED_TOE_CHAINAGE_MM
         )
 
     def preview_b8_heel_chairs(self, document, obj, model_path, renderer):
         """Prepare current guide geometry for an explicit derived preview."""
+        road, _intent, _host, verify_source = self._prepare_b8_heel_preview(
+            document, obj, self.can_preview_b8_heel_chairs,
+            "select the reviewed left-hand facing Normal B8 turnout "
+            "at 1500 mm",
+        )
+        return renderer(model_path, road, verify_source)
+
+    def preview_b8_heel_closure_chairs(self, document, obj, model_path, renderer):
+        """Apply the S11 and T1 rule to the current turnout guides."""
+        road, intent, host, verify_source = self._prepare_b8_heel_preview(
+            document, obj, self.can_preview_b8_heel_closure_chairs,
+            "select a left-hand facing Normal B8 turnout",
+        )
+        placements = prepare_b8_heel_closure_placements(
+            self.module, road, intent, self.module.turnout_host_alignment(host),
+        )
+        verify_source()
+        return renderer(model_path, road, placements, verify_source)
+
+    def _prepare_b8_heel_preview(self, document, obj, can_preview, message):
         intent = next((value for item, value in source_records(document)
                        if item is obj), None)
-        _require(intent is not None and self.can_preview_b8_heel_chairs(intent),
-                 "select the reviewed left-hand facing Normal B8 turnout "
-                 "at 1500 mm")
+        _require(intent is not None and can_preview(intent), message)
         payload = getattr(obj, REA_INTENT_JSON_PROPERTY)
         hosts, source, _legacy, signature, intervals = self._snapshot(
             document, intent,
@@ -576,4 +603,4 @@ class ReaTrackworkWorkflow:
         road = self._calculate(document, intent)
         self._check_occupancy(document, road, source, intervals)
         verify_source()
-        return renderer(model_path, road, verify_source)
+        return road, intent, hosts[0], verify_source

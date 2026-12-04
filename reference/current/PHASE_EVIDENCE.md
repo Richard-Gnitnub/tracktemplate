@@ -5344,3 +5344,39 @@ check gave a `PASS` result.
 The test limits were 4 GiB of memory and five minutes. The check of the
 result copy on a separate device gave a `PASS` result. Exit 9B-3 stays
 Pending.
+
+## B8 S11 and T1 chair positions in the REA editor
+
+The **Preview B8 S11–T1 chairs** control uses the rail geometry of a
+**Normal B8** turnout on a straight alignment. The turnout uses the
+**Left-hand** and **Facing in host travel direction** options. It calculates
+the positions of four L1 chairs on S11 and four on T1. If the selected L1
+file has the recorded hash, a new document shows the eight chairs
+with the lines for the rails and timbers. The source turnout stays unchanged.
+
+The tests without FreeCAD check the eight chair positions. These tests
+also check the positions of the four groups of parts that attach each
+chair to its timber. The tests include a change of alignment position and
+direction.
+
+A test in FreeCAD must check the fit of the chairs. It must also check
+the document after FreeCAD writes the file and opens it again.
+Exit 9B-3 stays `Pending`.
+[Tests without FreeCAD](../../tests/validate_b8_heel_closure.py)
+
+## B8 S11 and T1 in FreeCAD — 2026-12-04
+
+One local test used **Preview B8 S11–T1 chairs** in the REA editor.
+Each chair base was fully in the area between the lines for its timber.
+Each of the eight points for the rails was on its chair seat.
+The checks of these positions and of clearance between the chairs gave
+`PASS` results.
+
+FreeCAD wrote the file and opened it again. The file contained eight chairs
+with 184 shapes of type `Solid`. The file also contained two objects with
+the lines for the rails and timbers. The source turnout and the L1 file
+did not change. The cleanup check gave a `PASS` result. The project keeps
+the result on two devices.
+
+Clearance between the chairs and solid rails stays `UNVERIFIED`.
+Exit 9B-3 stays `Pending`.

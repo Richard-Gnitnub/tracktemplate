@@ -167,6 +167,16 @@ def _launch_workflow_with_rea_editor(session, qualification):
         )
         return preview.create_b8_heel_preview(model_path, road, verify_source)
 
+    def create_b8_heel_closure_preview(
+        model_path, road, placements, verify_source,
+    ):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_heel_closure_preview"
+        )
+        return preview.create_b8_heel_closure_preview(
+            model_path, road, placements, verify_source,
+        )
+
     def dialog_exec(dialog):
         if type(dialog) is curve_class:
             dialog.turnout_manager_button.setText(
@@ -178,10 +188,10 @@ def _launch_workflow_with_rea_editor(session, qualification):
             )
         elif type(dialog) is manager_class:
             if getattr(dialog, "_tracktemplate_rea_panel", None) is None:
-                def choose_b8_heel_model():
+                def choose_preview_model(title):
                     path, _selected_filter = (
                         module.QtWidgets.QFileDialog.getOpenFileName(
-                            dialog, "Select the reviewed B8 model", "",
+                            dialog, title, "",
                             "FreeCAD documents (*.FCStd)",
                         )
                     )
@@ -194,11 +204,17 @@ def _launch_workflow_with_rea_editor(session, qualification):
                     active_document=lambda: module.App.ActiveDocument,
                     new_entity_id=lambda: "REA-" + uuid4().hex,
                     b8_heel_preview=create_b8_heel_preview,
+                    b8_heel_closure_preview=create_b8_heel_closure_preview,
                 )
                 editor.attach_rea_trackwork_panel(
                     dialog, controller, module.QtWidgets,
                     minimum_radius_mm=module.CROSSOVER_DEFAULT_MINIMUM_RADIUS,
-                    choose_b8_heel_model=choose_b8_heel_model,
+                    choose_b8_heel_model=lambda: choose_preview_model(
+                        "Select the reviewed B8 model",
+                    ),
+                    choose_b8_heel_closure_model=lambda: choose_preview_model(
+                        "Select the reviewed L1 chair model",
+                    ),
                 )
         return original(dialog)
 
