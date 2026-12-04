@@ -358,7 +358,7 @@ def _build_fixture(qualification, set_count):
     return document, store, records, view
 
 
-def _visible_centreline_target(view, target_record):
+def _visible_centreline_target(view, target_record, *, hosted_pointer=False):
     main_window = Gui.getMainWindow()
     mdi_area = main_window.findChild(QtWidgets.QMdiArea)
     subwindow = None if mdi_area is None else mdi_area.activeSubWindow()
@@ -460,14 +460,22 @@ def _visible_centreline_target(view, target_record):
             )
         )
     target = targets[0]
-    target_point = QtCore.QPoint(
-        round(viewport_point[0] * target.width() / viewport_width),
-        round(
-            (viewport_height - 1 - viewport_point[1])
-            * target.height()
-            / viewport_height
-        ),
-    )
+    if hosted_pointer:
+        # Convert physical bottom-up pixels to logical Qt widget coordinates.
+        ratio = target.devicePixelRatioF()
+        x, y = viewport_point
+        target_point = QtCore.QPoint(
+            round(x / ratio), round((target.height() * ratio - y - 1) / ratio),
+        )
+    else:
+        target_point = QtCore.QPoint(
+            round(viewport_point[0] * target.width() / viewport_width),
+            round(
+                (viewport_height - 1 - viewport_point[1])
+                * target.height()
+                / viewport_height
+            ),
+        )
     if not target.rect().contains(target_point):
         raise RuntimeError(
             "the projected Exit point is outside the OpenGL widget"
@@ -476,6 +484,8 @@ def _visible_centreline_target(view, target_record):
     mdi_area.setActiveSubWindow(subwindow)
     target.setFocus()
     QtTest.QTest.mouseMove(target, target_point)
+    if hosted_pointer:
+        QtTest.QTest.qWait(50)
     _process_gui()
     cursor_point = tuple(int(value) for value in view.getCursorPos())
     if any(
@@ -513,6 +523,91 @@ def _click_target(target, target_point):
         QtCore.Qt.NoModifier,
         target_point,
     )
+    _process_gui()
+
+
+def _clarify_target(target, target_point, obj, element, verify_pointer):
+    """Choose the actual viewport hit from FreeCAD's native selection menu."""
+    QtTest.QTest.mouseMove(target, target_point)
+    QtTest.QTest.qWait(50)
+    _process_gui()
+    verify_pointer()
+    application = QtWidgets.QApplication
+    if application.activePopupWidget() is not None:
+        raise RuntimeError("Another popup is open before Clarify Selection")
+    completed = False
+    failure = None
+
+    def owned_menu():
+        popup = application.activePopupWidget()
+        while isinstance(popup, QtWidgets.QMenu):
+            if popup.metaObject().className() == "Gui::SelectionMenu":
+                return popup
+            popup = popup.parentWidget()
+        return None
+
+    def close_on_deadline():
+        nonlocal failure
+        if failure is None:
+            failure = RuntimeError("The native selection menu did not finish")
+        menu = owned_menu()
+        if menu is not None:
+            menu.close()
+
+    def choose():
+        nonlocal completed, failure
+        menu = owned_menu()
+        if menu is None or menu.parentWidget() is not target:
+            failure = RuntimeError("The native selection menu was not identified")
+            return
+        try:
+            categories = [action for action in menu.actions()
+                          if action.text() == element and action.menu() is not None]
+            if len(categories) != 1 or not categories[0].isEnabled():
+                raise RuntimeError("The native menu lacks the exact centreline category")
+            category = categories[0]
+            submenu = category.menu()
+            menu.setActiveAction(category)
+            if not submenu.isVisible():
+                QtTest.QTest.keyClick(menu, QtCore.Qt.Key_Right)
+                QtTest.QTest.qWait(50)
+            if not submenu.isVisible():
+                raise RuntimeError("The native centreline submenu did not open")
+            labels = (str(obj.Label), f"{obj.Label} ({element})")
+            leaves = [action for action in submenu.actions()
+                      if action.text() in labels and action.menu() is None]
+            if len(leaves) != 1 or not leaves[0].isEnabled():
+                raise RuntimeError("The native menu does not identify one Exit candidate")
+            point = submenu.actionGeometry(leaves[0]).center()
+            QtTest.QTest.mouseMove(submenu, point)
+            QtTest.QTest.qWait(50)
+            hovered = Gui.Selection.getPreselection()
+            if hovered.Object is not obj or tuple(hovered.SubElementNames) != (element,):
+                raise RuntimeError("The native menu hover does not confirm the exact Exit element")
+            QtTest.QTest.mouseClick(submenu, QtCore.Qt.LeftButton,
+                                   QtCore.Qt.NoModifier, point)
+            completed = True
+        except (AttributeError, RuntimeError, TypeError, ValueError) as error:
+            failure = error
+            menu.close()
+
+    timer = QtCore.QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(choose)
+    deadline = QtCore.QTimer()
+    deadline.setSingleShot(True)
+    deadline.timeout.connect(close_on_deadline)
+    timer.start(50)
+    deadline.start(3000)
+    try:
+        Gui.runCommand("Std_ClarifySelection")
+    finally:
+        timer.stop()
+        deadline.stop()
+    if failure is not None:
+        raise failure
+    if not completed:
+        raise RuntimeError("Clarify Selection returned without a native menu choice")
     _process_gui()
 
 

@@ -269,7 +269,7 @@ def _reconcile(parent, children):
     })
 
 
-def _prepare_edit(document, store, records, view):
+def _prepare_edit(document, store, records, view, *, hosted_pointer=False):
     target_record = next(
         record
         for record in records
@@ -277,15 +277,65 @@ def _prepare_edit(document, store, records, view):
         == TARGET_TRANSITION_ID
     )
     target, target_point, pointer_target = (
-        editing._visible_centreline_target(view, target_record)
+        editing._visible_centreline_target(view, target_record, hosted_pointer=hosted_pointer)
     )
+    proxy = target_record["proxy"]
+    element = proxy.element_name
+    observer = editing._SelectionObserver() if hosted_pointer else None
+
+    def verify_pointer():
+        if Gui.Selection.getSelectionEx(document.Name, 0):
+            raise RuntimeError("The viewport selection was not empty before the click")
+        cursor = tuple(int(value) for value in view.getCursorPos())
+        expected = pointer_target["viewport_point"]
+        if any(abs(value - pixel) > 2 for value, pixel in zip(cursor, expected)):
+            raise RuntimeError("The final Qt and Coin pointer coordinates differ")
+        hits = tuple(view.getObjectsInfo(cursor) or ())
+        if not hits or {(hit.get("Object"), hit.get("Component")) for hit in hits} != {
+            (target_record["object"].Name, element),
+        }:
+            raise RuntimeError("The final pointer does not uniquely hit the Exit preview")
+        proxy.pick_callback_count = 0
+        observer.events.clear()
+
     Gui.Selection.clearSelection()
-    target_record["proxy"].pick_callback_count = 0
-    editing._click_target(target, target_point)
+    proxy.pick_callback_count = 0
+    if observer is not None:
+        Gui.Selection.addObserver(observer, 0)
+    try:
+        if hosted_pointer:
+            editing._clarify_target(target, target_point, target_record["object"],
+                                    element, verify_pointer)
+        else:
+            editing._click_target(target, target_point)
+    finally:
+        if observer is not None:
+            Gui.Selection.removeObserver(observer)
     selected = tuple(Gui.Selection.getSelectionEx(document.Name))
     assert len(selected) == 1
     assert selected[0].Object is target_record["object"]
+    if hosted_pointer:
+        picked = tuple(selected[0].SubElementNames)
+        if picked != (element,):
+            raw = tuple(Gui.Selection.getSelectionEx(document.Name, 0))
+            if len(raw) == 1 and raw[0].Object is target_record["object"] and (
+                tuple(raw[0].SubElementNames) == (element,)
+            ):
+                raise RuntimeError("FreeCAD selection readback removed the Exit element")
+        if not picked:
+            expected_event = (document.Name, target_record["object"].Name, element)
+            if any(event[:3] == expected_event for event in observer.events):
+                raise RuntimeError("FreeCAD reported the Exit element then lost it from selection")
+            if proxy.pick_callback_count == 0:
+                raise RuntimeError("The click did not call the Exit ViewProvider picker")
+            raise RuntimeError("The viewport selection omitted the Coin preview element")
+        if picked != (element,):
+            raise RuntimeError("The viewport selected a different Coin element")
+        if proxy.selection_for_element(element).domain_id != TARGET_TRANSITION_ID:
+            raise RuntimeError("The selected Coin element maps to another transition")
     parameter_dialog = editing._open_dialog(document, store)
+    if hosted_pointer and parameter_dialog.last_error is not None:
+        raise parameter_dialog.last_error
     assert parameter_dialog.selected_transition_id == TARGET_TRANSITION_ID
     assert parameter_dialog.length_edit.text() == "420.000"
     document.clearUndos()
@@ -427,6 +477,7 @@ def validate(output_directory, *, qualification=None):
             store,
             records,
             view,
+            hosted_pointer=measure_setup,
         )
         if measure_setup:
             dialog_measurement = _measurement_finish(dialog_started)

@@ -19,8 +19,37 @@ SCOPE_ID = "9B-6-transition-performance"
 HOST_PROFILE_ID = "linux-x86_64-flatpak-freecad-1.1.4-9b6-transition-performance"
 EXPECTED_HOST = HOST_PROFILE_ID, "1.1.4"
 SUCCESS = "TRACKTEMPLATE_PHASE9B6_SAMPLE_PASSED"
+FAILURE = "TRACKTEMPLATE_PHASE9B6_SAMPLE_ERROR="
 GUI_READY_SECONDS = 60
 CONFIG_KEYS = {"schema_version", "scope_id", "stage", "source_commit", "run_id", "sample"}
+ERROR_TYPES = (
+    "AssertionError", "AttributeError", "FileNotFoundError", "ImportError",
+    "KeyError", "ModuleNotFoundError", "OSError", "PermissionError",
+    "RuntimeError", "TypeError", "ValueError", "other",
+)
+TRACE_COMPONENTS = {
+    "tests/hosted_transition_performance_gui_sample.py": "worker",
+    "tests/freecad_gui_profile_phase6_transition_pipeline.py": "pipeline",
+    "tests/freecad_gui_profile_phase5_transition_interaction_range.py": "interaction",
+    "tests/hosted_l1_gui_suite.py": "renderer",
+    "tools/hosted_transition_performance.py": "controller",
+    "tools/phase6_transition_pipeline_performance.py": "validation",
+    "tracktemplate/bootstrap.py": "runtime",
+    "tracktemplate/adapters/export/transition_dxf.py": "export",
+}
+
+
+def diagnostic_error(error):
+    """Keep a known source location and exception type without exception text."""
+    name = type(error).__name__
+    component, line = "unknown", 0
+    for frame in traceback.extract_tb(error.__traceback__):
+        path = Path(frame.filename)
+        if path.is_relative_to(ROOT):
+            key = TRACE_COMPONENTS.get(path.relative_to(ROOT).as_posix())
+            if key is not None and 1 <= frame.lineno <= 999999:
+                component, line = key, frame.lineno
+    return name if name in ERROR_TYPES else "other", component, line
 
 
 def _require(condition, message):
@@ -186,9 +215,12 @@ def start(config_path, config_sha256):
                 QtCore.QTimer.singleShot(100, execute)
                 return
             _run(config_path, config_sha256, App, macro_started=macro_started)
-            print(SUCCESS, flush=True)
+            # Native progress output can leave a line open.
+            print("\n" + SUCCESS, flush=True)
             status = 0
-        except BaseException:
+        except BaseException as error:
+            diagnostic = ",".join(map(str, diagnostic_error(error)))
+            print("\n" + FAILURE + diagnostic, file=sys.stderr, flush=True)
             traceback.print_exc()
         sys.stdout.flush()
         sys.stderr.flush()
