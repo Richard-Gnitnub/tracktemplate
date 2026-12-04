@@ -5165,3 +5165,20 @@ available together. The CSV file stays optional. The tests without FreeCAD
 give `PASS` results. One check on GitHub is necessary for the controls and
 one DXF export (see the [validation policy](../VALIDATION.md#validation-execution-location)).
 Each measurement is for its recorded test. Exit 9B-6 stays Pending.
+
+## Core Generate DXF workflow check
+
+The DXF test stopped at `route-load` before it opened the `Core Generate`
+window. The fixture and cleanup checks gave `PASS` results. An independent
+review found the same result and no differences between the copies of the
+evidence.
+[GitHub run `47344273690`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47344273690)
+
+A test without FreeCAD used the unchanged B15 source and the B16 adapters.
+One adapter used a B16 function for `validate_production_export_request`.
+The other adapter stopped because the function was different from the B15
+function. The adapter that sets the function now gives an error if a
+`Core Generate` export request contains more than one type of file.
+
+One DXF test on GitHub is necessary to examine the check boxes and the
+output files.

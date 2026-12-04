@@ -28,6 +28,11 @@ FIXTURE = b"Synthetic FCStd data for the handoff test\n"
 FIXTURE_DIGEST = sha256(FIXTURE).hexdigest()
 CASES = ("fixture", "dxf", "svg", "stl", "step")
 FORMAT_CASES = ("fixture", "dxf")
+DXF_FAILURE_STAGES = (
+    "route-load", "probe-setup", "format-controls", "verify-files",
+    "probe-finish", "verify-probe",
+)
+PRIVATE_DIAGNOSTIC = f"Injected control failure for {MARKER}"
 APP_KERNEL_LIMITS = {
     "memory.max": str(4096 * 1024**2),
     "memory.high": str(4096 * 1024**2),
@@ -332,7 +337,34 @@ def _resource_row():
     }
 
 
-def _exercise_run(work, *, fault=None, format_controls=False):
+def _diagnostic_allowlist(guard):
+    stderr = guard / "stderr"
+    assert hosted._worker_diagnostic(guard, format_controls=True) is None
+
+    def write_diagnostic(*stages):
+        stderr.write_text("".join(
+            hosted.entry.FAILURE + stage + "\n" for stage in stages
+        ))
+
+    for stage in DXF_FAILURE_STAGES:
+        write_diagnostic(stage)
+        assert hosted._worker_diagnostic(guard, format_controls=True) == stage
+        assert hosted._worker_diagnostic(guard) is None
+
+    write_diagnostic("generate")
+    assert hosted._worker_diagnostic(guard) == "generate"
+    assert hosted._worker_diagnostic(guard, format_controls=True) == "generate"
+    for stages in (("outside-scope",), ("format-controls", "format-controls"),
+                   ("format-controls", "outside-scope"),
+                   ("generate", "outside-scope")):
+        write_diagnostic(*stages)
+        for format_controls in (False, True):
+            assert hosted._worker_diagnostic(
+                guard, format_controls=format_controls,
+            ) is None
+
+
+def _exercise_run(work, *, fault=None, format_controls=False, fault_case="svg"):
     """Stub system boundaries and exercise real stage, guard and tar checks."""
     work.mkdir()
     evidence = work / "evidence"
@@ -370,8 +402,9 @@ def _exercise_run(work, *, fault=None, format_controls=False):
             assert (directory / "input.FCStd").read_bytes() == FIXTURE
         guard = directory / "guard"
         guard.mkdir()
-        nonzero = fault == "guard" and case == "svg"
-        bad_marker = fault == "sentinel" and case == "svg"
+        nonzero = fault == "guard" and case == fault_case
+        bad_marker = fault == "sentinel" and case == fault_case
+        diagnostic_fault = fault == "diagnostic" and case == fault_case
         receipt = {
             "status": "failed" if nonzero else "completed",
             "process_exit": int(nonzero),
@@ -387,22 +420,40 @@ def _exercise_run(work, *, fault=None, format_controls=False):
         }
         hosted.gui.write(guard / "result.json", receipt)
         observation = resource
-        if fault == "resources" and case == "svg":
+        if fault == "resources" and case == fault_case:
             observation = dict(resource, **{"memory.swap.current": "1"})
         (guard / "measurements.jsonl").write_text(json.dumps(observation) + "\n")
-        if not nonzero:
+        if not (nonzero or diagnostic_fault):
             sample = _sample(case)
             if format_controls and case == "dxf":
                 sample["probe"]["format_controls"] = dict.fromkeys(
                     hosted.entry.FORMAT_CONTROL_CHECKS, True,
                 )
             hosted.gui.write(directory / "sample.json", sample)
-        marker = "" if bad_marker or nonzero else hosted.entry.SUCCESS + "\n"
+        marker = (
+            "" if bad_marker or nonzero or diagnostic_fault
+            else hosted.entry.SUCCESS + "\n"
+        )
         (guard / "stdout").write_text(hosted.shared.MACRO_ENTERED + "\n" + marker)
         (guard / "stderr").write_text(
             "TRACKTEMPLATE_CORE_GENERATE_SAMPLE_ERROR=generate\n" + MARKER
             if nonzero or bad_marker else MARKER
         )
+        if diagnostic_fault:
+            injected = ValueError(PRIVATE_DIAGNOSTIC)
+            try:
+                with hosted.entry._sample_step(
+                    "generate", progress={"phase": "format-controls"},
+                ):
+                    raise injected
+            except hosted.entry.SampleFailure as error:
+                assert error.__cause__ is injected
+                assert str(error) == "format-controls"
+                (guard / "stderr").write_text(
+                    hosted.entry.FAILURE + str(error) + "\n" + repr(injected),
+                )
+            else:
+                raise AssertionError("Injected worker error was lost")
         return receipt
 
     def clearance(directory, _receipt):
@@ -410,7 +461,7 @@ def _exercise_run(work, *, fault=None, format_controls=False):
         return (not (final and directory.parent.name == "stl" and fault == "cleanup"),
                 True)
 
-    stops = fault in ("guard", "resources", "sentinel")
+    stops = fault in ("guard", "resources", "sentinel", "diagnostic")
     bindings = {
         hosted.ENV + "INSTALL_OUTCOME": "success",
         hosted.ENV + "RUN_OUTCOME": "failure" if stops else "success",
@@ -444,6 +495,8 @@ def _exercise_run(work, *, fault=None, format_controls=False):
         assert archive.getnames() == ["result.json"]
         raw = archive.extractfile("result.json").read()
     assert MARKER.encode() not in raw
+    assert PRIVATE_DIAGNOSTIC.encode() not in raw
+    assert b"ValueError" not in raw
     report = json.loads(raw)
     assert report["status"] == ("FAIL" if fault else "PASS")
     assert report["assessment"]["display_cleanup"] and report["installer_cleanup"]
@@ -451,23 +504,24 @@ def _exercise_run(work, *, fault=None, format_controls=False):
     assert report["control_sha256"] == hosted.gui.digest(work / "control.json")
     assert report["scope_id"] == control["scope_id"]
     assert report["handling"] == control["handling"]
-    assert tuple(seen) == (order[:3] if stops else order)
+    expected = order[:order.index(fault_case) + 1] if stops else order
+    assert tuple(seen) == expected
     assessment = report["assessment"]
     assert assessment["output_ext4_no_replace"]
     assert [row["case"] for row in assessment["samples"]] == list(
-        order[:2] if stops else order,
+        expected[:-1] if stops else expected,
     )
     assert [row["case"] for row in report["final_process_cleanup"]] == seen
-    if format_controls:
+    if format_controls and not stops:
         dxf = assessment["samples"][1]
         assert dxf["format_controls"] == dict.fromkeys(
             hosted.entry.FORMAT_CONTROL_CHECKS, True,
         )
         assert "metrics" not in dxf
     if stops:
-        assert assessment["active_case"] == "svg"
+        assert assessment["active_case"] == fault_case
         failed = assessment["process_guards"][-1]
-        assert failed["case"] == "svg"
+        assert failed["case"] == fault_case
         if fault == "guard":
             assert assessment["failure"] == "guard"
             assert failed["process_exit"] == 1 and failed["failure"] == "payload-nonzero"
@@ -477,14 +531,24 @@ def _exercise_run(work, *, fault=None, format_controls=False):
             assert "resources" not in failed
         else:
             assert assessment["failure"] == "gui-sentinel" and failed["process_exit"] == 0
-            assert failed["worker_failure"] == "generate"
-        assert all(not (work / "private" / later).exists() for later in CASES[3:])
+            if fault == "diagnostic":
+                expected_stage = (
+                    "format-controls" if format_controls and fault_case == "dxf"
+                    else None
+                )
+                assert failed["worker_failure"] == expected_stage
+                assert not (work / "private" / fault_case / "sample.json").exists()
+            else:
+                assert failed["worker_failure"] == "generate"
+        assert all(not (work / "private" / later).exists()
+                   for later in CASES if later not in expected)
     elif fault == "cleanup":
         assert assessment["status"] == "PASS"
         stl = report["final_process_cleanup"][3]
         assert stl["case"] == "stl" and stl["deadline_clear"] is False
     else:
         assert assessment["status"] == "PASS"
+    if fault != "cleanup":
         assert all(row["cleanup"] and row["deadline_clear"] and row["process_clear"]
                    for row in report["final_process_cleanup"])
 
@@ -495,9 +559,14 @@ def main():
     with TemporaryDirectory() as temporary:
         parent = Path(temporary).resolve()
         _host_and_controls(parent)
+        _diagnostic_allowlist(parent)
         for fault in (None, "guard", "resources", "sentinel", "cleanup"):
             _exercise_run(parent / (fault or "pass"), fault=fault)
         _exercise_run(parent / "format-controls", format_controls=True)
+        _exercise_run(parent / "diagnostic", fault="diagnostic",
+                      format_controls=True, fault_case="dxf")
+        _exercise_run(parent / "fixture-diagnostic", fault="diagnostic",
+                      format_controls=True, fault_case="fixture")
     print("Hosted Core Generate performance validation passed")
 
 

@@ -248,7 +248,7 @@ def _configure(dialog, module, parent, *, export_format=None,
 
 
 def _measure_action(module, document, parent, action, *, export_format=None,
-                    format_controls=None):
+                    format_controls=None, progress=None):
     file_count = (
         len(payload_filenames(export_format)) + 1
         if export_format is not None else EXPECTED_TASK_COUNT + 2
@@ -268,6 +268,11 @@ def _measure_action(module, document, parent, action, *, export_format=None,
                         widget, module, parent, export_format=export_format,
                         format_controls=format_controls,
                     ))
+                    if (progress is not None
+                            and progress.get("phase") == "format-controls"
+                            and not state["monitor_errors"]
+                            and not state["unexpected"]):
+                        progress["phase"] = "generate"
                     widget.accept()
                 elif isinstance(widget, QtWidgets.QMessageBox):
                     seen.add(id(widget))
@@ -305,6 +310,8 @@ def _measure_action(module, document, parent, action, *, export_format=None,
     timer.timeout.connect(monitor)
     action["objects_before"] = len(document.Objects)
     action["rss_before_mb"] = float(module._workflow_current_rss_mb())
+    if progress is not None:
+        progress["phase"] = "format-controls"
     wall_started = time.perf_counter()
     cpu_started = time.process_time()
     timer.start(25)
@@ -412,6 +419,10 @@ def _run():
     verify_format_controls = (
         globals().get("TRACKTEMPLATE_VERIFY_FORMAT_CONTROLS") is True
     )
+    progress = (
+        globals().get("TRACKTEMPLATE_FORMAT_CONTROL_PROGRESS")
+        if verify_format_controls else None
+    )
     single = export_format is not None
     payload_count = (
         len(payload_filenames(export_format)) if single else EXPECTED_TASK_COUNT
@@ -496,8 +507,10 @@ def _run():
             children = set(parent.iterdir())
             _measure_action(
                 module, document, parent, action, export_format=export_format,
-                format_controls=format_controls,
+                format_controls=format_controls, progress=progress,
             )
+            if progress is not None:
+                progress["phase"] = "verify-files"
             additions = set(parent.iterdir()) - children
             _require(len(additions) == 1 and next(iter(additions)).is_dir(),
                      "Generate must publish exactly one new directory")
@@ -544,6 +557,8 @@ def _run():
         if not single:
             _require(len(set(contracts)) == 1, "Repeated output contracts differ")
             report["checks"]["repeated_contract_equal"] = True
+        if progress is not None:
+            progress["phase"] = "probe-finish"
         _require(all(module.__dict__[name] is value
                      for name, value in bindings.items()),
                  "Product routing bindings changed")
