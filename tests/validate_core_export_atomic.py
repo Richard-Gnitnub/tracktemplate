@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import ModuleType
 from types import SimpleNamespace
 
 
@@ -25,6 +26,10 @@ from tracktemplate.adapters.export.core_layout_set import (
 from tracktemplate.compatibility.core_export_policy import (
     CoreExportConfiguration,
     CoreExportPolicy,
+)  # noqa: E402
+from tracktemplate.compatibility.crossover_dependent_recalculation import (
+    CrossoverDependentRecalculationAdapter,
+    HOOK_NAMES,
 )  # noqa: E402
 import validate_core_export_staging as staging  # noqa: E402
 
@@ -406,7 +411,7 @@ def validate_format_requests(namespace):
 
     dialog.production_format_boxes["svg"].click()
     single = dialog._production_export_values()
-    assert validate(single, capabilities) == "/parent"
+    assert validate(config=single, capabilities=capabilities) == "/parent"
     assert observed[-1] == ("request", single, capabilities)
     dialog.production_export_enabled_box.click()
     assert validate(dialog._production_export_values(), capabilities) == ""
@@ -422,16 +427,22 @@ def validate_format_requests(namespace):
         raise AssertionError("Enabled Core export accepted multiple formats")
     assert len(observed) == before
 
+    disabled = CoreExportConfiguration(invalid, enabled=False)
+    assert validate(disabled, capabilities) == ""
+    assert observed[-1][1] is disabled
+
     legacy = dict(invalid)
     assert validate(legacy, capabilities) == "/parent"
     assert observed[-1][1] is legacy
 
 
 def validate_policy():
-    namespace = {
-        "__name__": "core_policy_fixture", "Control": Control,
+    module = ModuleType("core_policy_fixture")
+    namespace = vars(module)
+    namespace.update({
+        "Control": Control,
         "FORMATS": FORMATS, "QtWidgets": SimpleNamespace(QLabel=object),
-    }
+    })
     exec("""
 def plan_production_export(records, config, set_id):
     observed.append(('plan', config, records))
@@ -492,10 +503,24 @@ class CurveInputDialog:
         return []
 """, namespace)
     namespace["observed"] = []
+    for name in HOOK_NAMES:
+        if name not in namespace:
+            exec(f"def {name}():\n"
+                 "    raise AssertionError('Unexpected dependent Generate hook')\n",
+                 namespace)
+    caller_body = "".join(f"    {name}()\n" for name in HOOK_NAMES)
+    exec("def run_macro():\n" + caller_body, namespace)
+    dependent = CrossoverDependentRecalculationAdapter(module, module.run_macro)
+    namespace.update(dependent.bindings)
+    validator = dependent.bindings["validate_production_export_request"]
+    dependent.validate_binding()
+
     policy = CoreExportPolicy(namespace)
     previous = policy.snapshot()
     policy.bind()
     policy.validate()
+    assert namespace["validate_production_export_request"] is validator
+    dependent.validate_binding()
     validate_format_controls(namespace["CurveInputDialog"])
     validate_format_requests(namespace)
     records = [object()]
@@ -550,6 +575,8 @@ class CurveInputDialog:
         raise AssertionError("Mixed policy accepted")
     policy.restore(previous)
     assert policy.snapshot() == previous
+    assert namespace["validate_production_export_request"] is validator
+    dependent.validate_binding()
 
 
 def main():

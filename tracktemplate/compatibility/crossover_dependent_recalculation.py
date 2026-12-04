@@ -18,6 +18,7 @@ from tracktemplate.compatibility.chair_catalogue_placement import (
 from tracktemplate.compatibility.chair_reference_preview import (
     _source_context,
 )
+from tracktemplate.compatibility.core_export_policy import CoreExportConfiguration
 from tracktemplate.compatibility.crossover_host_integration_recovery import (
     CrossoverHostIntegrationRecoveryAdapter,
 )
@@ -468,6 +469,12 @@ class CrossoverDependentRecalculationAdapter:
         return copy.deepcopy(record)
 
     def _validate_export(self, *args, **kwargs):
+        config = args[0] if args else kwargs.get("config")
+        if (isinstance(config, CoreExportConfiguration)
+                and config.get("enabled")):
+            selected = config.get("formats", {}).values()
+            if sum(bool(value) for value in selected) > 1:
+                raise ValueError("Select only one production export format.")
         pending = self._caller_request(self._invocation(), validated=False)
         if (pending is not None and pending["request"]["output_mode"]
                 == self.module.OUTPUT_REPLACE):
