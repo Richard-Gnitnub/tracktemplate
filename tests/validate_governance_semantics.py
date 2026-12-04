@@ -4998,20 +4998,20 @@ def validate_phase9_closeout_opening_mutations() -> None:
             "project-plan owner-view row authority drifted: " + field,
         )
     row = table_row_containing(plan, "| 9B | Core RC chair")
-    # Keep historical mutation identities and reject the former 2/6
-    # status after the owner's third exit acceptance.
+    # Keep historical mutation identities and reject the earlier exit counts.
     for identity, count in (
         ("0/6", "0/6 evidenced"),
         ("2/6", "1/6 evidenced"),
         ("stale-2/6", "2/6 evidenced"),
+        ("stale-3/6", "3/6 evidenced"),
         ("6/6", "6/6 evidenced"),
     ):
         changed = replace_once(plan, row,
-                               replace_once(row, "3/6 evidenced", count))
+                               replace_once(row, "4/6 evidenced", count))
         expect_rejected(
             "phase9-current/wrong-exit-count-" + identity,
             lambda value=changed: progress._validate_plan_shape(value),
-            "Phase 9B must stay Open at three evidenced exits",
+            "Phase 9B must stay Open at four evidenced exits",
         )
 
 
@@ -5125,11 +5125,11 @@ def validate_phase9b_exit5_admission_mutations() -> None:
     )
     exits = progress._section(current, "Phase 9B exit conditions")
     for name, before, after in (
-        ("wrong-second-exit", "Only Exits 9B-2, 9B-4 and 9B-5",
-         "Only Exits 9B-2, 9B-4 and 9B-6"),
+        ("wrong-second-exit", "Only Exits 9B-2, 9B-4, 9B-5 and 9B-6",
+         "Only Exits 9B-1, 9B-2, 9B-4 and 9B-6"),
         ("wrong-date", "accepts Exit 9B-5 on 2026-10-13",
          "accepts Exit 9B-5 on 2026-10-11"),
-        ("wrong-decision", "D-P9-015", "D-P9-014"),
+        ("wrong-decision", "[D-P9-015]", "[D-P9-014]"),
     ):
         changed = replace_once(current, exits, replace_once(exits, before, after))
         expect_rejected(
@@ -5346,10 +5346,11 @@ def validate_phase9b_exit2_admission_mutations() -> None:
     )
     exits = progress._section(current, "Phase 9B exit conditions")
     for name, before, after in (
-        ("wrong-exit", "Only Exits 9B-2, 9B-4 and 9B-5",
-         "Only Exits 9B-1, 9B-4 and 9B-5"),
+        ("wrong-exit", "Only Exits 9B-2, 9B-4, 9B-5 and 9B-6",
+         "Only Exits 9B-1, 9B-4, 9B-5 and 9B-6"),
         ("wrong-date", "2026-10-11", "2026-10-09"),
-        ("extra-exits", "9B-6 stay Pending", "9B-6 are accepted"),
+        ("extra-exits", "Exits 9B-1 and 9B-3 stay Pending",
+         "Exits 9B-1 and 9B-3 are accepted"),
     ):
         changed = replace_once(current, exits,
                                replace_once(exits, before, after))
@@ -5360,8 +5361,8 @@ def validate_phase9b_exit2_admission_mutations() -> None:
         )
     view = progress._section(current, "Current owner view")
     changed = replace_once(current, view, replace_once(
-        view, "Exits 9B-1, 9B-3 and 9B-6 stay Pending",
-        "Exits 9B-1, 9B-3 and 9B-6 are accepted",
+        view, "Exits 9B-1 and 9B-3 stay Pending",
+        "Exits 9B-1 and 9B-3 are accepted",
     ))
     expect_rejected(
         "phase9b-exit2/evidence-owner-view-widened",
@@ -6755,9 +6756,9 @@ def validate_documentation_profile_mutations() -> None:
         ),
         (
             "phase9b-exits-accepted", "| Current state |",
-            "Exits 9B-1, 9B-3 and 9B-6 stay Pending",
-            "Exits 9B-1, 9B-3 and 9B-6 are accepted",
-            "Exits 9B-1, 9B-3 and 9B-6 stay Pending",
+            "Exits 9B-1 and 9B-3 stay Pending",
+            "Exits 9B-1 and 9B-3 are accepted",
+            "Phase 9B is Open at 4/6",
         ),
         (
             "source-qualification-waived", "| Next action |",
@@ -10033,6 +10034,58 @@ def validate_to_zy_construction_mutations() -> None:
     )
 
 
+def validate_phase9b_exit6_routes() -> None:
+    """Reject valid links that deliver the reader to another decision."""
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    plan = read("reference/PROJECT_PLAN.md")
+    document = json.loads(read("reference/current/gate-decisions.json"))
+    decisions = {record["id"]: record for record in document["decisions"]}
+    unrelated_heading = "## Core Generate DXF workflow check\n"
+
+    for decision, anchor_id, validate in (
+        ("D-P9-036", "transition-performance-budget-panel",
+         progress._validate_dp9_036_transition_budgets),
+        ("D-P9-037", "phase-9b-exit-6-acceptance-panel",
+         progress._validate_dp9_037_exit6_acceptance),
+    ):
+        anchor = f'<a id="{anchor_id}"></a>\n\n'
+        relocated = replace_once(evidence, anchor, "")
+        relocated = replace_once(
+            relocated, unrelated_heading, anchor + unrelated_heading,
+        )
+        expect_rejected(
+            f"phase9b-exit6/{decision.lower()}-anchor-relocated",
+            lambda: validate(relocated, decisions[decision]),
+            decision,
+        )
+
+    target = "phase-9b-exit-6-acceptance-panel"
+    wrong_target = "phase-9b-exit-4-acceptance-panel"
+    evidence_summary = progress._section(evidence, "Phase 9B exit conditions")
+    altered_evidence = replace_once(evidence, evidence_summary, replace_once(
+        evidence_summary, f"[D-P9-037](#{target})",
+        f"[D-P9-037](#{wrong_target})",
+    ))
+    expect_rejected(
+        "phase9b-exit6/evidence-summary-misrouted",
+        lambda: progress._validate_phase9b_holding(altered_evidence),
+        "Phase 9B exit conditions acceptance route drifted",
+    )
+    plan_summary = progress._section(plan, "Phase 9A and 9B exit conditions")
+    altered_plan = replace_once(plan, plan_summary, replace_once(
+        plan_summary, f"[D-P9-037](current/PHASE_EVIDENCE.md#{target})",
+        f"[D-P9-037](current/PHASE_EVIDENCE.md#{wrong_target})",
+    ))
+    phase9a = progress._phase9a_historical_record(
+        read("reference/history/phase-closeouts/PHASE9A_CLOSEOUT.md"),
+    )
+    expect_rejected(
+        "phase9b-exit6/plan-summary-misrouted",
+        lambda: progress._validate_phase9_exit_allocation(altered_plan, phase9a),
+        "Phase 9 split Exit 9B-6 acceptance route drifted",
+    )
+
+
 def main() -> None:
     """Run every durable in-memory adversarial mutation."""
     validate_product_vision_mutations()
@@ -10057,6 +10110,7 @@ def main() -> None:
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()
+    validate_phase9b_exit6_routes()
     validate_core_dependency_policy_mutations()
     validate_phase9b_export_policy_mutations()
     validate_phase9_evidence_model_mutations()
