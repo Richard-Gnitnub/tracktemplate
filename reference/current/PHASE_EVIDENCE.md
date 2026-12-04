@@ -5380,3 +5380,25 @@ the result on two devices.
 
 Clearance between the chairs and solid rails stays `UNVERIFIED`.
 Exit 9B-3 stays `Pending`.
+
+## B8 chairs from T2 to T10 in FreeCAD — 2026-12-04
+
+The **Preview B8 T2–T10 chairs** control made a new document with
+32 S1 chairs, two L1 chairs and two S1J chairs. The S1J chairs are on
+the two closure rails at T10.
+
+The first check without FreeCAD showed key material in the rail model
+at depths of more than 0.005 mm. The control moves a copy of the
+Code 75 rail 0.00867 mm in the direction of the keys. The control uses
+the copy to cut the keys. It uses the same rail paths, joints, timber
+positions and source files.
+
+The FreeCAD checks of all 36 chair bases and 16 rail seats gave `PASS`
+results. At each of these positions, the rail foot touched its seat on an area
+of more than 2.36 mm². The intersection volume of the rail and chair
+shapes was 0 mm³. FreeCAD wrote the file and opened it again.
+The file contained 634 shapes of type `Solid`. Cleanup gave a `PASS` result. The
+project keeps the result on two devices.
+
+The checks with solid rails used only these 16 positions.
+Exit 9B-3 stays `Pending`.

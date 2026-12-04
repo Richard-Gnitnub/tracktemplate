@@ -143,6 +143,20 @@ def place_left_hand_single_rail(
     Invalid identities, nonfinite values or unsupported poses raise
     ValueError. Existing right-hand placements remain a separate operation.
     """
+    if family == "S1J" and source_rail_code not in (1, 3):
+        raise ValueError("Single rails require the qualified LH C10 source pose")
+    return _place_left_hand_single_rail(
+        position_id, rail_id, timber_id, host_point_mm, travel_heading_rad,
+        base_z_mm, family=family, source_rail_code=source_rail_code,
+        source_angle_rad=source_angle_rad, source_gauge_y_mm=source_gauge_y_mm,
+    )
+
+
+def _place_left_hand_single_rail(
+    position_id, rail_id, timber_id, host_point_mm, travel_heading_rad,
+    base_z_mm, *, family, source_rail_code, source_angle_rad, source_gauge_y_mm,
+):
+    """Calculate frames after a caller admits the source chair and rail."""
     point = _coordinates(host_point_mm, 2, "host_point_mm")
     heading = _finite_number(travel_heading_rad, "travel_heading_rad")
     base_z = _finite_number(base_z_mm, "base_z_mm")
@@ -151,7 +165,6 @@ def place_left_hand_single_rail(
     if (family not in ("S1", "S1J", "L1")
             or type(source_rail_code) is not int
             or source_rail_code not in (1, 2, 3, 4)
-            or (family == "S1J" and source_rail_code not in (1, 3))
             or (source_rail_code in (1, 3)
                 and (angle != 0
                      or gauge_y != (0 if source_rail_code == 1 else 16.5)))

@@ -177,6 +177,14 @@ def _launch_workflow_with_rea_editor(session, qualification):
             model_path, road, placements, verify_source,
         )
 
+    def create_b8_closure_batch_preview(folder, road, placements, verify_source):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_closure_batch_preview"
+        )
+        return preview.create_b8_closure_batch_preview(
+            folder, road, placements, verify_source,
+        )
+
     def dialog_exec(dialog):
         if type(dialog) is curve_class:
             dialog.turnout_manager_button.setText(
@@ -205,6 +213,7 @@ def _launch_workflow_with_rea_editor(session, qualification):
                     new_entity_id=lambda: "REA-" + uuid4().hex,
                     b8_heel_preview=create_b8_heel_preview,
                     b8_heel_closure_preview=create_b8_heel_closure_preview,
+                    b8_closure_batch_preview=create_b8_closure_batch_preview,
                 )
                 editor.attach_rea_trackwork_panel(
                     dialog, controller, module.QtWidgets,
@@ -214,6 +223,11 @@ def _launch_workflow_with_rea_editor(session, qualification):
                     ),
                     choose_b8_heel_closure_model=lambda: choose_preview_model(
                         "Select the reviewed L1 chair model",
+                    ),
+                    choose_b8_closure_folder=(
+                        lambda: module.QtWidgets.QFileDialog.getExistingDirectory(
+                            dialog, "Select the folder with S1, L1 and S1J models", "",
+                        )
                     ),
                 )
         return original(dialog)

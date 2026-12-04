@@ -26,6 +26,7 @@ from tracktemplate.application.rea_turnout_state import (
 from tracktemplate.compatibility.b8_heel_closure import (
     prepare_b8_heel_closure_placements,
 )
+from tracktemplate.domain.single_rail_placement import place_left_hand_single_rail
 from tracktemplate.ui.rea_trackwork_editor import (
     ReaTrackworkEditorController,
     ReaTrackworkEditorPanel,
@@ -37,6 +38,7 @@ from validate_rea_b8_rail_ends import (
     SOURCE_FIXTURE_SHA256,
 )
 from validate_rea_trackwork_editor import EditorTests, qt_widgets
+from single_rail_source_oracle import dimensions as source_chair_dimensions
 
 
 MODEL = Path("synthetic-b8-l1.FCStd")
@@ -70,6 +72,7 @@ class B8HeelClosureTests(unittest.TestCase):
         self.doc = self.editor.doc
         self.preview = object()
         self.renderer = Mock(side_effect=self.render)
+        self.batch_renderer = Mock(side_effect=self.render)
         self.controller = ReaTrackworkEditorController(
             self.doc, self.fixture.workflow,
             read_records=read_rea_trackwork_objects,
@@ -77,6 +80,7 @@ class B8HeelClosureTests(unittest.TestCase):
             active_document=lambda: self.editor.active,
             new_entity_id=self.editor.allocate_id,
             b8_heel_closure_preview=self.renderer,
+            b8_closure_batch_preview=self.batch_renderer,
         )
         self.controller.refresh()
 
@@ -187,6 +191,72 @@ class B8HeelClosureTests(unittest.TestCase):
         for component in (frame, *frame.fixing_frames):
             self.near(component.y_axis,
                       (-component.x_axis[1], component.x_axis[0]))
+
+    def test_editor_places_the_closure_batch_and_keeps_curved_s1j_scoped(self):
+        obj = self.create()
+        intent = read_rea_trackwork_object(obj)
+        folder = Path("synthetic-b8-chair-models")
+        panel = ReaTrackworkEditorPanel(
+            self.controller, qt_widgets(), minimum_radius_mm=600.0,
+            choose_b8_closure_folder=lambda: folder,
+        )
+        panel.records_combo.setCurrentIndex(
+            panel.records_combo.findData(intent.entity_id),
+        )
+        before = self.snapshot(obj)
+        self.assertTrue(panel.preview_b8_closure_batch_button.enabled)
+        panel.preview_b8_closure_batch_button.clicked.emit(False)
+        self.assertIsNone(panel.last_error)
+        self.assertIs(panel.last_result, self.preview)
+        self.assertEqual(self.snapshot(obj), before)
+        self.renderer.assert_not_called()
+        self.batch_renderer.assert_called_once()
+        selected, road, placements, verify_source = self.batch_renderer.call_args.args
+        self.assertEqual(selected, folder)
+        self.assertTrue(callable(verify_source))
+        self.assertEqual(len(placements), 36)
+        data = SOURCE_FIXTURE.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), SOURCE_FIXTURE_SHA256)
+        case = next(row for row in json.loads(data)["cases"]
+                    if row["switch"] == "B" and row["crossing_ratio"] == "8")
+        dims = {key: float(value) for key, value in case["dimensions"].items()}
+        stations = {row["identifier"]: float(row["x"]) for row in case["timbers"]}
+        by_id = {frame.position_id: frame for frame in placements}
+        for number in range(2, 11):
+            timber = f"T{number}"
+            families = ("S1", "L1", "L1", "S1") if number == 2 else ("S1",) * 4
+            if number == 10:
+                families = ("S1", "S1J", "S1J", "S1")
+            for code, (slug, family) in enumerate(zip(RAIL_SLUGS, families), 1):
+                with self.subTest(timber=timber, rail=code):
+                    frame = by_id[f"{intent.entity_id}:chair:{timber.lower()}:{slug}"]
+                    self.assertEqual(frame.family, family)
+                    self.assertEqual(frame.timber_id, f"{intent.entity_id}:timber:{timber}")
+                    self.assertEqual(frame.rail_id, f"{intent.entity_id}:rail:{slug}")
+                    station = stations[timber]
+                    gauge_y, tangent = source_face(dims, station, code)
+                    direction = -1 if code in (3, 4) else 1
+                    chair_dims = source_chair_dimensions(family)
+                    shift = -direction * chair_dims["midpoint_mm"] * tangent.imag
+                    origin = complex(road["toe_chainage"] + station, gauge_y - 8.25)
+                    body = origin + (shift - 0.45j * direction) * tangent
+                    self.near(frame.origin_mm, (body.real, body.imag, 0))
+                    self.near(frame.x_axis, (-direction * tangent.real,
+                                             -direction * tangent.imag))
+                    centres = chair_dims["fixing_centres_mm"]
+                    self.assertEqual(len(frame.fixing_frames), len(centres))
+                    for fixing, (x, y) in zip(frame.fixing_frames, centres, strict=True):
+                        fitting = origin + complex(x + shift, direction * y) * tangent
+                        self.near(fixing.transform_point((-x, -y - 0.45, 0)),
+                                  (fitting.real, fitting.imag, 0))
+                    if family == "S1J" and code == 2:
+                        with self.assertRaises(ValueError):
+                            place_left_hand_single_rail(
+                                frame.position_id, frame.rail_id, frame.timber_id,
+                                (origin.real, 0.0), 0.0, 0.0, family=family,
+                                source_rail_code=code, source_gauge_y_mm=gauge_y,
+                                source_angle_rad=cmath.phase(tangent),
+                            )
 
     def test_moved_toe_and_rotated_straight_host_move_all_frames(self):
         module = self.fixture.module
@@ -303,7 +373,7 @@ class B8HeelClosureTests(unittest.TestCase):
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(B8HeelClosureTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    passed = result.wasSuccessful() and result.testsRun == 6 and not result.skipped
+    passed = result.wasSuccessful() and result.testsRun == 7 and not result.skipped
     if passed:
         print(SENTINEL)
     raise SystemExit(not passed)
