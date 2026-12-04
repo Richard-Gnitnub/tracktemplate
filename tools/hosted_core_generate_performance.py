@@ -245,16 +245,23 @@ def _project(raw, case, fixture_digest, *, format_controls=False):
                 checks=checks, **hashes)
 
 
-def _worker_diagnostic(directory):
+def _worker_diagnostic(directory, *, format_controls=False):
     log = shared._bounded_log(directory / "stderr").decode("utf-8", "replace")
-    matches = re.findall(
-        r"^TRACKTEMPLATE_CORE_GENERATE_SAMPLE_ERROR=(fixture|runtime|renderer|"
-        r"config|input|generate|cleanup|evidence|unknown)$", log, re.MULTILINE,
-    )
-    return matches[0] if len(matches) == 1 else None
+    matches = [
+        line.removeprefix(entry.FAILURE) for line in log.splitlines()
+        if line.startswith(entry.FAILURE)
+    ]
+    if len(matches) != 1:
+        return None
+    phase = matches[0]
+    if phase in entry.SAMPLE_FAILURE_PHASES or (
+        format_controls and phase in entry.FORMAT_CONTROL_FAILURE_PHASES
+    ):
+        return phase
+    return None
 
 
-def _complete_guard(receipt, directory, row):
+def _complete_guard(receipt, directory, row, *, format_controls=False):
     deadline_clear, process_clear = shared._guard_clearance(directory, receipt)
     failure = receipt.get("failure_reason")
     row.update(
@@ -268,7 +275,9 @@ def _complete_guard(receipt, directory, row):
     )
     if receipt.get("status") != "completed":
         row["startup"] = shared._startup_diagnostic(directory / "guard")
-        row["worker_failure"] = _worker_diagnostic(directory / "guard")
+        row["worker_failure"] = _worker_diagnostic(
+            directory / "guard", format_controls=format_controls,
+        )
     shared._verify_guard(receipt, LIMITS["freecad_seconds"], deadline_clear=deadline_clear)
     require(process_clear, "FreeCAD process cleanup unproved")
     with (directory / "guard/measurements.jsonl").open() as stream:
@@ -330,11 +339,16 @@ def _run(work, identity):
                         work, directory, macro, lease, context, seconds,
                     )
                     row["guard_wall_seconds"] = time.monotonic() - started
-                    _complete_guard(receipt, directory, row)
+                    dxf_controls = format_controls and case == "dxf"
+                    _complete_guard(
+                        receipt, directory, row, format_controls=dxf_controls,
+                    )
                     assessment["failure"] = "gui-sentinel"
                     log = shared._bounded_log(directory / "guard/stdout")
                     if log.splitlines().count(entry.SUCCESS.encode()) != 1:
-                        row["worker_failure"] = _worker_diagnostic(directory / "guard")
+                        row["worker_failure"] = _worker_diagnostic(
+                            directory / "guard", format_controls=dxf_controls,
+                        )
                         raise RuntimeError("GUI success sentinel absent")
                     assessment["failure"] = "gui-evidence"
                     sample = _project(

@@ -34,6 +34,14 @@ FORMAT_CONTROL_CHECKS = {
 }
 SUCCESS = "TRACKTEMPLATE_CORE_GENERATE_SAMPLE_PASSED"
 FAILURE = "TRACKTEMPLATE_CORE_GENERATE_SAMPLE_ERROR="
+SAMPLE_FAILURE_PHASES = frozenset({
+    "fixture", "runtime", "renderer", "config", "input", "generate", "cleanup",
+    "evidence", "unknown",
+})
+FORMAT_CONTROL_FAILURE_PHASES = (
+    "route-load", "probe-setup", "format-controls", "verify-files",
+    "probe-finish", "verify-probe",
+)
 FIXTURE_SEMANTIC_SHA256 = (
     "a3486db6f02370e61432a480bfb6c9261bc9357cc2af5111f93135e3372d0a4e"
 )
@@ -49,10 +57,13 @@ class SampleFailure(RuntimeError):
 
 
 @contextmanager
-def _sample_step(phase):
+def _sample_step(phase, *, progress=None):
     try:
         yield
     except Exception as error:
+        detail = progress.get("phase") if progress is not None else None
+        if detail in FORMAT_CONTROL_FAILURE_PHASES:
+            phase = detail
         raise SampleFailure(phase) from error
 
 
@@ -248,7 +259,7 @@ def _build_fixture(app, output):
     }
 
 
-def _generate(case, output, bootstrap, qualification, *, format_controls=False):
+def _generate(case, output, bootstrap, qualification, *, progress=None):
     from tools.core_generate_baseline import validate_probe
 
     def require_scoped_runtime(contract_path, record=None):
@@ -281,11 +292,18 @@ def _generate(case, output, bootstrap, qualification, *, format_controls=False):
         TRACKTEMPLATE_BASELINE_DIRECTORY=str(output),
         TRACKTEMPLATE_BASELINE_FORMAT=case,
         TRACKTEMPLATE_BASELINE_HOST_PROFILE=HOST_PROFILE_ID,
-        TRACKTEMPLATE_VERIFY_FORMAT_CONTROLS=format_controls,
     )
+    if progress is not None:
+        progress["phase"] = "probe-setup"
+        probe_globals.update(
+            TRACKTEMPLATE_VERIFY_FORMAT_CONTROLS=True,
+            TRACKTEMPLATE_FORMAT_CONTROL_PROGRESS=progress,
+        )
     runpy.run_path(
         str(PROBES / "core_generate_baseline.py"), init_globals=probe_globals,
     )
+    if progress is not None:
+        progress["phase"] = "verify-probe"
     report_path = output / "probe" / "probe.json"
     _require(_owned_file(report_path), "The private probe result is missing")
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -332,14 +350,17 @@ def _run(config_path, config_sha256, app, gui, qtgui, qtwidgets):
                 with _sample_step("renderer"):
                     renderer = _renderer(app, gui, qtgui, qtwidgets)
                 if case != "fixture":
-                    with _sample_step("generate"):
+                    progress = (
+                        {"phase": "route-load"}
+                        if config["scope_id"] == FORMAT_CONTROL_SCOPE_ID
+                        else None
+                    )
+                    with _sample_step("generate", progress=progress):
                         sample = {
                             "fixture_sha256": config["fixture_sha256"],
                             "probe": _generate(
                                 case, output, bootstrap, qualification,
-                                format_controls=(
-                                    config["scope_id"] == FORMAT_CONTROL_SCOPE_ID
-                                ),
+                                progress=progress,
                             ),
                         }
     finally:
