@@ -117,13 +117,15 @@ class CompositionTests(unittest.TestCase):
         return value
 
     def attach(self, dialog, controller, qt_widgets, *, minimum_radius_mm,
-               choose_b8_heel_model, choose_b8_heel_closure_model):
+               choose_b8_heel_model, choose_b8_heel_closure_model,
+               choose_b8_closure_folder):
         self.attachments.append((dialog, controller, qt_widgets,
                                  minimum_radius_mm))
         dialog._tracktemplate_rea_panel = types.SimpleNamespace(
             controller=controller,
             choose_b8_heel_model=choose_b8_heel_model,
             choose_b8_heel_closure_model=choose_b8_heel_closure_model,
+            choose_b8_closure_folder=choose_b8_closure_folder,
         )
 
     def invoke(self):
@@ -175,11 +177,15 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(self.attachments[0][2:], (self.qt, 600.0))
         self.assertTrue(callable(controller.b8_heel_preview))
         self.assertTrue(callable(controller.b8_heel_closure_preview))
+        self.assertTrue(callable(controller.b8_closure_batch_preview))
         self.assertTrue(callable(
             manager._tracktemplate_rea_panel.choose_b8_heel_model,
         ))
         self.assertTrue(callable(
             manager._tracktemplate_rea_panel.choose_b8_heel_closure_model,
+        ))
+        self.assertTrue(callable(
+            manager._tracktemplate_rea_panel.choose_b8_closure_folder,
         ))
         scene = self.scene_factory("REA-1", (
             ("R1", "rails", ((0.0, 1.0, 0.0), (2.0, 3.0, 0.0))),

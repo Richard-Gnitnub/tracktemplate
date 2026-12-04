@@ -32,7 +32,7 @@ class ReaTrackworkEditorController:
 
     def __init__(self, document, workflow, *, read_records, read_hosts,
                  active_document, new_entity_id, b8_heel_preview=None,
-                 b8_heel_closure_preview=None):
+                 b8_heel_closure_preview=None, b8_closure_batch_preview=None):
         if not all(callable(port) for port in (
             read_records, read_hosts, active_document, new_entity_id,
         )) or not all(callable(getattr(workflow, name, None))
@@ -43,6 +43,9 @@ class ReaTrackworkEditorController:
         if (b8_heel_closure_preview is not None
                 and not callable(b8_heel_closure_preview)):
             raise TypeError("The B8 S11–T1 preview port must be callable.")
+        if (b8_closure_batch_preview is not None
+                and not callable(b8_closure_batch_preview)):
+            raise TypeError("The B8 T2–T10 preview port must be callable.")
         self.document = document
         self.workflow = workflow
         self._read_records = read_records
@@ -51,6 +54,7 @@ class ReaTrackworkEditorController:
         self._new_entity_id = new_entity_id
         self._b8_heel_preview = b8_heel_preview
         self._b8_heel_closure_preview = b8_heel_closure_preview
+        self._b8_closure_batch_preview = b8_closure_batch_preview
         self.records = ()
         self.hosts = ()
         self.cancel_edit()
@@ -199,6 +203,11 @@ class ReaTrackworkEditorController:
             entity_id, self.workflow.can_preview_b8_heel_closure_chairs,
         )
 
+    def can_preview_b8_closure_batch_chairs(self, entity_id):
+        return self._b8_closure_batch_preview is not None and self._can_preview(
+            entity_id, self.workflow.can_preview_b8_heel_closure_chairs,
+        )
+
     def _can_preview(self, entity_id, can_preview):
         return any(
             intent.entity_id == entity_id and can_preview(intent)
@@ -221,6 +230,15 @@ class ReaTrackworkEditorController:
             self.document, obj, model_path, self._b8_heel_closure_preview,
         )
 
+    def preview_b8_closure_batch_chairs(self, entity_id, folder):
+        """Preview T2–T10 using the current saved turnout."""
+        obj = self._b8_preview_record(
+            entity_id, self.can_preview_b8_closure_batch_chairs,
+        )
+        return self.workflow.preview_b8_closure_batch_chairs(
+            self.document, obj, folder, self._b8_closure_batch_preview,
+        )
+
     def _b8_preview_record(self, entity_id, can_preview):
         if not can_preview(entity_id):
             raise ValueError("Select a left-hand facing Normal B8 turnout.")
@@ -234,12 +252,13 @@ class ReaTrackworkEditorPanel:
 
     def __init__(self, controller, qt_widgets, parent=None, *,
                  minimum_radius_mm, choose_b8_heel_model=None,
-                 choose_b8_heel_closure_model=None):
+                 choose_b8_heel_closure_model=None, choose_b8_closure_folder=None):
         self.controller = controller
         self.last_result = None
         self.last_error = None
         self._choose_b8_heel_model = choose_b8_heel_model
         self._choose_b8_heel_closure_model = choose_b8_heel_closure_model
+        self._choose_b8_closure_folder = choose_b8_closure_folder
         self._available = False
         self._loaded_numbers = {}
         self.widget = qt_widgets.QWidget(parent)
@@ -355,6 +374,18 @@ class ReaTrackworkEditorPanel:
                 self._on_preview_b8_heel_closure,
             )
             layout.addWidget(self.preview_b8_heel_closure_button)
+        self.preview_b8_closure_batch_button = None
+        if choose_b8_closure_folder is not None:
+            self.preview_b8_closure_batch_button = qt_widgets.QPushButton(
+                "Preview B8 T2–T10 chairs",
+            )
+            self.preview_b8_closure_batch_button.setObjectName(
+                "TrackTemplateReaPreviewB8ClosureBatch",
+            )
+            self.preview_b8_closure_batch_button.clicked.connect(
+                self._on_preview_b8_closure_batch,
+            )
+            layout.addWidget(self.preview_b8_closure_batch_button)
         self.records_combo.currentIndexChanged.connect(
             self._update_b8_heel_actions,
         )
@@ -422,6 +453,12 @@ class ReaTrackworkEditorPanel:
         if self.preview_b8_heel_closure_button is not None:
             self.preview_b8_heel_closure_button.setEnabled(
                 available and self.controller.can_preview_b8_heel_closure_chairs(
+                    entity_id,
+                ),
+            )
+        if self.preview_b8_closure_batch_button is not None:
+            self.preview_b8_closure_batch_button.setEnabled(
+                available and self.controller.can_preview_b8_closure_batch_chairs(
                     entity_id,
                 ),
             )
@@ -634,6 +671,13 @@ class ReaTrackworkEditorPanel:
             "Opened the S11–T1 chair preview.",
         )
 
+    def _on_preview_b8_closure_batch(self, _checked=False):
+        self._run_b8_preview(
+            self._choose_b8_closure_folder,
+            self.controller.preview_b8_closure_batch_chairs,
+            "Opened the T2–T10 chair preview.",
+        )
+
     def _run_b8_preview(self, choose_model, preview, success_text):
         entity_id = self.records_combo.currentData()
         try:
@@ -648,7 +692,8 @@ class ReaTrackworkEditorPanel:
 
 def attach_rea_trackwork_panel(dialog, controller, qt_widgets, *,
                               minimum_radius_mm, choose_b8_heel_model=None,
-                              choose_b8_heel_closure_model=None):
+                              choose_b8_heel_closure_model=None,
+                              choose_b8_closure_folder=None):
     """Append one source QWidget tab without replacing inherited callbacks."""
     if dialog.doc is not controller.document:
         raise ValueError("The REA panel and manager must use one document.")
@@ -661,6 +706,7 @@ def attach_rea_trackwork_panel(dialog, controller, qt_widgets, *,
         controller, qt_widgets, dialog, minimum_radius_mm=minimum_radius_mm,
         choose_b8_heel_model=choose_b8_heel_model,
         choose_b8_heel_closure_model=choose_b8_heel_closure_model,
+        choose_b8_closure_folder=choose_b8_closure_folder,
     )
     dialog.mode_tabs.addTab(panel.scroll_area, "REA B/C")
     dialog._tracktemplate_rea_panel = panel

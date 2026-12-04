@@ -17,6 +17,7 @@ from tracktemplate.application.rea_turnout_state import (
     rea_trackwork_intent_to_json,
 )
 from tracktemplate.compatibility.b8_heel_closure import (
+    prepare_b8_closure_batch_placements,
     prepare_b8_heel_closure_placements,
 )
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
@@ -578,6 +579,18 @@ class ReaTrackworkWorkflow:
         )
         verify_source()
         return renderer(model_path, road, placements, verify_source)
+
+    def preview_b8_closure_batch_chairs(self, document, obj, folder, renderer):
+        """Place the T2–T10 chairs against the current turnout guides."""
+        road, intent, host, verify_source = self._prepare_b8_heel_preview(
+            document, obj, self.can_preview_b8_heel_closure_chairs,
+            "select a left-hand facing Normal B8 turnout",
+        )
+        placements = prepare_b8_closure_batch_placements(
+            self.module, road, intent, self.module.turnout_host_alignment(host),
+        )
+        verify_source()
+        return renderer(folder, road, placements, verify_source)
 
     def _prepare_b8_heel_preview(self, document, obj, can_preview, message):
         intent = next((value for item, value in source_records(document)

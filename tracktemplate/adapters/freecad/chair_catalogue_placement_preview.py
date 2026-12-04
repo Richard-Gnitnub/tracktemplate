@@ -11,6 +11,7 @@ import math
 import Part
 
 from tracktemplate.adapters.freecad.chair_catalogue_preview import (
+    _PLACEMENT_SERIALISATION_ROUNDOFF,
     _component_colour,
     _import_components,
     _measure_shape,
@@ -1275,7 +1276,8 @@ def _prepare_catalogue_family(
     catalogue_path, placements, context_shapes, source_receipt,
     *, family, placement_type, model_sha256, source_names,
     run="basic-04", source_context="fixed-basic-source-context",
-    prepared_selection=None, source_handing="RH",
+    prepared_selection=None, source_handing="RH", verify_rigid_reuse=False,
+    derive_component=None,
 ):
     """Prepare one fixed assembly without creating a document.
 
@@ -1289,6 +1291,13 @@ def _prepare_catalogue_family(
             "source handing must be RH or LH")
     require(source_handing == "RH" or placement_type is SingleRailPlacement,
             "LH source handing requires single-rail component frames")
+    if verify_rigid_reuse:
+        require(prepared_selection is not None and source_handing == "LH"
+                and placement_type is SingleRailPlacement,
+                "rigid reuse requires a reviewed LH single-rail selection")
+    if derive_component is not None:
+        require(verify_rigid_reuse and callable(derive_component),
+                "derived components require a reviewed rigid selection")
     if placement_type is SingleRailPlacement:
         placements = prepare_single_rail_placements(placements)
         require(all(value.family == family for value in placements),
@@ -1326,6 +1335,13 @@ def _prepare_catalogue_family(
         for item in components
     )
 
+    def verify_copy(actual, expected):
+        if verify_rigid_reuse:
+            require(_same_presented_shape(actual, expected),
+                    "rigid copy geometry, orientation or placement changed")
+        else:
+            _verify_component(actual, expected, family=family)
+
     def prepare_layers():
         all_shapes, all_measurements = _import_components(prepared)
         require(len(all_shapes) == len(all_measurements)
@@ -1337,13 +1353,29 @@ def _prepare_catalogue_family(
                 prepared.components, all_shapes, all_measurements,
             ) if component.name != "display_rail"
         )
-        prototypes = tuple(shape for _item, shape, _measured in admitted)
-        original_metrics = tuple(_prototype_state(shape, family=family)
-                                 for shape in prototypes)
         prototype_records = tuple(
             dict(measured, **_source_identity(prepared, component))
             for component, _shape, measured in admitted
         )
+        derivations = {}
+        if derive_component is not None:
+            derived = []
+            for component, source, measured in admitted:
+                shape, evidence = derive_component(component, source, measured)
+                if evidence is None:
+                    require(shape is source, "component changed without evidence")
+                else:
+                    require(shape is not source and not shape.isPartner(source),
+                            "derived component shares the original geometry")
+                    check = _measure_shape(shape, full_check=True)
+                    require(check["solid_count"] == measured["solid_count"],
+                            "derived component solid inventory changed")
+                    derivations[component.name] = evidence
+                derived.append((component, shape, measured))
+            admitted = tuple(derived)
+        prototypes = tuple(shape for _item, shape, _measured in admitted)
+        original_metrics = tuple(_prototype_state(shape, family=family)
+                                 for shape in prototypes)
         by_component = [[] for _item in components]
         placed_records = []
         for placement in placements:
@@ -1366,14 +1398,32 @@ def _prepare_catalogue_family(
                 # The shallow wrapper shares native geometry, not its location.
                 # The B-rep already contains each fitting's local placement.
                 shape = Part.Shape(prototype)
-                shape.Placement = component_rigid.multiply(prototype.Placement)
+                target = component_rigid.multiply(prototype.Placement)
+                shape.Placement = target
                 require(shape.isPartner(prototype)
                         and shape.Orientation == prototype.Orientation,
                         "rigid placement changed native geometry")
-                measured = _measure_shape(shape)
-                require(all(measured[key] == original_metrics[index][key]
-                            for key in _DISCRETE_FIELDS),
-                        "rigid placement changed component invariants")
+                if verify_rigid_reuse:
+                    # An exact native partner at the expected proper rigid
+                    # location retains the fully checked prototype's solids.
+                    matrix = tuple(shape.Placement.toMatrix().A)
+                    intended = tuple(target.toMatrix().A)
+                    box = shape.BoundBox
+                    bounds = (box.XMin, box.YMin, box.ZMin,
+                              box.XMax, box.YMax, box.ZMax)
+                    require(all(map(math.isfinite,
+                                    (*bounds, *matrix, *intended)))
+                            and max(abs(a - b) for a, b in zip(
+                                matrix, intended,
+                            )) <= _PLACEMENT_SERIALISATION_ROUNDOFF,
+                            "rigid occurrence location differs")
+                    measured = dict(original_metrics[index], bounds_mm=bounds,
+                                    placement_matrix=matrix)
+                else:
+                    measured = _measure_shape(shape)
+                    require(all(measured[key] == original_metrics[index][key]
+                                for key in _DISCRETE_FIELDS),
+                            "rigid placement changed component invariants")
                 measurements.append(dict(
                     measured, **_source_identity(prepared, component),
                     placement_identity=(placement.position_id,
@@ -1397,14 +1447,22 @@ def _prepare_catalogue_family(
                 "components": measurements,
             })
         compounds = []
-        for expected in by_component:
+        measured_compounds = []
+        for index, expected in enumerate(by_component):
             compound = Part.makeCompound(expected)
-            _measure_shape(compound)
+            if verify_rigid_reuse:
+                measured = _measure_layer(compound)
+                require(measured["solid_count"]
+                        == len(placements) * original_metrics[index]["solid_count"],
+                        "rigid layer solid count changed")
+                measured_compounds.append(measured)
+            else:
+                _measure_shape(compound)
             children = compound.childShapes()
             require(len(children) == len(expected),
                     "component compound child count changed")
             for actual, original in zip(children, expected):
-                _verify_component(actual, original, family=family)
+                verify_copy(actual, original)
             compounds.append(compound)
         require(original_metrics == tuple(
             _prototype_state(shape, family=family) for shape in prototypes
@@ -1412,6 +1470,17 @@ def _prepare_catalogue_family(
         context = (_context_layers(context_shapes)
                    if context_shapes is not None else ())
         layers = context + tuple(compounds)
+        if verify_rigid_reuse:
+            layer_measurements = (
+                [_measure_layer(shape) for shape in context] + measured_compounds
+            )
+            layer_records = [dict(measured, name=spec[0])
+                             for spec, measured in zip(
+                                 layer_specs, layer_measurements,
+                             )]
+        else:
+            layer_records = [dict(_measure_layer(shape), name=spec[0])
+                             for spec, shape in zip(layer_specs, layers)]
         result = {
             "contract_id": (
                 f"tracktemplate.private-catalogue-{family.lower()}-placement.v1"
@@ -1446,8 +1515,7 @@ def _prepare_catalogue_family(
             "placement_count": len(placements),
             "layer_count": len(layers),
             "solid_count": sum(len(shape.Solids) for shape in compounds),
-            "layers": [dict(_measure_layer(shape), name=spec[0])
-                       for spec, shape in zip(layer_specs, layers)],
+            "layers": layer_records,
             "geometry_rebuilt": False,
             "track_placements_added": len(placements),
             "limits": [
@@ -1485,6 +1553,8 @@ def _prepare_catalogue_family(
                 ),
                 templot_global_fixing_angle_parity=False,
             )
+        if derive_component is not None:
+            result["derived_components"] = derivations
 
         def verify_layers(stored):
             require(len(stored) == len(layers), "stored layer count changed")
@@ -1497,13 +1567,13 @@ def _prepare_catalogue_family(
                             and len(actual.Edges) == len(expected.Edges),
                             "stored context is no longer the copied wires")
                     continue
-                _verify_component(actual, expected, family=family)
+                verify_copy(actual, expected)
                 children = actual.childShapes()
                 originals = by_component[index - len(context)]
                 require(len(children) == len(originals),
                         "stored component child count changed")
                 for child, original in zip(children, originals):
-                    _verify_component(child, original, family=family)
+                    verify_copy(child, original)
             require(original_metrics == tuple(
                 _prototype_state(shape, family=family) for shape in prototypes
             ), "stored placement changed a shared source component")
