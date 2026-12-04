@@ -31,7 +31,8 @@ class ReaTrackworkEditorController:
     """Keep transient form state; delegate every write and rebuild."""
 
     def __init__(self, document, workflow, *, read_records, read_hosts,
-                 active_document, new_entity_id, b8_heel_preview=None):
+                 active_document, new_entity_id, b8_heel_preview=None,
+                 b8_heel_closure_preview=None):
         if not all(callable(port) for port in (
             read_records, read_hosts, active_document, new_entity_id,
         )) or not all(callable(getattr(workflow, name, None))
@@ -39,6 +40,9 @@ class ReaTrackworkEditorController:
             raise TypeError("Complete REA editor command/read ports required.")
         if b8_heel_preview is not None and not callable(b8_heel_preview):
             raise TypeError("The B8 heel preview port must be callable.")
+        if (b8_heel_closure_preview is not None
+                and not callable(b8_heel_closure_preview)):
+            raise TypeError("The B8 S11–T1 preview port must be callable.")
         self.document = document
         self.workflow = workflow
         self._read_records = read_records
@@ -46,6 +50,7 @@ class ReaTrackworkEditorController:
         self._active_document = active_document
         self._new_entity_id = new_entity_id
         self._b8_heel_preview = b8_heel_preview
+        self._b8_heel_closure_preview = b8_heel_closure_preview
         self.records = ()
         self.hosts = ()
         self.cancel_edit()
@@ -183,32 +188,58 @@ class ReaTrackworkEditorController:
     def can_preview_b8_heel_chairs(self, entity_id):
         if self._b8_heel_preview is None:
             return False
+        return self._can_preview(
+            entity_id, self.workflow.can_preview_b8_heel_chairs,
+        )
+
+    def can_preview_b8_heel_closure_chairs(self, entity_id):
+        if self._b8_heel_closure_preview is None:
+            return False
+        return self._can_preview(
+            entity_id, self.workflow.can_preview_b8_heel_closure_chairs,
+        )
+
+    def _can_preview(self, entity_id, can_preview):
         return any(
-            intent.entity_id == entity_id
-            and self.workflow.can_preview_b8_heel_chairs(intent)
+            intent.entity_id == entity_id and can_preview(intent)
             for _obj, intent in self.records
         )
 
     def preview_b8_heel_chairs(self, entity_id, model_path):
         """Preview the reviewed chairs against the current saved record."""
-        if not self.can_preview_b8_heel_chairs(entity_id):
-            raise ValueError("Select a left-hand facing Normal B8 turnout.")
-        obj, intent = self._record(entity_id)
-        self._selected_hosts(intent.host_names)
+        obj = self._b8_preview_record(entity_id, self.can_preview_b8_heel_chairs)
         return self.workflow.preview_b8_heel_chairs(
             self.document, obj, model_path, self._b8_heel_preview,
         )
+
+    def preview_b8_heel_closure_chairs(self, entity_id, model_path):
+        """Preview S11 and T1 using the current saved turnout."""
+        obj = self._b8_preview_record(
+            entity_id, self.can_preview_b8_heel_closure_chairs,
+        )
+        return self.workflow.preview_b8_heel_closure_chairs(
+            self.document, obj, model_path, self._b8_heel_closure_preview,
+        )
+
+    def _b8_preview_record(self, entity_id, can_preview):
+        if not can_preview(entity_id):
+            raise ValueError("Select a left-hand facing Normal B8 turnout.")
+        obj, intent = self._record(entity_id)
+        self._selected_hosts(intent.host_names)
+        return obj
 
 
 class ReaTrackworkEditorPanel:
     """Injected QWidget controls; form changes do not generate geometry."""
 
     def __init__(self, controller, qt_widgets, parent=None, *,
-                 minimum_radius_mm, choose_b8_heel_model=None):
+                 minimum_radius_mm, choose_b8_heel_model=None,
+                 choose_b8_heel_closure_model=None):
         self.controller = controller
         self.last_result = None
         self.last_error = None
         self._choose_b8_heel_model = choose_b8_heel_model
+        self._choose_b8_heel_closure_model = choose_b8_heel_closure_model
         self._available = False
         self._loaded_numbers = {}
         self.widget = qt_widgets.QWidget(parent)
@@ -311,10 +342,22 @@ class ReaTrackworkEditorPanel:
             self.preview_b8_heel_button.clicked.connect(
                 self._on_preview_b8_heel,
             )
-            self.records_combo.currentIndexChanged.connect(
-                self._update_b8_heel_action,
-            )
             layout.addWidget(self.preview_b8_heel_button)
+        self.preview_b8_heel_closure_button = None
+        if choose_b8_heel_closure_model is not None:
+            self.preview_b8_heel_closure_button = qt_widgets.QPushButton(
+                "Preview B8 S11–T1 chairs",
+            )
+            self.preview_b8_heel_closure_button.setObjectName(
+                "TrackTemplateReaPreviewB8HeelClosure",
+            )
+            self.preview_b8_heel_closure_button.clicked.connect(
+                self._on_preview_b8_heel_closure,
+            )
+            layout.addWidget(self.preview_b8_heel_closure_button)
+        self.records_combo.currentIndexChanged.connect(
+            self._update_b8_heel_actions,
+        )
         for name, widget in (
             ("Kind", self.kind_combo), ("Size", self.size_combo),
             ("Ratio", self.ratio_edit), ("Chainage", self.chainage_edit),
@@ -367,14 +410,19 @@ class ReaTrackworkEditorPanel:
         self.create_button.setEnabled(self._available and not editing)
         self.apply_button.setEnabled(self._available and editing)
         self.cancel_button.setEnabled(editing)
-        self._update_b8_heel_action()
+        self._update_b8_heel_actions()
 
-    def _update_b8_heel_action(self, _index=None):
+    def _update_b8_heel_actions(self, _index=None):
+        available = self._available and self.controller.editing_intent is None
+        entity_id = self.records_combo.currentData()
         if self.preview_b8_heel_button is not None:
             self.preview_b8_heel_button.setEnabled(
-                self._available and self.controller.editing_intent is None
-                and self.controller.can_preview_b8_heel_chairs(
-                    self.records_combo.currentData(),
+                available and self.controller.can_preview_b8_heel_chairs(entity_id),
+            )
+        if self.preview_b8_heel_closure_button is not None:
+            self.preview_b8_heel_closure_button.setEnabled(
+                available and self.controller.can_preview_b8_heel_closure_chairs(
+                    entity_id,
                 ),
             )
 
@@ -428,7 +476,7 @@ class ReaTrackworkEditorPanel:
             for button in (self.create_button, self.apply_button,
                            self.edit_button, self.rebuild_button):
                 button.setEnabled(False)
-            self._update_b8_heel_action()
+            self._update_b8_heel_actions()
 
     def _number(self, name, widget):
         text = widget.text().strip()
@@ -574,21 +622,33 @@ class ReaTrackworkEditorPanel:
             self._report_error(error)
 
     def _on_preview_b8_heel(self, _checked=False):
+        self._run_b8_preview(
+            self._choose_b8_heel_model, self.controller.preview_b8_heel_chairs,
+            "Opened the S9–S10 chair preview.",
+        )
+
+    def _on_preview_b8_heel_closure(self, _checked=False):
+        self._run_b8_preview(
+            self._choose_b8_heel_closure_model,
+            self.controller.preview_b8_heel_closure_chairs,
+            "Opened the S11–T1 chair preview.",
+        )
+
+    def _run_b8_preview(self, choose_model, preview, success_text):
         entity_id = self.records_combo.currentData()
         try:
-            model_path = self._choose_b8_heel_model()
+            model_path = choose_model()
             if model_path:
-                self.last_result = self.controller.preview_b8_heel_chairs(
-                    entity_id, model_path,
-                )
+                self.last_result = preview(entity_id, model_path)
                 self.last_error = None
-                self.status_label.setText("Opened the S9–S10 chair preview.")
+                self.status_label.setText(success_text)
         except (TypeError, ValueError, RuntimeError, OSError) as error:
             self._report_error(error)
 
 
 def attach_rea_trackwork_panel(dialog, controller, qt_widgets, *,
-                              minimum_radius_mm, choose_b8_heel_model=None):
+                              minimum_radius_mm, choose_b8_heel_model=None,
+                              choose_b8_heel_closure_model=None):
     """Append one source QWidget tab without replacing inherited callbacks."""
     if dialog.doc is not controller.document:
         raise ValueError("The REA panel and manager must use one document.")
@@ -600,6 +660,7 @@ def attach_rea_trackwork_panel(dialog, controller, qt_widgets, *,
     panel = ReaTrackworkEditorPanel(
         controller, qt_widgets, dialog, minimum_radius_mm=minimum_radius_mm,
         choose_b8_heel_model=choose_b8_heel_model,
+        choose_b8_heel_closure_model=choose_b8_heel_closure_model,
     )
     dialog.mode_tabs.addTab(panel.scroll_area, "REA B/C")
     dialog._tracktemplate_rea_panel = panel
