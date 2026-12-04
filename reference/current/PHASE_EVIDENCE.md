@@ -5146,3 +5146,22 @@ The independent review and independent preservation gave PASS results for each t
 
 The [initial result `46919426686`](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/46919426686)
 keeps its `INCOMPLETE` status. The project keeps its evidence and independent reviews.
+
+## Core Generate format controls
+
+In the `Core Generate` window, the user can select one type of export file.
+When the user selects a type, the other check boxes become unavailable.
+When the user selects the same check box again, the window shows no selection.
+The user can then select any available type.
+
+If the settings select only one type and that type is available, the
+window keeps the selection. The window shows no selection for new settings,
+settings with more than one selected type, or settings with an unavailable
+selected type. If export is off, the user can make the model without output
+files. If export is on, the user must select one type.
+
+One operation makes the selected output files and the dependency JSON file
+available together. The CSV file stays optional. The tests without FreeCAD
+give `PASS` results. One check on GitHub is necessary for the controls and
+one DXF export (see the [validation policy](../VALIDATION.md#validation-execution-location)).
+Each measurement is for its recorded test. Exit 9B-6 stays Pending.

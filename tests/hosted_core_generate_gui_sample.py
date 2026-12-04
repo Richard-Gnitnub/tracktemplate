@@ -20,8 +20,18 @@ ROOT = Path(__file__).resolve().parents[1]
 PROBES = ROOT / "tools/freecad_bridge/probes"
 COMPATIBILITY_CONTRACT = ROOT / "reference/contracts/phase1-compatibility.json"
 SCOPE_ID = "9B-6-core-generate-single-format"
+FORMAT_CONTROL_SCOPE_ID = "core-generate-format-controls"
 HOST_PROFILE_ID = "linux-x86_64-flatpak-freecad-1.1.4-9b6-core-generate"
 ORDER = ("fixture", "dxf", "svg", "stl", "step")
+FORMAT_CONTROL_ORDER = ("fixture", "dxf")
+FORMAT_CONTROL_CHECKS = {
+    "fresh_none_selected",
+    "selection_disables_other_formats",
+    "clearing_restores_exporter_availability",
+    "zero_selection_disables_export",
+    "disabled_exporter_stays_unavailable",
+    "selected_dxf_for_generate",
+}
 SUCCESS = "TRACKTEMPLATE_CORE_GENERATE_SAMPLE_PASSED"
 FAILURE = "TRACKTEMPLATE_CORE_GENERATE_SAMPLE_ERROR="
 FIXTURE_SEMANTIC_SHA256 = (
@@ -97,8 +107,13 @@ def _inputs(config_path, config_sha256):
         and config.keys() == CONFIG_KEYS
         and type(config["schema_version"]) is int
         and config["schema_version"] == 1
-        and config["scope_id"] == SCOPE_ID
-        and config["case"] in ORDER
+        and (
+            (config["scope_id"] == SCOPE_ID and config["case"] in ORDER)
+            or (
+                config["scope_id"] == FORMAT_CONTROL_SCOPE_ID
+                and config["case"] in FORMAT_CONTROL_ORDER
+            )
+        )
         and _matches(config["source_commit"], "[0-9a-f]{40}")
         and _matches(config["run_id"], "[1-9][0-9]*"),
         "Sample configuration is outside the approved scope",
@@ -233,7 +248,7 @@ def _build_fixture(app, output):
     }
 
 
-def _generate(case, output, bootstrap, qualification):
+def _generate(case, output, bootstrap, qualification, *, format_controls=False):
     from tools.core_generate_baseline import validate_probe
 
     def require_scoped_runtime(contract_path, record=None):
@@ -266,6 +281,7 @@ def _generate(case, output, bootstrap, qualification):
         TRACKTEMPLATE_BASELINE_DIRECTORY=str(output),
         TRACKTEMPLATE_BASELINE_FORMAT=case,
         TRACKTEMPLATE_BASELINE_HOST_PROFILE=HOST_PROFILE_ID,
+        TRACKTEMPLATE_VERIFY_FORMAT_CONTROLS=format_controls,
     )
     runpy.run_path(
         str(PROBES / "core_generate_baseline.py"), init_globals=probe_globals,
@@ -321,6 +337,9 @@ def _run(config_path, config_sha256, app, gui, qtgui, qtwidgets):
                             "fixture_sha256": config["fixture_sha256"],
                             "probe": _generate(
                                 case, output, bootstrap, qualification,
+                                format_controls=(
+                                    config["scope_id"] == FORMAT_CONTROL_SCOPE_ID
+                                ),
                             ),
                         }
     finally:

@@ -96,7 +96,95 @@ def _restore_preferences(group, snapshot):
         _restore_preferences(group.GetGroup(name), child)
 
 
-def _configure(dialog, module, parent, *, export_format=None):
+def _verify_format_controls(dialog, module):
+    """Exercise the live format checkboxes through their Qt click signals."""
+    boxes = dialog.production_format_boxes
+    export_box = dialog.production_export_enabled_box
+    capabilities = dialog._exporter_capabilities
+    available = {
+        name for name in boxes
+        if capabilities.get(name, {}).get("available")
+    }
+    dxf = boxes["dxf"]
+
+    def enabled_formats():
+        return {name for name, box in boxes.items() if box.isEnabled()}
+
+    def selected_formats():
+        return {name for name, box in boxes.items() if box.isChecked()}
+
+    _require(not selected_formats(), "The dialog already selected a format")
+    _require("dxf" in available and available - {"dxf"},
+             "DXF and a second exporter are required for the control check")
+    if not export_box.isChecked():
+        export_box.click()
+    _require(export_box.isChecked() and enabled_formats() == available,
+             "Enabling export did not expose the available formats")
+
+    dxf.click()
+    _require(selected_formats() == enabled_formats() == {"dxf"},
+             "Picking DXF did not disable the other formats")
+    dxf.click()
+    _require(not selected_formats() and enabled_formats() == available,
+             "Clearing DXF did not restore the available formats")
+    empty_request = dialog.values()[15]
+    _require(empty_request["enabled"] is True
+             and not any(empty_request["formats"].values()),
+             "Clearing DXF changed the export switch or left a format")
+    try:
+        module.validate_production_export_request(empty_request, capabilities)
+    except ValueError as error:
+        if str(error) != "Select at least one available production export format.":
+            raise
+    else:
+        raise RuntimeError("The export request accepted zero formats")
+
+    unavailable = set(boxes) - available
+    # Exercise the live capability gate even when this pinned host has every
+    # exporter. Restore the exact runtime capabilities before Generate.
+    if not unavailable:
+        unavailable = {min(available - {"dxf"})}
+        missing, = unavailable
+        dialog._exporter_capabilities = {
+            **capabilities, missing: {**capabilities[missing], "available": False},
+        }
+    try:
+        export_box.click()
+        _require(not export_box.isChecked() and not enabled_formats(),
+                 "Turning export off left format controls enabled")
+        _require(dialog.values()[15]["enabled"] is False,
+                 "The export request remained enabled")
+        export_box.click()
+        _require(export_box.isChecked()
+                 and enabled_formats() == available - unavailable,
+                 "The unavailable exporter was enabled")
+        for name in unavailable:
+            boxes[name].click()
+        _require(not selected_formats(), "An unavailable format was selected")
+    finally:
+        if dialog._exporter_capabilities is not capabilities:
+            dialog._exporter_capabilities = capabilities
+            if export_box.isChecked():
+                export_box.click()
+            export_box.click()
+
+    _require(export_box.isChecked() and enabled_formats() == available,
+             "The original exporter availability was not restored")
+    dxf.click()
+    _require(selected_formats() == enabled_formats() == {"dxf"},
+             "The export dialog did not retain only DXF for Generate")
+    return {
+        "fresh_none_selected": True,
+        "selection_disables_other_formats": True,
+        "clearing_restores_exporter_availability": True,
+        "zero_selection_disables_export": True,
+        "disabled_exporter_stays_unavailable": True,
+        "selected_dxf_for_generate": True,
+    }
+
+
+def _configure(dialog, module, parent, *, export_format=None,
+               format_controls=None):
     dialog.transition_box.setValue(600.0)
     dialog.radius_box.setValue(600.0)
     dialog.angle_box.setValue(90.0)
@@ -109,7 +197,8 @@ def _configure(dialog, module, parent, *, export_format=None):
     index = dialog.output_mode_box.findText(module.OUTPUT_REPLACE)
     _require(index >= 0, "Replace output choice is absent")
     dialog.output_mode_box.setCurrentIndex(index)
-    dialog.production_export_enabled_box.setChecked(True)
+    if format_controls is None:
+        dialog.production_export_enabled_box.setChecked(True)
     dialog.production_export_directory_box.setText(str(parent))
     for box in (
         dialog.production_include_role_box,
@@ -124,12 +213,15 @@ def _configure(dialog, module, parent, *, export_format=None):
     csv_enabled = export_format is None
     dialog.production_manifest_box.setChecked(csv_enabled)
     selected = format_selection(export_format)
-    for name, enabled in selected.items():
-        box = dialog.production_format_boxes[name]
-        _require(not enabled or box.isEnabled(),
-                 "Exporter is unavailable: " + name)
-        box.setChecked(enabled)
-    dialog._update_production_export_controls()
+    if format_controls is None:
+        for name, enabled in selected.items():
+            box = dialog.production_format_boxes[name]
+            _require(not enabled or box.isEnabled(),
+                     "Exporter is unavailable: " + name)
+            box.setChecked(enabled)
+        dialog._update_production_export_controls()
+    else:
+        format_controls.update(_verify_format_controls(dialog, module))
     values = dialog.values()
     _require(values[5] == [], "Straight routes are enabled")
     _require(values[7] and not any(item.get("enabled") for item in values[7]),
@@ -155,7 +247,8 @@ def _configure(dialog, module, parent, *, export_format=None):
     return copy.deepcopy(production)
 
 
-def _measure_action(module, document, parent, action, *, export_format=None):
+def _measure_action(module, document, parent, action, *, export_format=None,
+                    format_controls=None):
     file_count = (
         len(payload_filenames(export_format)) + 1
         if export_format is not None else EXPECTED_TASK_COUNT + 2
@@ -173,6 +266,7 @@ def _measure_action(module, document, parent, action, *, export_format=None):
                     seen.add(id(widget))
                     state["inputs"].append(_configure(
                         widget, module, parent, export_format=export_format,
+                        format_controls=format_controls,
                     ))
                     widget.accept()
                 elif isinstance(widget, QtWidgets.QMessageBox):
@@ -315,6 +409,9 @@ def _run():
     root = Path(globals()["_PHASE3_REPOSITORY_ROOT"])
     run_directory = Path(globals()["TRACKTEMPLATE_BASELINE_DIRECTORY"])
     export_format = globals().get("TRACKTEMPLATE_BASELINE_FORMAT")
+    verify_format_controls = (
+        globals().get("TRACKTEMPLATE_VERIFY_FORMAT_CONTROLS") is True
+    )
     single = export_format is not None
     payload_count = (
         len(payload_filenames(export_format)) if single else EXPECTED_TASK_COUNT
@@ -337,6 +434,8 @@ def _run():
         and globals().get("TRACKTEMPLATE_BASELINE_HOST_PROFILE") == host
     )
     _require(host == HOST_PROFILE_ID or hosted, "Unexpected qualified host profile")
+    _require(not verify_format_controls or (hosted and export_format == "dxf"),
+             "The format control proof requires the hosted DXF case")
     spec = importlib.util.spec_from_file_location(
         "core_generate_baseline_witness",
         root / "tests/freecad_validate_core_export_atomic.py",
@@ -365,6 +464,15 @@ def _run():
     if single:
         report.update(profile_id=FORMAT_PROFILE, export_format=export_format)
         report["limitations"][3] = "One measured action in each fresh process."
+    format_controls = {} if verify_format_controls else None
+    if verify_format_controls:
+        report["format_controls"] = format_controls
+        report["measurement_boundary"] = (
+            "functional format selection and Generate"
+        )
+        report["limitations"] = [
+            "Timing fields are outside the scope of this functional GUI check."
+        ]
     try:
         ordinary_track_snapshot(module, document, enforce_expected_hash=False,
                                 expected_macro_version="10.2A8A7B15")
@@ -388,6 +496,7 @@ def _run():
             children = set(parent.iterdir())
             _measure_action(
                 module, document, parent, action, export_format=export_format,
+                format_controls=format_controls,
             )
             additions = set(parent.iterdir()) - children
             _require(len(additions) == 1 and next(iter(additions)).is_dir(),
