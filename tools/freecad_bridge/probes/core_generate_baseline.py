@@ -1,4 +1,4 @@
-"""Measure three actual Core Generate actions in a copied GUI document.
+"""Measure actual Core Generate actions in a copied GUI document.
 
 This probe requires the normal modular composition loader. Dialog setup
 and polling belong to the measured action; deep checks and capture do not.
@@ -11,6 +11,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import sys
 import time
@@ -20,6 +21,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide6 import QtCore, QtWidgets
 
+from tools.core_generate_baseline import FORMAT_PROFILE, FORMAT_SENTINEL, LABELS
 from tools.freecad_bridge.freecad_export_metrics import format_export_metrics
 from tools.freecad_bridge.ordinary_track_edit_recipe import (
     normalise_version_migration_snapshot,
@@ -28,12 +30,13 @@ from tools.freecad_bridge.ordinary_track_export_recipe import (
     EXPECTED_EXPORT_FILENAMES,
     EXPECTED_EXPORT_METRICS_SHA256,
     EXPECTED_TASK_COUNT,
-    EXPORT_FORMATS,
     compare_create_time_document_to_base,
     create_time_export_document_snapshot,
     export_directory_snapshot,
     export_variant_snapshot,
     format_metrics_sha256,
+    format_selection,
+    payload_filenames,
     validate_export_snapshot,
 )
 from tools.freecad_bridge.ordinary_track_recipe import (
@@ -48,6 +51,7 @@ PROFILE_ID = "phase9b-core-generate-diagnostic-v1"
 HOST_PROFILE_ID = (
     "linux-x86_64-flatpak-freecad-1.1.4-py3.13.15-qt6.11.2-coin4.0.10"
 )
+HOSTED_FORMAT_PROFILE_ID = "linux-x86_64-flatpak-freecad-1.1.4-9b6-core-generate"
 SUCCESS_TEXT = "Curve and straight-track outputs created successfully"
 SENTINEL = "CORE_GENERATE_BASELINE_PASS"
 
@@ -92,7 +96,7 @@ def _restore_preferences(group, snapshot):
         _restore_preferences(group.GetGroup(name), child)
 
 
-def _configure(dialog, module, parent):
+def _configure(dialog, module, parent, *, export_format=None):
     dialog.transition_box.setValue(600.0)
     dialog.radius_box.setValue(600.0)
     dialog.angle_box.setValue(90.0)
@@ -113,15 +117,18 @@ def _configure(dialog, module, parent):
         dialog.production_include_section_box,
         dialog.production_each_section_box,
         dialog.production_combined_box,
-        dialog.production_manifest_box,
     ):
         box.setChecked(True)
     dialog.production_overwrite_box.setChecked(False)
     dialog.production_open_directory_box.setChecked(False)
-    for name in EXPORT_FORMATS:
+    csv_enabled = export_format is None
+    dialog.production_manifest_box.setChecked(csv_enabled)
+    selected = format_selection(export_format)
+    for name, enabled in selected.items():
         box = dialog.production_format_boxes[name]
-        _require(box.isEnabled(), "Exporter is unavailable: " + name)
-        box.setChecked(True)
+        _require(not enabled or box.isEnabled(),
+                 "Exporter is unavailable: " + name)
+        box.setChecked(enabled)
     dialog._update_production_export_controls()
     values = dialog.values()
     _require(values[5] == [], "Straight routes are enabled")
@@ -133,10 +140,8 @@ def _configure(dialog, module, parent):
     _require(not dialog.production_overwrite_box.isEnabled(),
              "Expected atomic Core publication route")
     production = values[15]
-    _require(production.get("formats") == {
-        key: True for key in EXPORT_FORMATS
-    },
-             "Expected all four output formats")
+    _require(production.get("formats") == selected,
+             "Export format selection differs")
     selections = production.get("selections", {})
     _require(all(selections.get(name) is True for name in (
         "track_template_compound_2d", "track_template_compound_3d",
@@ -144,13 +149,17 @@ def _configure(dialog, module, parent):
     )), "Required output selections are absent")
     _require(production.get("output_directory") == str(parent)
              and production.get("enabled") is True
-             and production.get("create_manifest") is True
+             and production.get("create_manifest") is csv_enabled
              and production.get("open_output_directory") is False,
              "Production configuration differs")
     return copy.deepcopy(production)
 
 
-def _measure_action(module, document, parent, action):
+def _measure_action(module, document, parent, action, *, export_format=None):
+    file_count = (
+        len(payload_filenames(export_format)) + 1
+        if export_format is not None else EXPECTED_TASK_COUNT + 2
+    )
     state = {"inputs": [], "replace": [], "summary": [], "success": [],
              "unexpected": [], "monitor_errors": []}
     seen = set()
@@ -162,7 +171,9 @@ def _measure_action(module, document, parent, action):
                     continue
                 if isinstance(widget, module.CurveInputDialog):
                     seen.add(id(widget))
-                    state["inputs"].append(_configure(widget, module, parent))
+                    state["inputs"].append(_configure(
+                        widget, module, parent, export_format=export_format,
+                    ))
                     widget.accept()
                 elif isinstance(widget, QtWidgets.QMessageBox):
                     seen.add(id(widget))
@@ -221,50 +232,93 @@ def _measure_action(module, document, parent, action):
     _require(all(len(state[name]) == 1 for name in
                  ("inputs", "replace", "summary", "success")),
              "Expected one input, replace, summary and success dialog")
-    _require("Successful files: 15" in state["summary"][0]["information"],
-             "Summary did not report all fifteen published files")
-    _require("15 successful files; 0 failed" in state["success"][0]["text"],
+    summary = state["summary"][0]["information"].splitlines()
+    _require(f"Successful files: {file_count}" in summary
+             and "Failed files: 0" in summary,
+             "Summary did not report the expected published file count")
+    _require(f"Production export: {file_count} successful files; 0 failed"
+             in state["success"][0]["text"],
              "Final success did not report the expected file counts")
 
 
-def _validate_outputs(module, document, child, witness):
-    snapshot = export_directory_snapshot(child)
-    expected = set(EXPECTED_EXPORT_FILENAMES) | {witness.DEPENDENCY_FILENAME}
-    _require(set(snapshot["files"]) == expected,
+def _check_format_metrics(metrics, payloads, export_format):
+    _require(set(metrics) == payloads, "Export metrics omit a selected file")
+    for item in metrics.values():
+        _require(item["format"] == export_format, "Export metric format differs")
+        if export_format == "step":
+            shape = item["shape"]
+            volume = shape["volume_mm3"]
+            _require(shape["is_valid"] and shape["solids"] > 0
+                     and math.isfinite(volume) and volume > 0,
+                     "STEP file does not contain valid solid geometry")
+        elif export_format == "stl":
+            volume = item["volume_mm3"]
+            _require(item["facets"] > 0 and item["points"] > 0
+                     and math.isfinite(volume) and volume > 0,
+                     "STL file does not contain a solid mesh")
+        else:
+            bounds = tuple(item["bounds"].values())
+            _require(bounds and all(math.isfinite(value) for value in bounds)
+                     and max(bounds) > 0, "Planar export bounds are empty or invalid")
+
+
+def _validate_outputs(module, document, child, witness, *, export_format=None):
+    single = export_format is not None
+    payloads = (
+        payload_filenames(export_format) if single
+        else set(EXPECTED_EXPORT_FILENAMES)
+    )
+    expected = payloads | {witness.DEPENDENCY_FILENAME}
+    _require({member.name for member in child.iterdir()} == expected
+             and all(member.is_file() and not member.is_symlink()
+                     and member.stat().st_size > 0 for member in child.iterdir()),
              "Published file inventory differs")
+    snapshot = export_directory_snapshot(child)
     variant = export_variant_snapshot(snapshot)
-    logical_digest = validate_export_snapshot(variant)
+    logical_digest = (
+        variant["logical_sha256"] if single else validate_export_snapshot(variant)
+    )
     metrics = format_export_metrics(module, child, variant, shape_summary)
     metrics_digest = format_metrics_sha256(metrics)
-    _require(metrics_digest == EXPECTED_EXPORT_METRICS_SHA256,
-             "Export geometry differs from the accepted fixed fixture")
-    csv_path = child / "Curve_Set_001_Export_Manifest.csv"
-    with csv_path.open(newline="", encoding="utf-8-sig") as stream:
-        rows = list(csv.DictReader(stream))
-    payload_names = set(EXPECTED_EXPORT_FILENAMES) - {csv_path.name}
-    _require({row["Full export path"] for row in rows}
-             == {str(child / name) for name in payload_names},
-             "CSV does not identify the final payload paths")
+    if single:
+        _check_format_metrics(metrics, payloads, export_format)
+    else:
+        _require(metrics_digest == EXPECTED_EXPORT_METRICS_SHA256,
+                 "Export geometry differs from the accepted fixed fixture")
+        csv_path = child / "Curve_Set_001_Export_Manifest.csv"
+        with csv_path.open(newline="", encoding="utf-8-sig") as stream:
+            rows = list(csv.DictReader(stream))
+        _require({row["Full export path"] for row in rows}
+                 == {str(child / name) for name in payloads - {csv_path.name}},
+                 "CSV does not identify the final payload paths")
     manifest_path = child / witness.DEPENDENCY_FILENAME
     manifest = json.loads(manifest_path.read_text())
     artifact_paths = [child / item["path"]
                       for item in manifest["subject"]["artifacts"]]
-    _require({path.name for path in artifact_paths}
-             == set(EXPECTED_EXPORT_FILENAMES),
+    _require(len(artifact_paths) == len(payloads)
+             and {path.name for path in artifact_paths} == payloads,
              "Dependency manifest does not cover the complete set")
     settings = module.latest_generated_settings(document)
     dependency = witness.dependency_manifest_witness(
         manifest_path, artifact_paths, settings.GeneratorVersion,
     )
-    return {"logical_output_sha256": logical_digest,
-            "export_metrics_sha256": metrics_digest,
-            "dependency_manifest": dependency}
+    result = {"logical_output_sha256": logical_digest,
+              "export_metrics_sha256": metrics_digest,
+              "dependency_manifest": dependency}
+    if single:
+        result["payload_files"] = sorted(payloads)
+    return result
 
 
 def _run():
     module = sys.modules[globals()["TRACKTEMPLATE_WORKFLOW_MODULE_NAME"]]
     root = Path(globals()["_PHASE3_REPOSITORY_ROOT"])
     run_directory = Path(globals()["TRACKTEMPLATE_BASELINE_DIRECTORY"])
+    export_format = globals().get("TRACKTEMPLATE_BASELINE_FORMAT")
+    single = export_format is not None
+    payload_count = (
+        len(payload_filenames(export_format)) if single else EXPECTED_TASK_COUNT
+    )
     _require(run_directory.is_absolute() and run_directory.is_dir(),
              "Use an absolute run directory")
     directory = run_directory / "probe"
@@ -278,7 +332,11 @@ def _run():
     routing = globals()["_PHASE3_ROUTING"]
     session = globals()["_PHASE3_SESSION"]
     host = qualification["compatibility_evaluation"]["matched_profile_id"]
-    _require(host == HOST_PROFILE_ID, "Unexpected qualified host profile")
+    hosted = (
+        single and host == HOSTED_FORMAT_PROFILE_ID
+        and globals().get("TRACKTEMPLATE_BASELINE_HOST_PROFILE") == host
+    )
+    _require(host == HOST_PROFILE_ID or hosted, "Unexpected qualified host profile")
     spec = importlib.util.spec_from_file_location(
         "core_generate_baseline_witness",
         root / "tests/freecad_validate_core_export_atomic.py",
@@ -304,6 +362,9 @@ def _run():
             "No budget, improvement, Phase6, production or exit acceptance.",
         ],
     }
+    if single:
+        report.update(profile_id=FORMAT_PROFILE, export_format=export_format)
+        report["limitations"][3] = "One measured action in each fresh process."
     try:
         ordinary_track_snapshot(module, document, enforce_expected_hash=False,
                                 expected_macro_version="10.2A8A7B15")
@@ -320,12 +381,14 @@ def _run():
             group.RemString(key)
         module._PENDING_IMPORTED_CONFIGURATION = None
         contracts = []
-        for label in ("first-generate", "same-process-regeneration-1",
-                      "same-process-regeneration-2"):
+        labels = LABELS[:1] if single else LABELS
+        for label in labels:
             action = {"label": label, "status": "incomplete"}
             report["actions"].append(action)
             children = set(parent.iterdir())
-            _measure_action(module, document, parent, action)
+            _measure_action(
+                module, document, parent, action, export_format=export_format,
+            )
             additions = set(parent.iterdir()) - children
             _require(len(additions) == 1 and next(iter(additions)).is_dir(),
                      "Generate must publish exactly one new directory")
@@ -343,11 +406,13 @@ def _run():
                 for value in (initial, after)
             ])
             contract = create_time_export_document_snapshot(
-                after, enforce_expected_hash=False,
+                after, enforce_expected_hash=False, export_format=export_format,
             )
             _require(len(document.Objects) == 9,
                      "Generated object count differs")
-            proof = _validate_outputs(module, document, child, witness)
+            proof = _validate_outputs(
+                module, document, child, witness, export_format=export_format,
+            )
             _require(dict(App.listDocuments()) == original_registry
                      and App.ActiveDocument is document,
                      "Deep validation leaked a document")
@@ -363,11 +428,13 @@ def _run():
             })
             contracts.append(digest)
             action.update(proof, status="completed", output_dir=str(child),
-                          payload_count=EXPECTED_TASK_COUNT,
+                          payload_count=payload_count,
                           output_contract_sha256=digest,
                           document_semantic_sha256=contract["semantic_sha256"],
                           previous_outputs_preserved=True)
-        _require(len(set(contracts)) == 1, "Repeated output contracts differ")
+        if not single:
+            _require(len(set(contracts)) == 1, "Repeated output contracts differ")
+            report["checks"]["repeated_contract_equal"] = True
         _require(all(module.__dict__[name] is value
                      for name, value in bindings.items()),
                  "Product routing bindings changed")
@@ -385,13 +452,13 @@ def _run():
             capture.read_bytes(),
         ).hexdigest()
         report["checks"].update(
-            repeated_contract_equal=True, previous_outputs_preserved=True,
+            previous_outputs_preserved=True,
             actual_export_geometry_verified=True,
             document_registry_preserved=True,
             routing_preserved=True, dependency_classification_verified=True,
         )
         report["status"] = "completed"
-        report["sentinel"] = SENTINEL
+        report["sentinel"] = FORMAT_SENTINEL if single else SENTINEL
     except Exception:
         report["status"] = "failed"
         report["traceback"] = traceback.format_exc()

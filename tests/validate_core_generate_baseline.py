@@ -16,6 +16,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools import core_generate_baseline as baseline  # noqa: E402
+from tools.core_generate_attribution import baseline_definitions  # noqa: E402
+from tools.freecad_bridge.ordinary_track_export_recipe import (  # noqa: E402
+    create_time_export_document_snapshot,
+    format_selection,
+    payload_filenames,
+)
 
 
 SENTINEL = "Core Generate baseline validation passed"
@@ -82,10 +88,10 @@ def _sample(index):
     }
 
 
-def _reject(label, operation):
+def _reject(label, operation, error_type=ValueError):
     try:
         operation()
-    except ValueError:
+    except error_type:
         return
     raise AssertionError("Accepted invalid diagnostic: " + label)
 
@@ -247,6 +253,177 @@ def validate_series_rejections():
                    ))
 
 
+def validate_single_format_reports():
+    expected_counts = {"dxf": 5, "svg": 5, "stl": 1, "step": 2}
+    for export_format, count in expected_counts.items():
+        payloads = sorted(payload_filenames(export_format))
+        assert len(payloads) == count
+        samples = [_sample(index) for index in range(3)]
+        for sample in samples:
+            report = sample["probe"]
+            report.update(profile_id=baseline.FORMAT_PROFILE,
+                          sentinel=baseline.FORMAT_SENTINEL,
+                          export_format=export_format)
+            report["checks"].pop("repeated_contract_equal")
+            del report["actions"][1:]
+            report["actions"][0].update(
+                payload_count=count, payload_files=payloads,
+                dependency_manifest={
+                    "artifact_count": count,
+                    "schema_and_actual_hashes_verified": True,
+                    "project_clearance_refused": True,
+                },
+            )
+        summary = baseline.summarize(samples, export_format=export_format)
+        assert tuple(summary) == ("first-generate",)
+        assert summary["first-generate"]["wall_ms"]["values"] == [
+            109.0, 101.0, 104.0,
+        ]
+        for key, value in (
+            ("payload_files", payloads + ["extra.csv"]),
+            ("payload_count", count + 1),
+            ("dependency_manifest", None),
+        ):
+            bad = copy.deepcopy(samples)
+            bad[0]["probe"]["actions"][0][key] = value
+            _reject(key, lambda: baseline.summarize(
+                bad, export_format=export_format,
+            ))
+        report = samples[0]["probe"]
+        report["actions"].append(copy.deepcopy(report["actions"][0]))
+        _reject("second action", lambda: baseline.validate_probe(
+            report, export_format=export_format,
+        ))
+        _reject("wrong format", lambda: baseline.validate_probe(
+            samples[1]["probe"], export_format="svg" if export_format == "dxf"
+            else "dxf",
+        ))
+    _reject("missing selected format", lambda: payload_filenames(None))
+    _reject("unknown selected format", lambda: format_selection("csv"))
+
+
+def _probe_definitions():
+    source = baseline.PROBE
+    namespace = {}
+    freecad_modules = {
+        name: types.ModuleType(name)
+        for name in ("FreeCAD", "FreeCADGui", "Mesh", "Part", "PySide6")
+    }
+    freecad_modules["PySide6"].QtCore = object()
+    freecad_modules["PySide6"].QtWidgets = object()
+    with mock.patch.dict(sys.modules, freecad_modules):
+        exec(baseline_definitions(source.read_text(), str(source)), namespace)
+    return namespace
+
+
+def validate_single_format_dialog():
+    configure = _probe_definitions()["_configure"]
+    for export_format in baseline.EXPORT_FORMATS:
+        dialog = mock.Mock()
+        dialog.output_mode_box.findText.return_value = 0
+        dialog.production_overwrite_box.isEnabled.return_value = False
+        boxes = {name: mock.Mock() for name in baseline.EXPORT_FORMATS}
+        for name, box in boxes.items():
+            box.isEnabled.return_value = name == export_format
+        dialog.production_format_boxes = boxes
+        production = {
+            "enabled": True, "output_directory": "/fixture-output",
+            "include_set_identifier": True, "include_object_role": True,
+            "include_track_number": True, "include_section_number": True,
+            "export_each_section": True, "create_combined_files": True,
+            "overwrite_existing": False, "open_output_directory": False,
+            "current_template_set_only": True,
+            "selections": {name: True for name in (
+                "track_template_compound_2d", "track_template_compound_3d",
+                "track_centrelines",
+            )},
+        }
+
+        def values():
+            production["formats"] = {
+                name: box.setChecked.call_args.args[0]
+                for name, box in boxes.items()
+            }
+            production["create_manifest"] = (
+                dialog.production_manifest_box.setChecked.call_args.args[0]
+            )
+            return {5: [], 7: [{}], 10: {}, 11: {}, 13: {}, 14: {}, 15: production}
+
+        dialog.values.side_effect = values
+        config = configure(
+            dialog, mock.Mock(), "/fixture-output", export_format=export_format,
+        )
+        assert config["formats"] == format_selection(export_format)
+        assert config["create_manifest"] is False
+        snapshot = {"semantic": {"persistence": {
+            owner: {"values": {
+                "ProductionExportConfigurationJSON": copy.deepcopy(config),
+            }}
+            for owner in ("settings", "template")
+        }}}
+        assert create_time_export_document_snapshot(
+            snapshot, enforce_expected_hash=False, export_format=export_format,
+        )["production_export_config"]["formats"] == format_selection(export_format)
+        _reject("persisted format drift", lambda: create_time_export_document_snapshot(
+            snapshot, enforce_expected_hash=False,
+            export_format="svg" if export_format == "dxf" else "dxf",
+        ))
+        boxes[export_format].isEnabled.return_value = False
+        _reject("selected exporter unavailable", lambda: configure(
+            dialog, mock.Mock(), "/fixture-output", export_format=export_format,
+        ), RuntimeError)
+
+
+def validate_single_format_output_witness():
+    """Exercise the actual file proof with a stub for native geometry."""
+    namespace = _probe_definitions()
+    witness = types.SimpleNamespace(
+        DEPENDENCY_FILENAME="Core_Dependency_Manifest.json",
+        dependency_manifest_witness=mock.Mock(return_value={"verified": True}),
+    )
+    module = types.SimpleNamespace(latest_generated_settings=lambda _: (
+        types.SimpleNamespace(GeneratorVersion="10.2A8A7B16")
+    ))
+    check = namespace["_validate_outputs"]
+    for export_format in baseline.EXPORT_FORMATS:
+        payloads = sorted(payload_filenames(export_format))
+        metrics = {
+            name: {
+                "format": export_format, "bounds": {"x_span": 10.0},
+                "shape": {"is_valid": True, "solids": 1, "volume_mm3": 5.0},
+                "facets": 4, "points": 4, "volume_mm3": 5.0,
+            }
+            for name in payloads
+        }
+        namespace["format_export_metrics"] = mock.Mock(return_value=metrics)
+        with tempfile.TemporaryDirectory() as temporary:
+            child = pathlib.Path(temporary)
+            manifest = child / witness.DEPENDENCY_FILENAME
+            manifest.write_text(json.dumps({
+                "subject": {"artifacts": [{"path": name} for name in payloads]},
+            }))
+            paths = [child / name for name in payloads]
+            for path in paths:
+                path.write_bytes(b"Synthetic payload")
+            result = check(module, object(), child, witness,
+                           export_format=export_format)
+            assert result["payload_files"] == payloads
+            witness.dependency_manifest_witness.assert_called_once_with(
+                manifest, paths, "10.2A8A7B16",
+            )
+            witness.dependency_manifest_witness.reset_mock()
+            extra = child / "unselected.csv"
+            extra.write_text("Unexpected output")
+            _reject("unselected output", lambda: check(
+                module, object(), child, witness, export_format=export_format,
+            ), RuntimeError)
+            extra.unlink()
+            manifest.write_text('{"subject":{"artifacts":[]}}')
+            _reject("manifest missing payloads", lambda: check(
+                module, object(), child, witness, export_format=export_format,
+            ), RuntimeError)
+
+
 def validate_cleanup_rpc_and_failure_preservation():
     """RPC calls have fresh namespaces; client exits must retain evidence."""
     documents = {"copied-input": object(), "generated-copy": object()}
@@ -307,6 +484,9 @@ def main():
     validate_identity_and_checks()
     validate_action_rejections()
     validate_series_rejections()
+    validate_single_format_reports()
+    validate_single_format_dialog()
+    validate_single_format_output_witness()
     validate_cleanup_rpc_and_failure_preservation()
     print(SENTINEL)
 

@@ -1,0 +1,121 @@
+name: Core Generate performance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue230-native-geometry
+  cancel-in-progress: false
+
+jobs:
+  core-generate-performance:
+    if: >-
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/codex/core-generate-performance' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify runner architecture and record job start
+        run: |
+          [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]
+          printf 'TRACKTEMPLATE_CORE_GENERATE_JOB_STARTED=%s\n' "$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the execution commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify the reviewed execution scope
+        id: prepare
+        timeout-minutes: 2
+        env:
+          TRACKTEMPLATE_CORE_GENERATE_CONTROL: ${{ vars.TRACKTEMPLATE_CORE_GENERATE_CONTROL }}
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 tools/hosted_core_generate_performance.py prepare >/dev/null 2>&1
+
+      - name: Install the pinned FreeCAD runtime
+        id: install
+        timeout-minutes: 10
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 tools/hosted_core_generate_performance.py install >/dev/null 2>&1
+
+      - name: Run the authorised Core Generate check
+        id: run
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 tools/hosted_core_generate_performance.py run >/dev/null 2>&1
+
+      - name: Check cleanup and seal approved evidence
+        id: finalize
+        if: always() && steps.prepare.outcome == 'success'
+        env:
+          TRACKTEMPLATE_CORE_GENERATE_INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          TRACKTEMPLATE_CORE_GENERATE_RUN_OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 tools/hosted_core_generate_performance.py finalize >/dev/null 2>&1
+
+      - name: Upload the sealed evidence
+        id: evidence
+        if: always() && steps.finalize.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase9b6-core-generate-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/evidence.tar
+
+      - name: Allow the uploaded artifact to become visible
+        id: visibility
+        if: always() && steps.evidence.outcome == 'success'
+        env:
+          TRACKTEMPLATE_CORE_GENERATE_ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+        run: |
+          [[ "$TRACKTEMPLATE_CORE_GENERATE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          sleep 2
+
+      - name: Read back the exact uploaded artifact
+        id: readback
+        if: always() && steps.visibility.outcome == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.evidence.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/readback/
+
+      - name: Verify the preserved evidence
+        id: verify
+        if: always() && steps.readback.outcome == 'success'
+        env:
+          TRACKTEMPLATE_CORE_GENERATE_ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+        run: |
+          umask 077
+          ulimit -c 0
+          verified=$(python3 tools/hosted_core_generate_performance.py verify 2>/dev/null)
+          pattern='^TRACKTEMPLATE_CORE_GENERATE_EVIDENCE_VERIFIED \{"asset_id": ([1-9][0-9]*), "bytes": [1-9][0-9]*, "sha256": "[0-9a-f]{64}"\}$'
+          [[ "$verified" =~ $pattern ]]
+          [[ "${BASH_REMATCH[1]}" == "$TRACKTEMPLATE_CORE_GENERATE_ARTIFACT_ID" ]]
+          printf '%s\n' "$verified"
+
+      - name: Require a passing result and cleanup
+        id: outcome
+        if: always() && steps.verify.outcome == 'success'
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 tools/hosted_core_generate_performance.py outcome >/dev/null 2>&1

@@ -2,9 +2,9 @@
 """Measure one bounded Core Generate action in three isolated GUI sessions.
 
 This is diagnostic tooling, not a performance budget or Phase 6 profile.
-Each session performs a first Generate and two same-process regenerations.
-The measured action includes automated dialogs. Launch, fixture loading,
-correctness checks, capture and document disposal stay outside that action.
+With --format, each session measures one first Generate. The historical
+profile also measures two same-process regenerations. Launch, fixture setup,
+correctness checks and document disposal stay outside the timed action.
 """
 
 import argparse
@@ -24,6 +24,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / "tools/freecad_bridge"
 PROFILE = "phase9b-core-generate-diagnostic-v1"
+FORMAT_PROFILE = "phase9b-core-generate-single-format-v1"
+FORMAT_SENTINEL = "CORE_GENERATE_SINGLE_FORMAT_PASS"
 LABELS = (
     "first-generate",
     "same-process-regeneration-1",
@@ -42,6 +44,11 @@ PROBE = BRIDGE / "probes/core_generate_baseline.py"
 LOADER = BRIDGE / "probes/load_phase3_transition_workflow.py"
 RUN_ROOT = ROOT / "benchmark-output/core-generate-baseline"
 sys.path.insert(0, str(ROOT))
+
+from tools.freecad_bridge.ordinary_track_export_recipe import (  # noqa: E402
+    EXPORT_FORMATS,
+    payload_filenames,
+)
 
 
 def _hash(path):
@@ -72,22 +79,30 @@ def _sources():
     return {name: _hash(ROOT / name) for name in sorted(paths)}
 
 
-def validate_probe(report):
+def validate_probe(report, *, export_format=None):
     """Reject incomplete actions and invalid observations without budgets."""
+    single = export_format is not None
+    payloads = payload_filenames(export_format) if single else None
+    profile = FORMAT_PROFILE if single else PROFILE
+    sentinel = FORMAT_SENTINEL if single else "CORE_GENERATE_BASELINE_PASS"
+    labels = LABELS[:1] if single else LABELS
+    expected_checks = CHECKS - {"repeated_contract_equal"} if single else CHECKS
     if (report.get("schema_version") != 1
-            or report.get("profile_id") != PROFILE
+            or (single and type(report.get("schema_version")) is not int)
+            or report.get("profile_id") != profile
+            or report.get("export_format") != export_format
             or report.get("status") != "completed"
-            or report.get("sentinel") != "CORE_GENERATE_BASELINE_PASS"
+            or report.get("sentinel") != sentinel
             or not isinstance(report.get("host_profile_id"), str)
             or not report["host_profile_id"]):
         raise ValueError("Incomplete diagnostic identity or status")
     checks = report.get("checks")
-    if not isinstance(checks, dict) or set(checks) != CHECKS or any(
+    if not isinstance(checks, dict) or set(checks) != expected_checks or any(
         value is not True for value in checks.values()
     ):
         raise ValueError("Diagnostic correctness checks did not pass")
     actions = report.get("actions", [])
-    if [item.get("label") for item in actions] != list(LABELS):
+    if [item.get("label") for item in actions] != list(labels):
         raise ValueError("Diagnostic action sequence differs")
     contracts = []
     directories = []
@@ -104,8 +119,19 @@ def validate_probe(report):
         for name in ("objects_before", "objects_after"):
             if type(action.get(name)) is not int or action[name] < 0:
                 raise ValueError("Invalid document object count")
-        if action.get("payload_count") != 13:
+        expected_count = len(payloads) if single else 13
+        if action.get("payload_count") != expected_count:
             raise ValueError("Incomplete diagnostic output")
+        if single:
+            witness = action.get("dependency_manifest")
+            if (type(action.get("payload_count")) is not int
+                    or action.get("payload_files") != sorted(payloads)
+                    or not isinstance(witness, dict)
+                    or type(witness.get("artifact_count")) is not int
+                    or witness.get("artifact_count") != expected_count
+                    or witness.get("schema_and_actual_hashes_verified") is not True
+                    or witness.get("project_clearance_refused") is not True):
+                raise ValueError("Selected payloads or dependency proof differ")
         digest = action.get("output_contract_sha256")
         if (not isinstance(digest, str) or len(digest) != 64
                 or any(c not in "0123456789abcdef" for c in digest)):
@@ -115,12 +141,12 @@ def validate_probe(report):
             raise ValueError("Missing publication directory")
         contracts.append(digest)
         directories.append(directory)
-    if len(set(contracts)) != 1 or len(set(directories)) != 3:
+    if len(set(contracts)) != 1 or len(set(directories)) != len(labels):
         raise ValueError("Outputs differ or publication directory repeated")
     return report
 
 
-def summarize(samples):
+def summarize(samples, *, export_format=None):
     """Keep action classes separate and retain all individual values."""
     if len(samples) != 3:
         raise ValueError("Exactly three fresh GUI samples are required")
@@ -133,7 +159,7 @@ def summarize(samples):
                 or sample.get("fixture_before") != FIXTURE_SHA256
                 or sample.get("fixture_after") != FIXTURE_SHA256):
             raise ValueError("Sample preservation or cleanup is incomplete")
-        probes.append(validate_probe(sample["probe"]))
+        probes.append(validate_probe(sample["probe"], export_format=export_format))
     if len({item["host_profile_id"] for item in probes}) != 1:
         raise ValueError("Host profiles cannot be mixed")
     if any(item["source_before"] != samples[0]["source_before"]
@@ -144,10 +170,11 @@ def summarize(samples):
         raise ValueError("Sample output contracts differ")
     directories = [action["output_dir"] for probe in probes
                    for action in probe["actions"]]
-    if len(set(directories)) != 9:
+    if len(set(directories)) != len(directories):
         raise ValueError("Publication directories repeat across samples")
     result = {}
-    for index, label in enumerate(LABELS):
+    labels = LABELS[:1] if export_format is not None else LABELS
+    for index, label in enumerate(labels):
         metrics = {}
         for key in ("wall_ms", "process_cpu_ms", "rss_before_mb",
                     "rss_after_mb", "objects_before", "objects_after"):
@@ -198,7 +225,7 @@ def _finish_sample(record, base, directory, client):
         _write(directory / "sample.json", record)
 
 
-def _sample(base, directory, timeout):
+def _sample(base, directory, timeout, *, export_format=None):
     """Child of run-isolated only; never attach to an operator session."""
     instance_file = os.environ.get("TRACKTEMPLATE_BRIDGE_INSTANCE_FILE")
     if (os.environ.get("TRACKTEMPLATE_BASELINE_CHILD") != "1"
@@ -234,11 +261,14 @@ def _sample(base, directory, timeout):
         code = "\n".join((
             "TRACKTEMPLATE_PHASE3_ROUTE = 'modular'",
             "TRACKTEMPLATE_BASELINE_DIRECTORY = {!r}".format(str(directory)),
+            "TRACKTEMPLATE_BASELINE_FORMAT = {!r}".format(export_format),
             LOADER.read_text(), PROBE.read_text(),
         ))
         job = submit_and_wait(client, code, "Core Generate diagnostic", timeout)
         _write(directory / "bridge-result.json", job)
-        record["probe"] = validate_probe(parse_json_output(job))
+        record["probe"] = validate_probe(
+            parse_json_output(job), export_format=export_format,
+        )
         record["status"] = "completed"
     except BaseException as error:
         record["status"] = "failed"
@@ -254,6 +284,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=pathlib.Path, required=True)
     parser.add_argument("--run-dir", type=pathlib.Path)
+    parser.add_argument("--format", choices=EXPORT_FORMATS, dest="export_format")
     parser.add_argument("--sample", action="store_true",
                         help=argparse.SUPPRESS)
     parser.add_argument("--timeout", type=float, default=1200)
@@ -268,7 +299,7 @@ def main():
     if not directory.is_relative_to(RUN_ROOT.resolve()):
         parser.error("Diagnostic output must stay under its run root")
     if args.sample:
-        _sample(base, directory, args.timeout)
+        _sample(base, directory, args.timeout, export_format=args.export_format)
         return
     directory.mkdir(parents=True, exist_ok=False)
     record = {
@@ -284,6 +315,8 @@ def main():
             ], text=True).strip(),
         },
     }
+    if args.export_format is not None:
+        record.update(profile_id=FORMAT_PROFILE, export_format=args.export_format)
     try:
         for index in range(3):
             sample_dir = directory / "sample-{}".format(index + 1)
@@ -295,6 +328,8 @@ def main():
                 "--base", str(base), "--run-dir", str(sample_dir),
                 "--timeout", str(args.timeout),
             ]
+            if args.export_format is not None:
+                command.extend(("--format", args.export_format))
             environment = dict(os.environ)
             environment.update({
                 "TRACKTEMPLATE_BRIDGE_PORT": "19875",
@@ -310,7 +345,9 @@ def main():
             record["samples"].append(json.loads(
                 (sample_dir / "sample.json").read_text()
             ))
-        record["summary"] = summarize(record["samples"])
+        record["summary"] = summarize(
+            record["samples"], export_format=args.export_format,
+        )
         deployment_after = subprocess.check_output([
             "flatpak", "info", "--show-commit", "org.freecad.FreeCAD",
         ], text=True).strip()

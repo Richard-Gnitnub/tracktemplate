@@ -82,6 +82,27 @@ MANIFEST_FIELDS = (
 )
 
 
+def format_selection(export_format=None):
+    """Return the fixture's checkbox values for a single or all formats."""
+    if export_format is not None and export_format not in EXPORT_FORMATS:
+        raise ValueError("Unsupported plain-line export format")
+    return {
+        key: export_format is None or key == export_format
+        for key in EXPORT_FORMATS
+    }
+
+
+def payload_filenames(export_format):
+    """Return the expected payload names for one explicit format."""
+    selected = format_selection(export_format)
+    if export_format is None:
+        raise ValueError("Expected one explicit export format")
+    return {
+        name for name in EXPECTED_EXPORT_FILENAMES
+        if selected.get(pathlib.PurePath(name).suffix[1:], False)
+    }
+
+
 def _sha256_bytes(value):
     return hashlib.sha256(value).hexdigest()
 
@@ -328,6 +349,7 @@ def compare_logical_exports(reference, candidate):
 
 def create_time_export_document_snapshot(
     snapshot, enforce_expected_hash=True, *, expected_overwrite_existing=False,
+    export_format=None,
 ):
     """Normalise only the per-run create-time export directory in document state."""
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("semantic"), dict):
@@ -368,7 +390,7 @@ def create_time_export_document_snapshot(
         "export_each_section": True,
         "create_combined_files": True,
         "overwrite_existing": expected_overwrite_existing,
-        "create_manifest": True,
+        "create_manifest": export_format is None,
         "open_output_directory": False,
         "current_template_set_only": True,
     }
@@ -384,8 +406,8 @@ def create_time_export_document_snapshot(
             )
         )
     formats = config.get("formats")
-    if formats != {key: True for key in EXPORT_FORMATS}:
-        raise ValueError("Create-time export does not enable all four formats")
+    if formats != format_selection(export_format):
+        raise ValueError("Create-time export formats differ from the request")
     selections = config.get("selections")
     required_selections = (
         "track_template_compound_2d",
