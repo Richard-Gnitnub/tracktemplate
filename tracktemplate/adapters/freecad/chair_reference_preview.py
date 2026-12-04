@@ -335,9 +335,14 @@ def _create_reference_preview(
 
 def _materialise_preview(
     family, receipt, layer_specs, prepare_layers, verify_source,
-    *, title_suffix="central keys",
+    *, title_suffix="central keys", label_prefix=None,
 ):
     """Apply one prepared snapshot through the shared document lifecycle."""
+    prefix = f"Private {family}" if label_prefix is None else label_prefix
+    transaction_label = (
+        f"Create private {family} reference preview" if label_prefix is None
+        else f"Create {prefix} preview"
+    )
     gui = None
     if App.GuiUp:
         import FreeCADGui as gui
@@ -359,7 +364,7 @@ def _materialise_preview(
         _require(_same_registry(dict(App.listDocuments()), previous),
                  "document registry changed during preparation")
         document = App.newDocument(
-            name, f"Private {family} - " + receipt.get(
+            name, f"{prefix} - " + receipt.get(
                 "coverage_summary", "reference only",
             ) + " - " + title_suffix, False, False,
         )
@@ -373,13 +378,13 @@ def _materialise_preview(
                  and _same_registry(observed, expected),
                  "new document ownership is unclear")
         document.UndoMode = 1
-        document.openTransaction(f"Create private {family} reference preview")
+        document.openTransaction(transaction_label)
         transaction = True
         for (object_name, label, colour), shape in zip(layer_specs, layers):
             obj = document.addObject("Part::Feature", object_name)
             _require(document.getObject(object_name) is obj,
                      "display object ownership is unclear")
-            obj.Label = f"Private {family} reference - " + label
+            obj.Label = f"{prefix} reference - " + label
             obj.Shape = shape
             if gui is not None:
                 obj.ViewObject.ShapeColor = colour

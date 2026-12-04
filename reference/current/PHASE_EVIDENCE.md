@@ -5303,3 +5303,44 @@ of the host profile, output clearance or a release.
 
 Open one draft pull request for this decision. CI validates the exact `HEAD`
 of the branch. Stop for integration authority after CI gives a `PASS` result.
+
+## B8 heel chairs in the REA editor
+
+The **Preview B8 heel chairs** control is for a straight, left-hand
+**Normal B8** turnout in the facing direction. The switch toe must be at
+1500 mm along the host. The rail and timber guides must agree with the
+guides in the selected file.
+[REA editor](../../tracktemplate/ui/rea_trackwork_editor.py)
+
+TrackTemplate compares the hash of the selected file with the recorded hash
+of the 20-chair FreeCAD file. If the hashes agree, TrackTemplate reads six
+shapes directly from the selected file. A separate document shows the four
+chairs at S9 and S10 with the rail and timber guides. The new document uses
+the chair positions from the earlier fit. An independent review examined
+that fit. The source file and turnout stay unchanged.
+
+Nine tests without FreeCAD give `PASS` results. The current calculations
+give the same points as the earlier fit record for all 30 rail guides and
+32 timber guides. The editor test in FreeCAD and the save/reopen check
+of the new document stay Pending. Exit 9B-3 stays Pending.
+
+## B8 heel chair preview in FreeCAD — 2026-12-04
+
+The first test opened a separate document with `Preview B8 heel chairs`
+in the REA editor. The test gave a `FAIL` result after it opened the saved
+file again. When `saveAs` changes the filename, FreeCAD sets the document
+label to the filename without the extension. The first test used the
+earlier label for its check. The project keeps the first result and its
+evidence.
+[FreeCAD source](https://github.com/FreeCAD/FreeCAD/blob/4fd3bf320d9566a27e60069fc8387448aaa3a094/src/App/Document.cpp#L1670-L1680)
+
+The corrected test used the same editor control and gave a `PASS` result.
+The test opened the saved file again and found four chairs, 132 solids
+and two guides. For each of the six objects, the maximum difference
+between its initial position and its position in the saved file was 0 mm.
+The source turnout and the 20-chair file stayed unchanged. The cleanup
+check gave a `PASS` result.
+
+The test limits were 4 GiB of memory and five minutes. The check of the
+result copy on a separate device gave a `PASS` result. Exit 9B-3 stays
+Pending.

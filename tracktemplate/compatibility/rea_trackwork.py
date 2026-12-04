@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 
+from tracktemplate.application.b8_heel_source import REVIEWED_TOE_CHAINAGE_MM
 from tracktemplate.application.rea_turnout_state import (
     ReaTrackworkIntent,
     REA_INTENT_JSON_PROPERTY,
@@ -18,6 +19,7 @@ from tracktemplate.application.rea_turnout_state import (
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
 from tracktemplate.compatibility.rea_turnout import ReaTurnoutGeometryAdapter
 from tracktemplate.domain.crossover import complete_radius_decision
+from tracktemplate.domain.rea_turnout import B8_NORMAL_RAIL_END_PROFILE
 
 
 def _require(condition, message):
@@ -535,3 +537,43 @@ class ReaTrackworkWorkflow:
             current_signature=lambda: self._snapshot(document, intent)[3],
             dependencies=prepared.dependencies,
         )
+
+    def can_preview_b8_heel_chairs(self, intent):
+        """Identify the source options covered by the reviewed B8 model."""
+        return (
+            intent.entity_kind == "turnout"
+            and intent.rail_end_profile == B8_NORMAL_RAIL_END_PROFILE
+            and intent.handing == self.module.TURNOUT_HAND_LEFT
+            and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
+            and intent.exit_sleeper_profile is None
+            and intent.reference_chainage_mm == REVIEWED_TOE_CHAINAGE_MM
+        )
+
+    def preview_b8_heel_chairs(self, document, obj, model_path, renderer):
+        """Prepare current guide geometry for an explicit derived preview."""
+        intent = next((value for item, value in source_records(document)
+                       if item is obj), None)
+        _require(intent is not None and self.can_preview_b8_heel_chairs(intent),
+                 "select the reviewed left-hand facing Normal B8 turnout "
+                 "at 1500 mm")
+        payload = getattr(obj, REA_INTENT_JSON_PROPERTY)
+        hosts, source, _legacy, signature, intervals = self._snapshot(
+            document, intent,
+        )
+
+        def verify_source():
+            _require(document.getObject(obj.Name) is obj
+                     and getattr(obj, REA_INTENT_JSON_PROPERTY) == payload
+                     and any(item is obj and value == intent
+                             for item, value in source_records(document)),
+                     "the B8 record changed during preview")
+            current_hosts, _source, _legacy, current, _intervals = (
+                self._snapshot(document, intent)
+            )
+            _require(current == signature and current_hosts[0] is hosts[0],
+                     "the B8 host or its settings changed during preview")
+
+        road = self._calculate(document, intent)
+        self._check_occupancy(document, road, source, intervals)
+        verify_source()
+        return renderer(model_path, road, verify_source)
