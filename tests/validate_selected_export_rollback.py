@@ -535,6 +535,8 @@ class CurveInputDialog:
         return fixture_config
 def plan_production_export(*args):
     return fixture_plan
+def validate_production_export_request(*args):
+    raise AssertionError('Core request validation was not requested')
 def run_production_preflight(doc, catalogue, records, config, set_id,
                              *args, **kwargs):
     return []

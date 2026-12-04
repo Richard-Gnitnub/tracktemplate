@@ -1,4 +1,4 @@
-"""Apply the new output-directory policy only to Core Generate."""
+"""Apply the export policy only to Core Generate."""
 
 import inspect
 
@@ -21,13 +21,14 @@ class CoreExportPolicy:
         self.dialog = namespace["CurveInputDialog"]
         self.original_plan = namespace["plan_production_export"]
         self.original_preflight = namespace["run_production_preflight"]
+        self.original_request = namespace["validate_production_export_request"]
         self.original_controls = self.dialog._update_production_export_controls
         self.original_values = self.dialog._production_export_values
         self.original_summary = namespace["show_production_export_summary"]
         self.preflight_signature = inspect.signature(self.original_preflight)
         originals = (
             self.original_plan, self.original_preflight,
-            self.original_controls, self.original_values,
+            self.original_request, self.original_controls, self.original_values,
             self.original_summary,
         )
         if any(getattr(value, "__globals__", None) is not namespace
@@ -38,6 +39,7 @@ class CoreExportPolicy:
             self.original_controls(dialog, *args)
             if not hasattr(dialog, "production_overwrite_box"):
                 return
+            self.update_formats(dialog)
             explanation = (
                 "Each Core export creates a new folder inside the selected "
                 "directory, with a dependency JSON for private development. "
@@ -69,6 +71,13 @@ class CoreExportPolicy:
             result["overwrite_existing"] = False
             return result
 
+        def validate_request(config, capabilities):
+            if isinstance(config, CoreExportConfiguration) and config.get("enabled"):
+                selected = config.get("formats", {}).values()
+                if sum(bool(value) for value in selected) > 1:
+                    raise ValueError("Select only one production export format.")
+            return self.original_request(config, capabilities)
+
         def show_summary(summary):
             if "dependency_manifest_path" not in summary:
                 return self.original_summary(summary)
@@ -89,7 +98,42 @@ class CoreExportPolicy:
         self.values = values
         self.planner = self.plan
         self.preflight = self.check
+        self.request = validate_request
         self.summary = show_summary
+
+    @staticmethod
+    def update_formats(dialog):
+        """Keep one available format and restore choices when it is cleared."""
+        boxes = getattr(dialog, "production_format_boxes", None)
+        if not boxes:
+            return
+        if not getattr(dialog, "_core_export_formats_bound", False):
+            selected = [
+                key for key in boxes
+                if dialog._production_export_initial["formats"].get(key)
+            ]
+            group = next(iter(boxes.values())).parentWidget()
+            group.setTitle("Choose one production export format")
+            # Clicks refresh immediately. Bulk settings loads set every box
+            # before the inherited refresh reconciles the selection.
+            for box in boxes.values():
+                box.clicked.connect(dialog._update_production_export_controls)
+            dialog._core_export_formats_bound = True
+        else:
+            selected = [key for key, box in boxes.items() if box.isChecked()]
+
+        capabilities = dialog._exporter_capabilities
+        available = {
+            key for key in boxes if capabilities.get(key, {}).get("available")
+        }
+        chosen = selected[0] if len(selected) == 1 else None
+        if chosen not in available:
+            chosen = None
+        enabled = dialog.production_export_enabled_box.isChecked()
+        for key, box in boxes.items():
+            box.setChecked(key == chosen)
+            box.setEnabled(enabled and key in available
+                           and (chosen is None or key == chosen))
 
     def plan(self, records, config, set_id):
         """Use a fresh directory only for the marked Core dialog request."""
@@ -123,6 +167,7 @@ class CoreExportPolicy:
         return (
             self.namespace["plan_production_export"],
             self.namespace["run_production_preflight"],
+            self.namespace["validate_production_export_request"],
             self.dialog._update_production_export_controls,
             self.dialog._production_export_values,
             self.namespace["show_production_export_summary"],
@@ -132,19 +177,20 @@ class CoreExportPolicy:
         """Restore exactly the bindings captured before failed composition."""
         (self.namespace["plan_production_export"],
          self.namespace["run_production_preflight"],
+         self.namespace["validate_production_export_request"],
          self.dialog._update_production_export_controls,
          self.dialog._production_export_values,
          self.namespace["show_production_export_summary"]) = previous
 
     def bind(self):
         """Install only the normal Core policy."""
-        self.restore((self.planner, self.preflight, self.controls, self.values,
-                      self.summary))
+        self.restore((self.planner, self.preflight, self.request, self.controls,
+                      self.values, self.summary))
 
     def validate(self):
         """Reject partial or replaced policy bindings before launch."""
         if self.snapshot() != (
-            self.planner, self.preflight, self.controls, self.values,
+            self.planner, self.preflight, self.request, self.controls, self.values,
             self.summary,
         ):
             raise RuntimeError("The Core output-directory policy is mixed.")

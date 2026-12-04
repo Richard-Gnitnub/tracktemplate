@@ -27,6 +27,7 @@ IDENTITY = {"commit": COMMIT, "run_id": "42"}
 FIXTURE = b"Synthetic FCStd data for the handoff test\n"
 FIXTURE_DIGEST = sha256(FIXTURE).hexdigest()
 CASES = ("fixture", "dxf", "svg", "stl", "step")
+FORMAT_CASES = ("fixture", "dxf")
 APP_KERNEL_LIMITS = {
     "memory.max": str(4096 * 1024**2),
     "memory.high": str(4096 * 1024**2),
@@ -52,9 +53,11 @@ def _reject(operation, match=None):
     raise AssertionError("Invalid evidence was accepted")
 
 
-def _control():
+def _control(*, format_controls=False):
     return dict(
-        copy.deepcopy(hosted._expected_control(COMMIT)),
+        copy.deepcopy(hosted._expected_control(
+            COMMIT, format_controls=format_controls,
+        )),
         owner_decision_sha256=DIGEST,
         source_review_sha256=DIGEST,
         preservation_sha256=DIGEST,
@@ -121,9 +124,25 @@ def _host_and_controls(parent):
         hosted.gui.write(private_event, {"repository": {"private": True}})
         _reject(lambda: hosted._host(dict(env, GITHUB_EVENT_PATH=str(private_event))),
                 "Public repository")
+        ui_ref = hosted.FORMAT_CONTROL_REF
+        ui_env = dict(
+            env, GITHUB_REF=ui_ref,
+            GITHUB_WORKFLOW_REF=(
+                f"{hosted.shared.REPOSITORY}/{hosted.WORKFLOW}@{ui_ref}"
+            ),
+        )
+        assert hosted._host(ui_env) == (work, dict(identity, format_controls=True))
+        _reject(lambda: hosted._host(dict(ui_env, GITHUB_WORKFLOW_REF=env["GITHUB_WORKFLOW_REF"])))
 
     control = _control()
     hosted.validate_control(control, **IDENTITY)
+    ui_control = _control(format_controls=True)
+    ui_identity = dict(IDENTITY, format_controls=True)
+    assert ui_control["cases"] == list(FORMAT_CASES)
+    assert ui_control["handling"] == hosted.FORMAT_CONTROL_HANDLING
+    hosted.validate_control(ui_control, **ui_identity)
+    _reject(lambda: hosted.validate_control(control, **ui_identity))
+    _reject(lambda: hosted.validate_control(ui_control, **IDENTITY))
     for change in (
         {"execution_authorized": 1},
         {"schema_version": True},
@@ -280,6 +299,22 @@ def _projection():
             _reject(lambda: hosted._project(wrong, case, FIXTURE_DIGEST))
 
 
+def _format_projection():
+    raw = _sample("dxf")
+    flags = dict.fromkeys(hosted.entry.FORMAT_CONTROL_CHECKS, True)
+    raw["probe"]["format_controls"] = flags
+    projected = hosted._project(raw, "dxf", FIXTURE_DIGEST, format_controls=True)
+    assert projected["format_controls"] == flags
+    assert "metrics" not in projected and MARKER not in json.dumps(projected)
+    check = "fresh_none_selected"
+    for wrong in (None, {}, dict(flags, **{check: False}),
+                  dict(flags, extra=MARKER), dict(flags, **{check: 1})):
+        raw["probe"]["format_controls"] = wrong
+        _reject(lambda: hosted._project(
+            raw, "dxf", FIXTURE_DIGEST, format_controls=True,
+        ))
+
+
 def _resource_row():
     return {
         "memory.current": "5",
@@ -297,13 +332,16 @@ def _resource_row():
     }
 
 
-def _exercise_run(work, *, fault=None):
+def _exercise_run(work, *, fault=None, format_controls=False):
     """Stub system boundaries and exercise real stage, guard and tar checks."""
     work.mkdir()
     evidence = work / "evidence"
     evidence.mkdir()
     (work / "private").mkdir()
-    hosted.gui.write(work / "control.json", _control())
+    control = _control(format_controls=format_controls)
+    identity = dict(IDENTITY, format_controls=True) if format_controls else IDENTITY
+    order = FORMAT_CASES if format_controls else CASES
+    hosted.gui.write(work / "control.json", control)
     hosted.gui.write(evidence / "installer-result.json", {
         "status": "PASS", "cleanup": True, "exit_status": 0, "elapsed_seconds": 5,
         "path": MARKER, "resources": {"memory_peak_bytes": 25, "raw_path": MARKER},
@@ -316,12 +354,12 @@ def _exercise_run(work, *, fault=None):
 
     def launch(run, directory, macro, _lease, _context, seconds):
         case = directory.name
-        assert run == work and case == CASES[len(seen)]
+        assert run == work and case == order[len(seen)]
         seen.append(case)
         assert seconds == 180 and macro.is_file()
         config = json.loads((directory / "config.json").read_bytes())
         assert config == {
-            "schema_version": 1, "scope_id": hosted.entry.SCOPE_ID,
+            "schema_version": 1, "scope_id": control["scope_id"],
             "source_commit": COMMIT, "run_id": IDENTITY["run_id"], "case": case,
             "fixture_sha256": None if case == "fixture" else FIXTURE_DIGEST,
         }
@@ -353,7 +391,12 @@ def _exercise_run(work, *, fault=None):
             observation = dict(resource, **{"memory.swap.current": "1"})
         (guard / "measurements.jsonl").write_text(json.dumps(observation) + "\n")
         if not nonzero:
-            hosted.gui.write(directory / "sample.json", _sample(case))
+            sample = _sample(case)
+            if format_controls and case == "dxf":
+                sample["probe"]["format_controls"] = dict.fromkeys(
+                    hosted.entry.FORMAT_CONTROL_CHECKS, True,
+                )
+            hosted.gui.write(directory / "sample.json", sample)
         marker = "" if bad_marker or nonzero else hosted.entry.SUCCESS + "\n"
         (guard / "stdout").write_text(hosted.shared.MACRO_ENTERED + "\n" + marker)
         (guard / "stderr").write_text(
@@ -392,10 +435,10 @@ def _exercise_run(work, *, fault=None):
         stack.enter_context(patch.object(hosted.shared, "_launch_sample", side_effect=launch))
         stack.enter_context(patch.object(hosted.shared, "_guard_clearance", side_effect=clearance))
         if stops:
-            _reject(lambda: hosted._run(work, IDENTITY))
+            _reject(lambda: hosted._run(work, identity))
         else:
-            hosted._run(work, IDENTITY)
-        assert hosted._finalize(work, IDENTITY) == ("FAIL" if fault else "PASS")
+            hosted._run(work, identity)
+        assert hosted._finalize(work, identity) == ("FAIL" if fault else "PASS")
 
     with tarfile.open(work / "evidence.tar") as archive:
         assert archive.getnames() == ["result.json"]
@@ -406,13 +449,21 @@ def _exercise_run(work, *, fault=None):
     assert report["assessment"]["display_cleanup"] and report["installer_cleanup"]
     assert report["installer"]["resources"] == {"memory_peak_bytes": 25}
     assert report["control_sha256"] == hosted.gui.digest(work / "control.json")
-    assert tuple(seen) == (CASES[:3] if stops else CASES)
+    assert report["scope_id"] == control["scope_id"]
+    assert report["handling"] == control["handling"]
+    assert tuple(seen) == (order[:3] if stops else order)
     assessment = report["assessment"]
     assert assessment["output_ext4_no_replace"]
     assert [row["case"] for row in assessment["samples"]] == list(
-        CASES[:2] if stops else CASES,
+        order[:2] if stops else order,
     )
     assert [row["case"] for row in report["final_process_cleanup"]] == seen
+    if format_controls:
+        dxf = assessment["samples"][1]
+        assert dxf["format_controls"] == dict.fromkeys(
+            hosted.entry.FORMAT_CONTROL_CHECKS, True,
+        )
+        assert "metrics" not in dxf
     if stops:
         assert assessment["active_case"] == "svg"
         failed = assessment["process_guards"][-1]
@@ -440,11 +491,13 @@ def _exercise_run(work, *, fault=None):
 
 def main():
     _projection()
+    _format_projection()
     with TemporaryDirectory() as temporary:
         parent = Path(temporary).resolve()
         _host_and_controls(parent)
         for fault in (None, "guard", "resources", "sentinel", "cleanup"):
             _exercise_run(parent / (fault or "pass"), fault=fault)
+        _exercise_run(parent / "format-controls", format_controls=True)
     print("Hosted Core Generate performance validation passed")
 
 

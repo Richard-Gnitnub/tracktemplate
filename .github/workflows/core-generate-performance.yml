@@ -15,7 +15,8 @@ jobs:
     if: >-
       github.repository == 'Richard-Gnitnub/tracktemplate' &&
       github.event.repository.private == false &&
-      github.ref == 'refs/heads/codex/core-generate-performance' &&
+      (github.ref == 'refs/heads/codex/core-generate-performance' ||
+       github.ref == 'refs/heads/codex/core-generate-format-controls') &&
       github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -38,7 +39,7 @@ jobs:
         id: prepare
         timeout-minutes: 2
         env:
-          TRACKTEMPLATE_CORE_GENERATE_CONTROL: ${{ vars.TRACKTEMPLATE_CORE_GENERATE_CONTROL }}
+          TRACKTEMPLATE_CORE_GENERATE_CONTROL: ${{ (github.ref == 'refs/heads/codex/core-generate-performance' && vars.TRACKTEMPLATE_CORE_GENERATE_CONTROL) || (github.ref == 'refs/heads/codex/core-generate-format-controls' && vars.TRACKTEMPLATE_CORE_GENERATE_FORMAT_CONTROL) }}
         run: |
           umask 077
           ulimit -c 0

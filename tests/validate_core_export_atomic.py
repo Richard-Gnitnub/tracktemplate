@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,7 @@ import validate_core_export_staging as staging  # noqa: E402
 
 
 SENTINEL = "Core atomic export application validation passed"
+FORMATS = ("dxf", "svg", "stl", "step")
 
 
 def inputs(root, *, manifest=True):
@@ -276,8 +278,160 @@ def validate_dependency_members():
     return cases
 
 
+class Signal:
+    """Supply the Qt checkbox signals used by the policy."""
+
+    def __init__(self):
+        self.callbacks = []
+
+    def connect(self, callback):
+        self.callbacks.append(callback)
+
+    def emit(self, value):
+        for callback in self.callbacks:
+            callback(value)
+
+
+class Control:
+    """Model checked state, availability and click versus programmatic load."""
+
+    def __init__(self, checked=False, parent=None):
+        self.checked = checked
+        self.enabled = True
+        self.parent = parent
+        self.clicked = Signal()
+        self.toggled = Signal()
+
+    def isChecked(self):
+        return self.checked
+
+    def setChecked(self, checked):
+        if checked != self.checked:
+            self.checked = checked
+            self.toggled.emit(checked)
+
+    def isEnabled(self):
+        return self.enabled
+
+    def setEnabled(self, enabled):
+        self.enabled = enabled
+
+    def click(self):
+        if self.enabled:
+            self.setChecked(not self.checked)
+            self.clicked.emit(self.checked)
+
+    def parentWidget(self):
+        return self.parent
+
+    def setTitle(self, title):
+        self.title = title
+
+    def setText(self, text):
+        self.text = text
+
+    def setToolTip(self, tooltip):
+        self.tooltip = tooltip
+
+
+def format_config(*selected):
+    return {key: key in selected for key in FORMATS}
+
+
+def assert_format_controls(dialog, *, checked=(), enabled=()):
+    assert dialog._production_export_values()["formats"] == (
+        format_config(*checked)
+    )
+    assert tuple(key for key, box in dialog.production_format_boxes.items()
+                 if box.isEnabled()) == enabled
+
+
+def validate_format_controls(dialog_type):
+    fresh = dialog_type()
+    assert_format_controls(fresh)
+    fresh.production_export_enabled_box.click()
+    assert_format_controls(fresh, enabled=("dxf", "svg", "step"))
+
+    boxes = fresh.production_format_boxes
+    boxes["stl"].click()
+    assert_format_controls(fresh, enabled=("dxf", "svg", "step"))
+    boxes["svg"].click()
+    assert_format_controls(fresh, checked=("svg",), enabled=("svg",))
+    boxes["step"].click()
+    assert_format_controls(fresh, checked=("svg",), enabled=("svg",))
+    boxes["svg"].click()
+    assert_format_controls(fresh, enabled=("dxf", "svg", "step"))
+
+    boxes["dxf"].click()
+    fresh.production_export_enabled_box.click()
+    assert_format_controls(fresh, checked=("dxf",))
+    assert fresh._production_export_values()["enabled"] is False
+    fresh.production_export_enabled_box.click()
+    assert_format_controls(fresh, checked=("dxf",), enabled=("dxf",))
+
+    # Old saved settings request more than one even when only one is usable.
+    saved = dialog_type(format_config("dxf", "stl"), enabled=True)
+    assert_format_controls(saved, enabled=("dxf", "svg", "step"))
+    saved = dialog_type(format_config("stl"), enabled=True)
+    assert_format_controls(saved, enabled=("dxf", "svg", "step"))
+    saved = dialog_type(format_config("step"), enabled=True)
+    assert_format_controls(saved, checked=("step",), enabled=("step",))
+
+    saved.apply_configuration_payload({
+        "enabled": True, "formats": format_config("dxf", "svg"),
+    })
+    assert_format_controls(saved, enabled=("dxf", "svg", "step"))
+    saved.apply_configuration_payload({
+        "enabled": False, "formats": format_config("svg"),
+    })
+    assert_format_controls(saved, checked=("svg",))
+    saved.production_export_enabled_box.click()
+    assert_format_controls(saved, checked=("svg",), enabled=("svg",))
+
+
+def validate_format_requests(namespace):
+    dialog = namespace["CurveInputDialog"]()
+    validate = namespace["validate_production_export_request"]
+    capabilities = dialog._exporter_capabilities
+    observed = namespace["observed"]
+
+    assert validate(dialog._production_export_values(), capabilities) == ""
+    dialog.production_export_enabled_box.click()
+    try:
+        validate(dialog._production_export_values(), capabilities)
+    except ValueError as error:
+        assert "at least one available production export format" in str(error)
+    else:
+        raise AssertionError("Enabled Core export accepted no format")
+
+    dialog.production_format_boxes["svg"].click()
+    single = dialog._production_export_values()
+    assert validate(single, capabilities) == "/parent"
+    assert observed[-1] == ("request", single, capabilities)
+    dialog.production_export_enabled_box.click()
+    assert validate(dialog._production_export_values(), capabilities) == ""
+    assert_format_controls(dialog, checked=("svg",))
+
+    invalid = CoreExportConfiguration(single, formats=format_config("dxf", "svg"))
+    before = len(observed)
+    try:
+        validate(invalid, capabilities)
+    except ValueError as error:
+        assert "Select only one production export format" in str(error)
+    else:
+        raise AssertionError("Enabled Core export accepted multiple formats")
+    assert len(observed) == before
+
+    legacy = dict(invalid)
+    assert validate(legacy, capabilities) == "/parent"
+    assert observed[-1][1] is legacy
+
+
 def validate_policy():
-    namespace = {"__name__": "core_policy_fixture"}
+    namespace = {
+        "__name__": "core_policy_fixture", "Control": Control,
+        "FORMATS": FORMATS, "QtWidgets": SimpleNamespace(QLabel=object),
+    }
     exec("""
 def plan_production_export(records, config, set_id):
     observed.append(('plan', config, records))
@@ -287,21 +441,66 @@ def run_production_preflight(doc, catalogue_records, export_records, config,
                              set_id, *args, plan=None, **kwargs):
     observed.append(('preflight', config, plan))
     return ['unchanged checks']
+def validate_production_export_request(config, capabilities):
+    observed.append(('request', config, capabilities))
+    if not config['enabled']:
+        return ''
+    if not any(config['formats'].values()):
+        raise ValueError('Select at least one available production export format.')
+    return config['output_directory']
 def show_production_export_summary(summary):
     observed.append(('summary', summary))
 class CurveInputDialog:
+    def __init__(self, formats=None, *, enabled=False):
+        if formats is None:
+            formats = dict.fromkeys(FORMATS, True)
+        self._production_export_initial = {'formats': dict(formats)}
+        self._exporter_capabilities = {
+            key: {'available': key != 'stl'} for key in FORMATS
+        }
+        self.production_export_enabled_box = Control(enabled)
+        self.production_export_directory_box = Control()
+        self.production_overwrite_box = Control(True)
+        self.production_manifest_box = Control(True)
+        group = Control()
+        self.production_format_boxes = {
+            key: Control(formats[key] and key != 'stl', parent=group)
+            for key in FORMATS
+        }
+        self.production_export_enabled_box.toggled.connect(
+            self._update_production_export_controls
+        )
+        self._update_production_export_controls()
     def _update_production_export_controls(self, *args):
         self.production_overwrite_box.setEnabled(True)
+        enabled = self.production_export_enabled_box.isChecked()
+        for key, box in self.production_format_boxes.items():
+            box.setEnabled(enabled and self._exporter_capabilities[key]['available'])
     def _production_export_values(self):
-        return {'output_directory': '/parent', 'overwrite_existing': True}
+        return {
+            'enabled': self.production_export_enabled_box.isChecked(),
+            'output_directory': '/parent', 'overwrite_existing': True,
+            'formats': {key: box.isChecked()
+                        for key, box in self.production_format_boxes.items()},
+        }
+    def apply_configuration_payload(self, payload):
+        self.production_export_enabled_box.setChecked(payload['enabled'])
+        for key, box in self.production_format_boxes.items():
+            box.setChecked(payload['formats'][key])
+        self._update_production_export_controls()
+    def findChildren(self, _kind):
+        return []
 """, namespace)
     namespace["observed"] = []
     policy = CoreExportPolicy(namespace)
     previous = policy.snapshot()
     policy.bind()
     policy.validate()
+    validate_format_controls(namespace["CurveInputDialog"])
+    validate_format_requests(namespace)
     records = [object()]
-    config = {"output_directory": "/parent", "overwrite_existing": True}
+    config = {"output_directory": "/parent", "overwrite_existing": True,
+              "enabled": True, "formats": format_config(*FORMATS)}
     plain_plan = namespace["plan_production_export"](records, config, "SET")
     assert "output_directory" not in plain_plan
     assert "dependency_manifest_path" not in plain_plan

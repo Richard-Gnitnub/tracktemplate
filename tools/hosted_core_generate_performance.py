@@ -32,11 +32,16 @@ from tracktemplate.adapters.export.core_layout_set import (  # noqa: E402
 gui = shared.gui
 require = gui.require
 REF = "refs/heads/codex/core-generate-performance"
+FORMAT_CONTROL_REF = "refs/heads/codex/core-generate-format-controls"
 WORKFLOW = ".github/workflows/core-generate-performance.yml"
 ENV = "TRACKTEMPLATE_CORE_GENERATE_"
 LIMITS = dict(shared.LIMITS, freecad_seconds=180, display_seconds=1000)
 RUNTIME = dict(shared.RUNTIME, profile_id=entry.HOST_PROFILE_ID)
 HANDLING = dict(shared.HANDLING)
+FORMAT_CONTROL_HANDLING = {
+    "public_evidence": "format-controls-metadata-only",
+    "retention_days": HANDLING["retention_days"],
+}
 RENDERER = {"platform": "xcb", "driver": "llvmpipe", "view_context_valid": True}
 FIXTURE_SOURCES = {
     "AdvancedTurnout.FCMacro":
@@ -54,21 +59,29 @@ RECEIPT_ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError,
                   subprocess.SubprocessError)
 
 
-def _expected_control(commit):
+def _scope(format_controls):
+    if format_controls:
+        return entry.FORMAT_CONTROL_SCOPE_ID, entry.FORMAT_CONTROL_ORDER
+    return entry.SCOPE_ID, entry.ORDER
+
+
+def _expected_control(commit, *, format_controls=False):
+    scope_id, order = _scope(format_controls)
     return {
-        "schema_version": 1, "scope_id": entry.SCOPE_ID,
+        "schema_version": 1, "scope_id": scope_id,
         "source_commit": commit, "execution_authorized": True,
-        "cases": list(entry.ORDER), "fixture_sources": FIXTURE_SOURCES,
+        "cases": list(order), "fixture_sources": FIXTURE_SOURCES,
         "fixture_semantic_sha256": entry.FIXTURE_SEMANTIC_SHA256,
-        "runtime": RUNTIME, "limits": LIMITS, "handling": HANDLING,
+        "runtime": RUNTIME, "limits": LIMITS,
+        "handling": FORMAT_CONTROL_HANDLING if format_controls else HANDLING,
     }
 
 
-def validate_control(control, *, commit, run_id):
+def validate_control(control, *, commit, run_id, format_controls=False):
     """Require exact first-attempt scope with independent review and CI receipts."""
     require(shared._sha(commit, 40) and shared._id(run_id),
             "Hosted identity differs")
-    expected = _expected_control(commit)
+    expected = _expected_control(commit, format_controls=format_controls)
     hashes = {"owner_decision_sha256", "source_review_sha256",
               "preservation_sha256"}
     require(shared._matches(control, expected)
@@ -79,9 +92,11 @@ def validate_control(control, *, commit, run_id):
 
 
 def _host(environ):
-    expected = dict(shared.HOST_IDENTITY, GITHUB_REF=REF)
+    is_format_control = environ.get("GITHUB_REF") == FORMAT_CONTROL_REF
+    ref = FORMAT_CONTROL_REF if is_format_control else REF
+    expected = dict(shared.HOST_IDENTITY, GITHUB_REF=ref)
     expected["GITHUB_WORKFLOW_REF"] = (
-        f"{shared.REPOSITORY}/{WORKFLOW}@{REF}"
+        f"{shared.REPOSITORY}/{WORKFLOW}@{ref}"
     )
     require(os.getuid() != 0 and os.uname().machine == "x86_64"
             and all(environ.get(key) == value for key, value in expected.items())
@@ -102,7 +117,10 @@ def _host(environ):
     parent = Path(environ["RUNNER_TEMP"])
     require(shared._id(run_id) and parent.is_absolute()
             and parent.resolve(strict=True) == parent, "Invalid runner identity")
-    return parent / ("l1-gui-" + run_id), {"commit": commit, "run_id": run_id}
+    identity = {"commit": commit, "run_id": run_id}
+    if is_format_control:
+        identity["format_controls"] = True
+    return parent / ("l1-gui-" + run_id), identity
 
 
 def _prepare(work, identity):
@@ -157,8 +175,9 @@ def _sample_config(directory, identity, case, fixture_digest, fixture):
         shutil.copyfile(fixture, copied)
         require(gui.digest(copied) == fixture_digest, "Fixture copy differs")
     config = directory / "config.json"
+    scope_id, _ = _scope(identity.get("format_controls", False))
     gui.write(config, {
-        "schema_version": 1, "scope_id": entry.SCOPE_ID,
+        "schema_version": 1, "scope_id": scope_id,
         "source_commit": identity["commit"], "run_id": identity["run_id"],
         "case": case, "fixture_sha256": fixture_digest,
     })
@@ -174,7 +193,7 @@ def _sample_config(directory, identity, case, fixture_digest, fixture):
     return macro
 
 
-def _project(raw, case, fixture_digest):
+def _project(raw, case, fixture_digest, *, format_controls=False):
     """Publish only the exact shape and typed values permitted by owner scope."""
     require(shared._matches(raw, {
         "case": case, "runtime_exact_match": True,
@@ -212,7 +231,16 @@ def _project(raw, case, fixture_digest):
         "objects_before", "objects_after",
     )}
     checks = {key: True for key in sorted(probe["checks"])}
-    return dict(result, metrics=metrics, payload_files=action["payload_files"],
+    if format_controls:
+        controls = probe.get("format_controls")
+        require(type(controls) is dict
+                and controls.keys() == entry.FORMAT_CONTROL_CHECKS
+                and all(value is True for value in controls.values()),
+                "Core Generate format control evidence differs")
+        result["format_controls"] = controls
+    else:
+        result["metrics"] = metrics
+    return dict(result, payload_files=action["payload_files"],
                 payload_count=action["payload_count"], dependency_count=10,
                 checks=checks, **hashes)
 
@@ -251,6 +279,8 @@ def _complete_guard(receipt, directory, row):
 
 
 def _run(work, identity):
+    format_controls = identity.get("format_controls", False)
+    _, order = _scope(format_controls)
     assessment = {
         "status": "FAIL", "failure": "installer", "active_case": None,
         "samples": [], "process_guards": [], "display_cleanup": False,
@@ -278,7 +308,7 @@ def _run(work, identity):
                 context = guard.GuardContext(runtime_dir=runtime, sleep=observe)
                 fixture = work / "private/fixture/output/fixture.FCStd"
                 fixture_digest = None
-                for case in entry.ORDER:
+                for case in order:
                     assessment.update(active_case=case, failure="runtime-deployment")
                     gui.verify_runtime_deployment(
                         RUNTIME["freecad_app_commit"], RUNTIME["kde_runtime_commit"],
@@ -307,8 +337,10 @@ def _run(work, identity):
                         row["worker_failure"] = _worker_diagnostic(directory / "guard")
                         raise RuntimeError("GUI success sentinel absent")
                     assessment["failure"] = "gui-evidence"
-                    sample = _project(shared._read_json(directory / "sample.json"),
-                                      case, fixture_digest)
+                    sample = _project(
+                        shared._read_json(directory / "sample.json"),
+                        case, fixture_digest, format_controls=format_controls,
+                    )
                     if case == "fixture":
                         require(fixture.is_file() and not fixture.is_symlink()
                                 and fixture.stat().st_size == sample["fixture_bytes"]
@@ -332,10 +364,11 @@ def _run(work, identity):
         gui.write(work / "evidence/assessment.json", assessment)
 
 
-def _cleanup_result(work, assessment):
+def _cleanup_result(work, assessment, *, format_controls=False):
     records = {row["case"]: row for row in (assessment or {}).get("process_guards", [])}
     final = []
-    for case in entry.ORDER:
+    _, order = _scope(format_controls)
+    for case in order:
         directory = work / "private" / case
         if not (directory / "guard").exists():
             continue
@@ -363,6 +396,8 @@ def _seal(work, report):
 
 
 def _finalize(work, identity):
+    format_controls = identity.get("format_controls", False)
+    scope_id, order = _scope(format_controls)
     install_step, run_step = (os.environ[ENV + key + "_OUTCOME"]
                               for key in ("INSTALL", "RUN"))
     require(install_step in shared.STATES and run_step in shared.STATES,
@@ -383,22 +418,23 @@ def _finalize(work, identity):
     installed = shared._installer_summary(evidence)
     path = evidence / "assessment.json"
     assessment = shared._read_json(path) if path.exists() else None
-    final = _cleanup_result(work, assessment)
+    final = _cleanup_result(work, assessment, format_controls=format_controls)
     passed = (install_step == run_step == "success" and attempted and displayed
               and install_clean and display_clean and installed is not None
               and installed["status"] == "PASS" and assessment is not None
               and assessment["status"] == "PASS" and assessment["display_cleanup"]
-              and [row["case"] for row in assessment["samples"]] == list(entry.ORDER)
-              and [row["case"] for row in assessment["process_guards"]] == list(entry.ORDER)
-              and [row["case"] for row in final] == list(entry.ORDER)
+              and [row["case"] for row in assessment["samples"]] == list(order)
+              and [row["case"] for row in assessment["process_guards"]] == list(order)
+              and [row["case"] for row in final] == list(order)
               and all(all(row[key] for key in (
                   "cleanup", "deadline_clear", "process_clear",
               )) for row in final))
     report = {
-        "schema_version": 1, "scope_id": entry.SCOPE_ID, "attempt": 1,
+        "schema_version": 1, "scope_id": scope_id, "attempt": 1,
         "source_commit": identity["commit"], "run_id": identity["run_id"],
         "status": "PASS" if passed else "FAIL", "runtime": RUNTIME,
-        "cases": list(entry.ORDER), "limits": LIMITS, "handling": HANDLING,
+        "cases": list(order), "limits": LIMITS,
+        "handling": FORMAT_CONTROL_HANDLING if format_controls else HANDLING,
         "control_sha256": gui.digest(work / "control.json"),
         "host": shared._host_description(), "install_step": install_step,
         "run_step": run_step, "installer": installed,
