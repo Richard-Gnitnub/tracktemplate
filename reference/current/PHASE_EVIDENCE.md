@@ -5729,3 +5729,31 @@ controls exit acceptance and package clearance.
 | C9.25 and C12 source selection comparison | `066fe43d43ae79513f46b434e1feafad0257bcccd5d64bd055a88d6f630ad928` |
 | TO-001 final source reconciliation | `0cd4b8091ea87b9d145c7ffab6bb9545f2185a2b1898c5fd6d1afb48f236e2b0` |
 | XO-001 retained native result | `d75edbdbceeabf8e737cf0f10681f269cf2d581b59e1444f788d93ff53b04ae3` |
+
+## REA crossing chair change at 1:10.01
+
+The shared REA workflow calculates two chair positions from the stored
+turnout. The scope is a straight left-hand facing B or C turnout with the
+full exit profile at ratios from 1:10 to below 1:10.125. The timber labels
+change at 1:10.125.
+
+| Timber | Below 1:10.01 | At and above 1:10.01 in this scope |
+| --- | --- | --- |
+| X5-B | BB on both wing flares. | AB on both parallel wing segments. |
+| X6-C | CD beyond both wing ends. | BC on both wing flares. |
+
+The standalone checks compare the timber and companion stations with the
+[source fixture](../../tests/fixtures/phase9b-rea-bc-source.json).
+The checks cover both switches on each side of the change and at 1:10.01.
+They also check that the span change just above 1:10 does not add wing
+support at X6-C. The checks found identical turnout data and document history
+before and after the calculation.
+
+The workflow checks the finite guides at the two timbers. At X5-B, the vee
+gauge faces span the timber. The outer faces start beyond it at the source
+nose. The workflow rejects a missing or short support guide and source data
+that changes during the check.
+
+This result adds [placement evidence](#changes-in-crossing-placement) for
+Exit 9B-3. It gives the chair type, source rails and positions. FreeCAD
+geometry and document checks for these two placements are still open.
