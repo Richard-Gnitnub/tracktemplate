@@ -5580,19 +5580,20 @@ A later FreeCAD test needs a BC model for this position.
 
 ## C12 BC chair fit at X7-C
 
-The offline fit gave a PASS result for the BC chair at X7-C on the straight
-left-hand facing C12 turnout. The calculation used the stored position above.
-It used the Templot5 revision 556b BC base, two seats, six jaws and two keys.
-It reused the geometry for four fixings from the B8 checks. The Code 75 rail
-sections followed the saved gauge faces.
+The fit test in standalone Python gave a `PASS` result for the BC chair at
+X7-C. The test used the stored position on the straight left-hand facing C12
+turnout. It used the base, two seats, six jaws and two keys from Templot5
+revision 556b. It used the fixing shapes from the B8 checks at four positions.
+The saved gauge faces set the position of the Code 75 rail sections.
 
-Each of the four rails had at least 1.79 mm² of contact with a chair seat.
-The minimum distance from the bottom of the chair base to the timber edge was
-0.41 mm. The upper limit of rail overlap was 0.010 mm against the 0.05 mm
-allowance. The calculation kept the rail paths and timber position.
+Each of the four rails had at least 1.79 mm² of calculated contact with a
+chair seat. The bottom surface of the chair base was at least 0.41 mm inside
+the timber edges. The test put the greatest possible overlap between a rail
+and a chair part below 0.010 mm. The limit was 0.05 mm. The rail paths and
+timber position stayed the same.
 
-The local evidence is in `tmp/c12-bc-offline/`. It includes the first two
-checks that stopped on limits in the B8 test, and the subsequent fit result.
-This work gives fit evidence for
+The two earlier attempts stopped at rail-guide checks. The local files in
+`tmp/c12-bc-offline/` contain those results and the `PASS` result.
+This test gives fit evidence for
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
-The FreeCAD preview and the save and reopen check remain pending.
+A FreeCAD preview and a save and reopen check are still necessary.
