@@ -19,14 +19,6 @@ TAIL_ROWS = (
     ("X9/rail-1", "S1J", 22), ("X9/rail-2", "S1J", 22),
     ("X9/rail-3", "S1J", 22), ("X9/rail-4", "S1J", 22),
 )
-CHAIR_LAYERS = tuple(
-    (f"B8TailChair{index:02d}",
-     f"{row.split('/')[0]} — {family} {row.split('/')[1].replace('-', ' ')}",
-     solids)
-    for index, (row, family, solids) in enumerate(TAIL_ROWS, 1)
-)
-CHAIR_NAMES = tuple(name for name, _label, _solids in CHAIR_LAYERS)
-SOLID_COUNT = sum(row[2] for row in TAIL_ROWS)
 FIT_EVIDENCE_SHA256 = (
     "3e7c0342daeeb7b5125bde359eefba79774ea63a7ad95ff34c827b630a3ce70b"
 )
@@ -39,6 +31,15 @@ _INPUTS = (
      "96df92a10b5a15111aef939f9393b60939d027806b3ec5c8edfa2bb93a8d3937"),
 )
 _FIT_LIMIT_MM = 0.05
+
+
+def chair_layers():
+    return tuple(
+        (f"B8TailChair{index:02d}",
+         f"{row.split('/')[0]} — {family} {row.split('/')[1].replace('-', ' ')}",
+         solids)
+        for index, (row, family, solids) in enumerate(TAIL_ROWS, 1)
+    )
 
 
 def _check(condition, message):

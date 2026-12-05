@@ -116,7 +116,7 @@ def _archive_layers(receipt, family, source):
     gap = manifest["minimum_longitudinal_gap_mm"]
     _require(manifest["model_sha256"] == source.MODEL_SHA256
              and manifest["fit_evidence_sha256"] == source.FIT_EVIDENCE_SHA256
-             and tuple(layers) == source.CHAIR_NAMES
+             and tuple(layers) == tuple(name for name, _, _ in source.CHAIR_LAYERS)
              and math.isfinite(gap) and gap > 0.0,
              f"Unexpected B8 {family} source, layers or clearance.")
     positions = receipt["position_order"][family.capitalize()]

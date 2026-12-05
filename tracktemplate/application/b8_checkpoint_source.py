@@ -1,11 +1,15 @@
-"""Read the exact independently reopened 80-chair B8 checkpoint."""
+"""Read exact independently reopened B8 chair checkpoints."""
 
 from collections import Counter
 from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from tracktemplate.application import b8_crossing_source, b8_switch_source
+from tracktemplate.application import (
+    b8_crossing_source,
+    b8_crossing_tail_source,
+    b8_switch_source,
+)
 from tracktemplate.application.b8_heel_source import _read_reviewed_model_bytes
 
 
@@ -15,8 +19,14 @@ MODEL_SHA256 = (
 )
 CHAIR_COUNT = 80
 SOLID_COUNT = 1876
-GUIDE_EDGES = {"ReferenceRails": 3765, "ReferenceTimbers": 576}
-_CLOSURE_LAYERS = {"L1Heel": 23, "S1": 17, "L1": 23, "S1J": 17}
+THROUGH_X9_BYTES = 16_394_812
+THROUGH_X9_SHA256 = (
+    "787a640ccaa0e24df69268ed8e200085b44bb7827596b78d9260360c7a726654"
+)
+THROUGH_X9_CHAIR_COUNT = 94
+THROUGH_X9_SOLID_COUNT = 2178
+GUIDE_EDGES = (("ReferenceRails", 3765), ("ReferenceTimbers", 576))
+_CLOSURE_LAYERS = (("L1Heel", 23), ("S1", 17), ("L1", 23), ("S1J", 17))
 _PLACEMENT_FIELDS = ("Px", "Py", "Pz", "Q0", "Q1", "Q2", "Q3")
 _PLACEMENT_IDENTITY = (0., 0., 0., 0., 0., 0., 1.)
 _LABEL_PREFIX = "B8 reference - "
@@ -33,17 +43,20 @@ def _read_checkpoint_bytes(path):
     )
 
 
-def _checkpoint_labels(archive):
+def _checkpoint_labels(archive, tail_names):
     document = ElementTree.fromstring(archive.read("Document.xml"))
     objects = document.findall("./Objects/Object")
     names = tuple(item.get("name") for item in objects)
-    known = {*GUIDE_EDGES, *b8_crossing_source.CHAIR_NAMES,
-             *b8_switch_source.CHAIR_NAMES}
-    if (len(names) != 118 or len(set(names)) != 118
+    known = {name for name, _count in GUIDE_EDGES}
+    known.update(name for source in (b8_crossing_source, b8_switch_source)
+                 for name, _label, _count in source.CHAIR_LAYERS)
+    known.update(tail_names)
+    count = len(known) + sum(value for _group, value in _CLOSURE_LAYERS)
+    if (len(names) != count or len(set(names)) != count
             or not known.issubset(names)
             or any(item.get("type") != "Part::Feature" for item in objects)
             or Counter(name.partition("_")[0]
-                       for name in set(names) - known) != _CLOSURE_LAYERS):
+                       for name in set(names) - known) != dict(_CLOSURE_LAYERS)):
         raise ValueError("Unexpected B8 checkpoint feature inventory.")
     labels = {}
     members = set(archive.namelist())
@@ -85,11 +98,33 @@ def _checkpoint_colours(archive, names):
 
 def read_b8_checkpoint(path):
     """Return the pinned archive bytes and ordered safe feature metadata."""
-    data = _read_checkpoint_bytes(path)
+    return _read_checkpoint_metadata(_read_checkpoint_bytes(path), ())
+
+
+def _read_through_x9_bytes(path):
+    return _read_reviewed_model_bytes(
+        path, THROUGH_X9_BYTES, THROUGH_X9_SHA256, "94-chair B8 checkpoint",
+    )
+
+
+def verify_b8_through_x9_checkpoint(path):
+    """Recheck the exact 94-chair checkpoint without opening its members."""
+    _read_through_x9_bytes(path)
+
+
+def read_b8_through_x9_checkpoint(path):
+    """Read ordered feature metadata from the exact 94-chair checkpoint."""
+    return _read_checkpoint_metadata(
+        _read_through_x9_bytes(path),
+        tuple(name for name, _label, _count in b8_crossing_tail_source.chair_layers()),
+    )
+
+
+def _read_checkpoint_metadata(data, tail_names):
     with ZipFile(BytesIO(data)) as archive:
         members = archive.namelist()
         if len(members) != len(set(members)):
             raise ValueError("Duplicate members in the B8 checkpoint.")
-        names, labels = _checkpoint_labels(archive)
+        names, labels = _checkpoint_labels(archive, tail_names)
         colours = _checkpoint_colours(archive, names)
     return data, tuple((name, labels[name], colours[name]) for name in names)

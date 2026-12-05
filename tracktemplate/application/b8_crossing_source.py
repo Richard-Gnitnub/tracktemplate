@@ -14,14 +14,6 @@ FIT_EVIDENCE_SHA256 = (
     "a32b5a20d82eef05d3c1000addaffd965a834077f2258e33f0063c385d247fe7"
 )
 GUIDE_NAMES = _GUIDE_NAMES
-GUIDE_SHA256 = {
-    "B8RailGuides": (
-        "6f6980ebe806336601d1bdb83a2e2ebfdb85b0e3744ab0775430caf7f8e1c020"
-    ),
-    "B8TimberGuides": (
-        "7fe829fa34b9795e59352e320c96743846bace864edb1dd0f557b8951f4ea6fa"
-    ),
-}
 
 # The archived objects have identity outer placements. Their BReps contain
 # the verified world geometry, including each constituent's position.
@@ -51,13 +43,13 @@ CHAIR_LAYERS = (
     ("B8VeeChair05", "X5-B — main-CCR", 33),
     ("B8VeeChair06", "X5-B — turnout-CCL", 33),
 )
-CHAIR_NAMES = tuple(name for name, _, _ in CHAIR_LAYERS)
 SOLID_COUNT = 526
 
 
 def read_b8_crossing_model(model_path) -> dict[str, str]:
     """Return the two guides and 16 chair BReps in their reviewed order."""
+    chair_names = tuple(name for name, _, _ in CHAIR_LAYERS)
     return _read_reviewed_brep_members(
-        model_path, MODEL_BYTES, MODEL_SHA256, (*GUIDE_NAMES, *CHAIR_NAMES),
+        model_path, MODEL_BYTES, MODEL_SHA256, (*GUIDE_NAMES, *chair_names),
         "16-assembly B8 FreeCAD file",
     )

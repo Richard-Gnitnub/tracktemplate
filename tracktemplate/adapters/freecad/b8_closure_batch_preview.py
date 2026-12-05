@@ -8,8 +8,7 @@ import FreeCAD as App
 import Part
 
 from tracktemplate.adapters.freecad.b8_crossing_preview import (
-    CROSSING_LAYER_SPECS,
-    SWITCH_LAYER_SPECS,
+    _layer_specs,
     _prepare_crossing_layers,
     _prepare_switch_layers,
 )
@@ -39,7 +38,11 @@ from tracktemplate.adapters.freecad.chair_reference_preview import (
 from tracktemplate.adapters.freecad.chair_seat_exact import (
     NUMERICAL_LENGTH_TOLERANCE_MM,
 )
-from tracktemplate.application import b8_checkpoint_source
+from tracktemplate.application import (
+    b8_checkpoint_source,
+    b8_crossing_source,
+    b8_switch_source,
+)
 from tracktemplate.application.b8_closure_batch_source import (
     S1_MODEL_SHA256,
     S1J_CONTEXT,
@@ -197,10 +200,10 @@ def create_b8_crossing_tail_preview(checkpoint_model, tail_directory,
                                    model_directory):
     """Extend the verified B8 checkpoint with the reviewed crossing tail."""
     from tracktemplate.adapters.freecad.b8_crossing_tail_preview import (
-        TAIL_LAYER_SPECS, prepare_b8_crossing_tail,
+        prepare_b8_crossing_tail,
     )
     from tracktemplate.application.b8_crossing_tail_source import (
-        read_b8_crossing_tail, verify_b8_crossing_tail,
+        chair_layers, read_b8_crossing_tail, verify_b8_crossing_tail,
     )
 
     archive, checkpoint_specs = b8_checkpoint_source.read_b8_checkpoint(
@@ -208,9 +211,10 @@ def create_b8_crossing_tail_preview(checkpoint_model, tail_directory,
     )
     tail = read_b8_crossing_tail(tail_directory)
     models = read_b8_closure_batch_models(model_directory)
-    guide_names = tuple(b8_checkpoint_source.GUIDE_EDGES)
+    guide_names = tuple(name for name, _count in b8_checkpoint_source.GUIDE_EDGES)
+    tail_specs = _layer_specs(chair_layers())
     if not {name for name, _, _ in checkpoint_specs}.isdisjoint(
-        name for name, _, _ in TAIL_LAYER_SPECS
+        name for name, _, _ in tail_specs
     ):
         raise ValueError("B8 crossing layers duplicate checkpoint layers.")
 
@@ -219,26 +223,13 @@ def create_b8_crossing_tail_preview(checkpoint_model, tail_directory,
         extra, positions, manifest, verify_tail = prepare_b8_crossing_tail(
             tail, models, "B8",
         )
-        if len(positions) != 14 or len(extra) != len(TAIL_LAYER_SPECS):
+        if len(positions) != 14 or len(extra) != len(tail_specs):
             raise ValueError("The crossing tail must contain 14 chair positions.")
-        upstream = tuple(shape for spec, shape in zip(
-            checkpoint_specs, checkpoint_shapes, strict=True,
-        ) if spec[0] not in guide_names)
-        gap = _longitudinal_gap(
-            upstream, extra, "B8 checkpoint and crossing tail overlap.",
+        shapes, gap, verify_layers = _combine_checkpoint_layers(
+            checkpoint_specs, checkpoint_shapes, extra, verify_tail,
         )
-        shapes = checkpoint_shapes + extra
         if sum(len(shape.Solids) for shape in shapes) != 2178:
             raise ValueError("The extended B8 must contain 2178 solids.")
-
-        def verify_layers(stored):
-            if (len(stored) != len(shapes)
-                    or any(not _same_presented_shape(a, b) for a, b in zip(
-                        stored[:len(checkpoint_shapes)], checkpoint_shapes,
-                        strict=True,
-                    ))):
-                raise ValueError("A copied B8 checkpoint shape or pose changed.")
-            verify_tail(stored[len(checkpoint_shapes):])
 
         return shapes, {
             "contract_id": "tracktemplate.b8-through-x9-preview.v1",
@@ -260,13 +251,95 @@ def create_b8_crossing_tail_preview(checkpoint_model, tail_directory,
 
     return _materialise_preview(
         "B8ThroughX9", {"coverage_summary": "S1–S11, T1–T10 and X1–X9"},
-        checkpoint_specs + TAIL_LAYER_SPECS, prepare, verify_inputs,
+        checkpoint_specs + tail_specs, prepare, verify_inputs,
         title_suffix="chair preview", label_prefix="B8",
     )
 
 
-def _checkpoint_shapes(archive, specs):
+def create_b8_switch_front_preview(checkpoint_model, fit_directory,
+                                   model_directory):
+    """Add both switch-front stock-rail pairs to the exact through-X9 B8."""
+    from tracktemplate.adapters.freecad.b8_crossing_tail_preview import (
+        prepare_b8_switch_front,
+    )
+    from tracktemplate.application import b8_switch_front_source as front_source
+
+    archive, checkpoint_specs = b8_checkpoint_source.read_b8_through_x9_checkpoint(
+        checkpoint_model,
+    )
+    poses = front_source.read_b8_switch_front(fit_directory)
+    models = read_b8_closure_batch_models(model_directory)
+    guide_names = tuple(name for name, _count in b8_checkpoint_source.GUIDE_EDGES)
+    specifications = _layer_specs(front_source.CHAIR_LAYERS)
+    if not {name for name, _, _ in checkpoint_specs}.isdisjoint(
+        name for name, _, _ in specifications
+    ):
+        raise ValueError("B8 switch-front layers duplicate checkpoint layers.")
+
+    def prepare():
+        checkpoint_shapes = _checkpoint_shapes(
+            archive, checkpoint_specs, b8_checkpoint_source.THROUGH_X9_SOLID_COUNT,
+        )
+        extra, positions, manifest, verify_front = prepare_b8_switch_front(poses, models)
+        if len(positions) != len(specifications) or len(extra) != len(specifications):
+            raise ValueError("The B8 switch front must contain four chair positions.")
+        shapes, gap, verify_layers = _combine_checkpoint_layers(
+            checkpoint_specs, checkpoint_shapes, extra, verify_front, at_front=True,
+        )
+        solid_count = (b8_checkpoint_source.THROUGH_X9_SOLID_COUNT
+                       + front_source.SOLID_COUNT)
+        if sum(len(shape.Solids) for shape in shapes) != solid_count:
+            raise ValueError("The full B8 chair preview solid count changed.")
+        return shapes, {
+            "contract_id": "tracktemplate.b8-switch-front-preview.v1",
+            "chair_count": b8_checkpoint_source.THROUGH_X9_CHAIR_COUNT + len(positions),
+            "solid_count": solid_count,
+            "guide_layers": guide_names,
+            "checkpoint_model_sha256": b8_checkpoint_source.THROUGH_X9_SHA256,
+            "minimum_longitudinal_gap_mm": gap,
+            "switch_front": manifest,
+            "project_status": "reference-only",
+            "production_geometry_authorized": False,
+        }, verify_layers
+
+    def verify_inputs():
+        b8_checkpoint_source.verify_b8_through_x9_checkpoint(checkpoint_model)
+        front_source.verify_b8_switch_front(fit_directory)
+        if read_b8_closure_batch_models(model_directory) != models:
+            raise ValueError("The reviewed B8 chair catalogue inputs changed.")
+
+    return _materialise_preview(
+        "B8SwitchFrontThroughX9", {"coverage_summary": "J1, J2, S1–S11, T1–T10 and X1–X9"},
+        checkpoint_specs + specifications, prepare, verify_inputs,
+        title_suffix="chair preview", label_prefix="B8",
+    )
+
+
+def _combine_checkpoint_layers(specs, checkpoint, extra, verify_extra, *, at_front=False):
+    guide_edges = dict(b8_checkpoint_source.GUIDE_EDGES)
+    chairs = tuple(shape for spec, shape in zip(specs, checkpoint, strict=True)
+                   if spec[0] not in guide_edges)
+    upstream, downstream = (extra, chairs) if at_front else (chairs, extra)
+    gap = _longitudinal_gap(
+        upstream, downstream, "B8 checkpoint and switch front overlap." if at_front
+        else "B8 checkpoint and crossing tail overlap.",
+    )
+    shapes = checkpoint + extra
+
+    def verify(stored):
+        if (len(stored) != len(shapes)
+                or any(not _same_presented_shape(a, b) for a, b in zip(
+                    stored[:len(checkpoint)], checkpoint, strict=True,
+                ))):
+            raise ValueError("A copied B8 checkpoint shape or pose changed.")
+        verify_extra(stored[len(checkpoint):])
+
+    return shapes, gap, verify
+
+
+def _checkpoint_shapes(archive, specs, solid_count=b8_checkpoint_source.SOLID_COUNT):
     """Load each checkpoint BRep once before the shared document transaction."""
+    guide_edges = dict(b8_checkpoint_source.GUIDE_EDGES)
     shapes = []
     with ZipFile(BytesIO(archive)) as source:
         for name, _label, _colour in specs:
@@ -274,13 +347,13 @@ def _checkpoint_shapes(archive, specs):
             shape.importBrepFromString(source.read(f"{name}.Shape.brp").decode("ascii"))
             if shape.isNull() or shape.ShapeType != "Compound":
                 raise ValueError(f"Invalid B8 checkpoint shape at {name}.")
-            if name in b8_checkpoint_source.GUIDE_EDGES and (
-                len(shape.Edges) != b8_checkpoint_source.GUIDE_EDGES[name]
+            if name in guide_edges and (
+                len(shape.Edges) != guide_edges[name]
                 or shape.Faces or shape.Solids
             ):
                 raise ValueError(f"Invalid B8 checkpoint guide at {name}.")
             shapes.append(shape)
-    if sum(len(shape.Solids) for shape in shapes) != b8_checkpoint_source.SOLID_COUNT:
+    if sum(len(shape.Solids) for shape in shapes) != solid_count:
         raise ValueError("The B8 checkpoint solid count changed.")
     return tuple(shapes)
 
@@ -360,9 +433,9 @@ def _create_b8_closure_preview(
         group = tuple(item for item in placements if item.family == family)
         add_group(family, group, model, source, derive_key)
     if crossing_members is not None:
-        layer_specs.extend(CROSSING_LAYER_SPECS)
+        layer_specs.extend(_layer_specs(b8_crossing_source.CHAIR_LAYERS))
     if switch_members is not None:
-        layer_specs.extend(SWITCH_LAYER_SPECS)
+        layer_specs.extend(_layer_specs(b8_switch_source.CHAIR_LAYERS))
 
     def prepare_preview():
         guides = _context_layers(context)

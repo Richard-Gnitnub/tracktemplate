@@ -5487,3 +5487,20 @@ The cleanup check gave a `PASS` result.
 The project used the data on a different device to make identical copies of the file and test records.
 
 Exit 9B-3 stays `Pending`.
+
+## B8 chair positions from J2 to X9
+
+The command `create_b8_switch_front_preview` uses the 94-chair file from the previous FreeCAD test.
+It adds two S1 chairs at J1 and two S1J chairs at J2.
+Tests without FreeCAD found contact at all four rail seats.
+The space between the J1 and S1 chairs was more than 6.587 mm along the host alignment.
+
+FreeCAD wrote one file and opened it again.
+The test found 98 chair positions, 2,256 solids and two objects for the rail and timber lines.
+The geometry and position checks gave `PASS` results.
+The input file stayed the same.
+The cleanup check gave a `PASS` result.
+
+The project used the data on a different device to make identical copies of the file and test records.
+
+Exit 9B-3 stays `Pending`.

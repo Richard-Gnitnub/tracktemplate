@@ -13,13 +13,9 @@ from tracktemplate.adapters.freecad.chair_catalogue_preview import (
 from tracktemplate.application import b8_crossing_source, b8_switch_source
 
 
-def _layer_specs(source):
+def _layer_specs(layers):
     return tuple((name, label, (0.66, 0.71, 0.75))
-                 for name, label, _count in source.CHAIR_LAYERS)
-
-
-CROSSING_LAYER_SPECS = _layer_specs(b8_crossing_source)
-SWITCH_LAYER_SPECS = _layer_specs(b8_switch_source)
+                 for name, label, _count in layers)
 
 
 def _import_shape(source):

@@ -44,14 +44,14 @@ CHAIR_LAYERS = (
     ("B8BlockS10Rail1", "S10 4P block heel chair (main side)", 33),
     ("B8BlockS10Rail4", "S10 4P block heel chair (turnout side)", 33),
 )
-CHAIR_NAMES = tuple(name for name, _label, _count in CHAIR_LAYERS)
 SOLID_COUNT = 532
 
 
 def read_b8_switch_model(model_path) -> dict[str, str]:
     """Return the two guides and 20 detached BReps in timber order."""
+    chair_names = tuple(name for name, _, _ in CHAIR_LAYERS)
     return _read_reviewed_brep_members(
-        model_path, MODEL_BYTES, MODEL_SHA256, (*GUIDE_NAMES, *CHAIR_NAMES),
+        model_path, MODEL_BYTES, MODEL_SHA256, (*GUIDE_NAMES, *chair_names),
         "20-chair B8 FreeCAD file",
     )
 

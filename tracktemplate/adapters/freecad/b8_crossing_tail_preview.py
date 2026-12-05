@@ -27,10 +27,6 @@ from tracktemplate.application.b8_switch_source import SOURCE_PLACEMENT_MATRIX
 from tracktemplate.domain.chair_placement import S1Placement
 
 
-TAIL_LAYER_SPECS = tuple(
-    (name, label, (0.66, 0.71, 0.75))
-    for name, label, _count in tail_source.CHAIR_LAYERS
-)
 _MODELS = (
     ("S1", S1_MODEL_SHA256, _S1_SOURCE_NAMES),
     ("L1", L1_MODEL_SHA256, _L1_SOURCE_NAMES),
@@ -199,13 +195,31 @@ def prepare_b8_crossing_tail(tail, models, entity_id):
     reflected geometry, relief or physical-fit acceptance.
     """
     poses, paired = tail
+    return _prepare_chair_layers(
+        tail_source.TAIL_ROWS, tail_source.chair_layers(), poses, paired, models,
+        f"{entity_id}:chair:crossing-tail", tail_source.FIT_EVIDENCE_SHA256,
+    )
+
+
+def prepare_b8_switch_front(poses, models):
+    """Return four unmodified donor chair layers at their reviewed poses."""
+    from tracktemplate.application import b8_switch_front_source as front_source
+
+    return _prepare_chair_layers(
+        front_source.FRONT_ROWS, front_source.CHAIR_LAYERS, poses, {}, models,
+        "B8:chair:switch-front", front_source.FIT_EVIDENCE_SHA256,
+    )
+
+
+def _prepare_chair_layers(rows, specifications, poses, paired, models,
+                          position_prefix, evidence_sha256):
     prototypes = _source_models(models)
     shapes, placements, layers = [], [], {}
     for (owner, family, count), (name, label, _count) in zip(
-        tail_source.TAIL_ROWS, tail_source.CHAIR_LAYERS, strict=True,
+        rows, specifications, strict=True,
     ):
         timber, rail = owner.split("/")
-        position = f"{entity_id}:chair:crossing-tail:{timber}:{rail}"
+        position = f"{position_prefix}:{timber}:{rail}"
         if owner in paired:
             parts = _paired_parts(paired[owner], position)
         else:
@@ -225,10 +239,10 @@ def prepare_b8_crossing_tail(tail, models, entity_id):
         _require(len(stored) == len(shapes)
                  and all(_same_presented_shape(a, b) for a, b in zip(
                      stored, shapes, strict=True,
-                 )), "The stored B8 tail shape or pose changed.")
+                 )), "A stored B8 donor shape or pose changed.")
 
     return tuple(shapes), placements, {
-        "fit_evidence_sha256": tail_source.FIT_EVIDENCE_SHA256,
+        "fit_evidence_sha256": evidence_sha256,
         "guide_model_sha256": tail_source.MODEL_SHA256,
         "minimum_axis_separation_mm": _required_separation(shapes),
         "layers": layers,
