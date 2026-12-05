@@ -2,7 +2,9 @@
 """Exercise source TO/XO commands with real analytical host calculations."""
 
 from dataclasses import replace
+from decimal import Decimal, localcontext
 import ast
+import hashlib
 import importlib
 import json
 import math
@@ -21,12 +23,19 @@ from validate_rea_trackwork_document import FakeDocument, FakeView
 from tracktemplate.adapters.freecad.rea_turnout_state import (
     FreeCADReaTrackworkStore,
 )
-from tracktemplate.application.rea_turnout_state import ReaTrackworkIntent
-from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
+from tracktemplate.application.rea_turnout_state import (
+    REA_INTENT_JSON_PROPERTY,
+    ReaTrackworkIntent,
+)
+from tracktemplate.domain.rea_turnout import (
+    ReaExitSleeperProfile,
+    ReaTurnoutSpecification,
+)
 from tracktemplate.presentation.rea_trackwork import (
     ReaTrackworkLine,
     ReaTrackworkScene,
 )
+from validate_phase9b_rea_bc_source import FIXTURE, FIXTURE_SHA256
 
 
 SENTINEL = "REA shared source workflow checks passed"
@@ -431,6 +440,98 @@ class WorkflowTests(unittest.TestCase):
             self.workflow.commit(self.doc, replace(prepared, signature=(
                 "sha256:" + "0" * 64
             )))
+
+    def c925_intent(self):
+        return self.intent(
+            source_specification=ReaTurnoutSpecification("C", 9.25),
+            exit_sleeper_profile=ReaExitSleeperProfile(
+                "templot-556b-00-D0GAF-32mm-full-exit",
+            ),
+        )
+
+    def test_c925_s1_uses_independent_t4_station_and_stock_gauge_face(self):
+        data = FIXTURE.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), FIXTURE_SHA256)
+        source, = [row for row in json.loads(data)["cases"]
+                   if row["switch"] == "C" and row["crossing_ratio"] == "9.25"]
+        timber, = [row for row in source["timbers"] if row["identifier"] == "T4"]
+        geometry = source["dimensions"]
+        with localcontext() as context:
+            context.prec = 60
+            station = Decimal(timber["x"])
+            radius = Decimal(geometry["curved_stock_radius"])
+            probe = station - Decimal(4) / 3
+            dx = probe - Decimal(geometry["turnout_origin_x"])
+            stock_y = Decimal(geometry["turnout_origin_y"]) - (radius**2 - dx**2).sqrt()
+            # 556b math_unit.pas:29502–29586: no short heel-chair override.
+            self.assertGreater(stock_y - Decimal(geometry["gauge"]), Decimal(5))
+            # math_unit.pas:30128–30172: the check rail is beyond this chair.
+            self.assertLess(station + Decimal(4) / 3,
+                            Decimal(geometry["check_main_start_x"]))
+        intent = self.c925_intent()
+        turnout = self.workflow.create(self.doc, intent)
+        payload = getattr(turnout, REA_INTENT_JSON_PROPERTY)
+        before = tuple(self.doc.Objects), self.doc.commits
+        calls = []
+
+        def render(path, road, chair, verify_source):
+            verify_source()
+            calls.append((path, road, chair))
+            return chair
+
+        placement = self.workflow.preview_c925_s1_chair(
+            self.doc, turnout, "reviewed-S1.FCStd", render,
+        )
+        (path, road, actual), = calls
+        self.assertEqual(path, "reviewed-S1.FCStd")
+        self.assertIs(actual, placement)
+        self.assertEqual(actual.family, "S1")
+        stable_id = intent.entity_id
+        self.assertEqual(actual.timber_id, f"{stable_id}:timber:T4")
+        self.assertEqual(actual.rail_id, f"{stable_id}:rail:main-side-stock-rail")
+        self.assertEqual(actual.position_id,
+                         f"{stable_id}:chair:t4:main-side-stock-rail")
+        # The inherited rail guide is centred on the track frame. Use the
+        # measured Code 75 half width of .45, not the drawn outer-face width.
+        gauge_y = -float(geometry["gauge"]) / 2
+        possible, = [row for row in road["timbers"] if row["identifier"] == "T4"]
+        self.assertAlmostEqual(possible["x"], float(station), places=8)
+        self.assertEqual(possible["width"], float(timber["width"]))
+        self.assertLess(possible["near_y"], gauge_y - 9.25 / 3)
+        self.assertGreater(possible["far_y"], gauge_y + 5.25 / 3)
+        self.assertEqual(len(actual.fixing_frames), 3)
+        expected = (intent.reference_chainage_mm + float(station),
+                    gauge_y - 0.45, 0.0)
+        for frame in (actual, *actual.fixing_frames):
+            for observed, value in zip(frame.origin_mm, expected, strict=True):
+                self.assertAlmostEqual(observed, value, places=8)
+            for observed, value in zip((*frame.x_axis, *frame.y_axis),
+                                       (-1.0, 0.0, 0.0, -1.0), strict=True):
+                self.assertAlmostEqual(observed, value, places=8)
+        self.assertEqual((tuple(self.doc.Objects), self.doc.commits), before)
+        self.assertEqual(getattr(turnout, REA_INTENT_JSON_PROPERTY), payload)
+
+    def test_c925_s1_refuses_other_records_before_rendering(self):
+        existing = self.workflow.create(self.doc, self.intent())
+        with self.assertRaisesRegex(ValueError, "left-hand facing C9.25"):
+            self.workflow.preview_c925_s1_chair(
+                self.doc, existing, "S1.FCStd",
+                lambda *_: self.fail("An out-of-scope record reached rendering"),
+            )
+
+    def test_c925_s1_rejects_late_host_change(self):
+        turnout = self.workflow.create(self.doc, self.c925_intent())
+        history = self.doc.commits
+
+        def check_late_change(_path, _road, _chair, verify_source):
+            self.settings.TrackConfigurationJSON = '[{"width":34.0}]'
+            verify_source()
+
+        with self.assertRaisesRegex(ValueError, "C9.25 host or its settings"):
+            self.workflow.preview_c925_s1_chair(
+                self.doc, turnout, "S1.FCStd", check_late_change,
+            )
+        self.assertEqual(self.doc.commits, history)
 
 
 if __name__ == "__main__":

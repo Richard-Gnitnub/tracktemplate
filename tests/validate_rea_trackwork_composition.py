@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,7 +118,7 @@ class CompositionTests(unittest.TestCase):
 
     def attach(self, dialog, controller, qt_widgets, *, minimum_radius_mm,
                choose_b8_heel_model, choose_b8_heel_closure_model,
-               choose_b8_closure_folder):
+               choose_b8_closure_folder, choose_c925_s1_model):
         self.attachments.append((dialog, controller, qt_widgets,
                                  minimum_radius_mm))
         dialog._tracktemplate_rea_panel = types.SimpleNamespace(
@@ -126,6 +126,7 @@ class CompositionTests(unittest.TestCase):
             choose_b8_heel_model=choose_b8_heel_model,
             choose_b8_heel_closure_model=choose_b8_heel_closure_model,
             choose_b8_closure_folder=choose_b8_closure_folder,
+            choose_c925_s1_model=choose_c925_s1_model,
         )
 
     def invoke(self):
@@ -195,6 +196,33 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(scene.entity_id, "REA-1")
         self.assertEqual(tuple(line.visual_id for line in scene.lines),
                          ("R1", "T1"))
+
+    def test_c925_s1_chooser_and_renderer_load_only_on_request(self):
+        path = "/reviewed/S1.FCStd"
+        get_file = Mock(return_value=(path, "FreeCAD documents (*.FCStd)"))
+        self.module.QtWidgets = types.SimpleNamespace(
+            QFileDialog=types.SimpleNamespace(getOpenFileName=get_file),
+        )
+        manager = self.module.TurnoutManagerDialog()
+        self.session.launch_workflow = lambda: self.module.dialog_exec(manager)
+        self.assertEqual(self.invoke(), 23)
+        get_file.assert_not_called()
+        panel = manager._tracktemplate_rea_panel
+        self.assertEqual(panel.choose_c925_s1_model(), path)
+        get_file.assert_called_once_with(
+            manager, "Select the reviewed S1 chair model", "",
+            "FreeCAD documents (*.FCStd)",
+        )
+        args = path, object(), object(), Mock()
+        result = object()
+        renderer = Mock(return_value=result)
+        module = types.SimpleNamespace(create_c925_s1_preview=renderer)
+        with patch("importlib.import_module", return_value=module) as load:
+            self.assertIs(panel.controller.c925_s1_preview(*args), result)
+        load.assert_called_once_with(
+            "tracktemplate.adapters.freecad.c925_s1_preview",
+        )
+        renderer.assert_called_once_with(*args)
 
     def test_dialog_exception_restores_hook(self):
         error = RuntimeError("nested Qt loop failed")

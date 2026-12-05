@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from unittest.mock import Mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -322,6 +323,74 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(intent.source_specification.crossing_ratio, 9.25)
         self.assertEqual(self.doc.commits, 2)
 
+    def test_c925_s1_preview_routes_the_selected_record_without_writes(self):
+        renderer = Mock()
+        preview = object()
+        workflow = self.fixture.workflow
+        workflow.can_preview_c925_s1_chair = lambda intent: (
+            intent.source_specification.switch_size == "C"
+            and intent.source_specification.crossing_ratio == 9.25
+        )
+        workflow.preview_c925_s1_chair = Mock(return_value=preview)
+        controller = editor.ReaTrackworkEditorController(
+            self.doc, workflow, read_records=read_rea_trackwork_objects,
+            read_hosts=self.host_choices, active_document=lambda: self.active,
+            new_entity_id=self.allocate_id, c925_s1_preview=renderer,
+        )
+        controller.refresh()
+        obj = controller.create(**self.values())
+        model_path = "/reviewed/S1.FCStd"
+        chooser = Mock(side_effect=("", model_path, model_path, model_path))
+        panel = editor.ReaTrackworkEditorPanel(
+            controller, qt_widgets(), minimum_radius_mm=600.0,
+            choose_c925_s1_model=chooser,
+        )
+        button = panel.preview_c925_s1_button
+        self.assertFalse(button.enabled)
+        with self.assertRaisesRegex(ValueError, r"C9\.25"):
+            controller.preview_c925_s1_chair("Research-UI-1", model_path)
+        controller.begin_edit("Research-UI-1")
+        controller.apply_changes(**self.changes(
+            switch_size="C", crossing_ratio=9.25,
+        ))
+        panel.refresh()
+        self.assertTrue(button.enabled)
+        panel.edit_button.clicked.emit(False)
+        self.assertFalse(button.enabled)
+        panel.cancel_button.clicked.emit(False)
+        self.assertTrue(button.enabled)
+        canonical = getattr(obj, REA_INTENT_JSON_PROPERTY)
+        document_objects = tuple(self.doc.Objects)
+        opens = self.doc.opens
+
+        button.clicked.emit(False)
+        workflow.preview_c925_s1_chair.assert_not_called()
+        button.clicked.emit(False)
+        workflow.preview_c925_s1_chair.assert_called_once_with(
+            self.doc, obj, model_path, renderer,
+        )
+        self.assertIs(panel.last_result, preview)
+        self.assertIsNone(panel.last_error)
+        self.assertIn("T4 S1", panel.status_label.text())
+
+        self.active = object()
+        button.clicked.emit(False)
+        self.assertIn("active document changed", str(panel.last_error))
+        self.active = self.doc
+        host = self.fixture.hosts[0]
+        original_set = host.TemplateSetID
+        try:
+            host.TemplateSetID = "Different host set"
+            button.clicked.emit(False)
+            self.assertIn("host-template-set-mismatch", str(panel.last_error))
+        finally:
+            host.TemplateSetID = original_set
+        workflow.preview_c925_s1_chair.assert_called_once()
+        renderer.assert_not_called()
+        self.assertEqual(getattr(obj, REA_INTENT_JSON_PROPERTY), canonical)
+        self.assertEqual(tuple(self.doc.Objects), document_objects)
+        self.assertEqual(self.doc.opens, opens)
+
     def test_exact_numeric_text_roundtrip_and_cancel_are_noops(self):
         original = self.values(crossing_ratio=8.1234567890123,
                                reference_chainage_mm=1500.1234567890123)
@@ -398,6 +467,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(tabs, [(first.scroll_area, "REA B/C")])
         self.assertIs(dialog.create_turnout, original)
         self.assertEqual(first.minimum_radius_edit.text(), "600.0")
+        self.assertIsNone(first.preview_c925_s1_button)
 
     def test_module_import_and_layer_remain_host_independent(self):
         from tools.modular_structure import structure_report, validate_report

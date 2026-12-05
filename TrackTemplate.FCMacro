@@ -197,6 +197,14 @@ def _launch_workflow_with_rea_editor(session, qualification):
             crossing_model=crossing_model, switch_model=switch_model,
         )
 
+    def create_c925_s1_preview(model_path, road, placement, verify_source):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.c925_s1_preview"
+        )
+        return preview.create_c925_s1_preview(
+            model_path, road, placement, verify_source,
+        )
+
     def dialog_exec(dialog):
         if type(dialog) is curve_class:
             dialog.turnout_manager_button.setText(
@@ -229,6 +237,7 @@ def _launch_workflow_with_rea_editor(session, qualification):
                     b8_heel_and_closure_preview=(
                         create_b8_heel_and_closure_preview
                     ),
+                    c925_s1_preview=create_c925_s1_preview,
                 )
                 editor.attach_rea_trackwork_panel(
                     dialog, controller, module.QtWidgets,
@@ -243,6 +252,9 @@ def _launch_workflow_with_rea_editor(session, qualification):
                         lambda: module.QtWidgets.QFileDialog.getExistingDirectory(
                             dialog, "Select the folder with S1, L1 and S1J models", "",
                         )
+                    ),
+                    choose_c925_s1_model=lambda: choose_preview_model(
+                        "Select the reviewed S1 chair model",
                     ),
                 )
         return original(dialog)
