@@ -5576,7 +5576,7 @@ The tests found no change to the stored turnout or document history.
 
 This result gives placement evidence for
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
-A later FreeCAD test needs a BC model for this position.
+The [fit test](#c12-bc-chair-fit-at-x7-c) gives evidence for the BC model.
 
 ## C12 BC chair fit at X7-C
 
@@ -5596,4 +5596,29 @@ The two earlier attempts stopped at rail-guide checks. The local files in
 `tmp/c12-bc-offline/` contain those results and the `PASS` result.
 This test gives fit evidence for
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
-A FreeCAD preview and a save and reopen check are still necessary.
+The [local FreeCAD result](#c12-bc-chair-preview-and-save-and-reopen-at-x7-c)
+gives preview and save and reopen evidence.
+
+## C12 BC chair preview and save and reopen at X7-C
+
+One local FreeCAD 1.1.4 GUI test gave a `PASS` result for the BC chair at X7-C.
+The test used the reviewed fit geometry and application commit `a208877`.
+It used the shared workflow on a straight left-hand facing C12 turnout with
+the full exit profile.
+
+The detached preview had 43 solids, four fixing groups and two guide layers.
+Each fixing group had four solids. FreeCAD reopened the saved turnout and
+rebuilt its display. The preview reopened with the same shapes and positions.
+The preview left the saved turnout and its data unchanged.
+
+The project owner authorised one guarded run with a 4 GiB memory limit and a
+five-minute time limit. The test ran for 28 seconds with a peak of 708.1 MiB.
+The guard confirmed cleanup. An independent reviewer checked both saved files
+and the copy of the evidence on a separate device. The result manifest SHA-256
+is `8c9edc089381d2169fcedd85c5b3d08c95d0492f3491e84be59885cda8eb2e7e`.
+
+The [first hosted test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47551496626)
+and the [second hosted test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47559596940)
+stopped during compiler setup. Their results stay available.
+The local result gives preview and persistence evidence for this position
+under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
