@@ -5577,3 +5577,22 @@ The tests found no change to the stored turnout or document history.
 This result gives placement evidence for
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
 A later FreeCAD test needs a BC model for this position.
+
+## C12 BC chair fit at X7-C
+
+The offline fit gave a PASS result for the BC chair at X7-C on the straight
+left-hand facing C12 turnout. The calculation used the stored position above.
+It used the Templot5 revision 556b BC base, two seats, six jaws and two keys.
+It reused the geometry for four fixings from the B8 checks. The Code 75 rail
+sections followed the saved gauge faces.
+
+Each of the four rails had at least 1.79 mm² of contact with a chair seat.
+The minimum distance from the bottom of the chair base to the timber edge was
+0.41 mm. The upper limit of rail overlap was 0.010 mm against the 0.05 mm
+allowance. The calculation kept the rail paths and timber position.
+
+The local evidence is in `tmp/c12-bc-offline/`. It includes the first two
+checks that stopped on limits in the B8 test, and the subsequent fit result.
+This work gives fit evidence for
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+The FreeCAD preview and the save and reopen check remain pending.
