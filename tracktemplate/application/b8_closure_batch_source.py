@@ -59,6 +59,14 @@ def _read_reviewed_model(path, family, size, digest, run, context, source_code):
     )
 
 
+def read_reviewed_s1_model(model_path: str | Path) -> CatalogueChair:
+    """Read the exact retained S1 components for a reference preview."""
+    return _read_reviewed_model(
+        Path(model_path).absolute(), "S1", 150_989, S1_MODEL_SHA256,
+        L1_RUN, L1_CONTEXT, 1,
+    )
+
+
 def read_b8_closure_batch_models(model_directory: str | Path) -> tuple:
     """Return the three exact copied models without opening CAD documents."""
     folder = Path(model_directory).absolute()
@@ -67,10 +75,7 @@ def read_b8_closure_batch_models(model_directory: str | Path) -> tuple:
             "The model folder must be an existing directory without links."
         )
     return (
-        _read_reviewed_model(
-            folder / "S1.FCStd", "S1", 150_989, S1_MODEL_SHA256,
-            L1_RUN, L1_CONTEXT, 1,
-        ),
+        read_reviewed_s1_model(folder / "S1.FCStd"),
         read_b8_l1_model(folder / "L1.FCStd"),
         _read_reviewed_model(
             folder / "S1J.FCStd", "S1J", 285_845, S1J_MODEL_SHA256,

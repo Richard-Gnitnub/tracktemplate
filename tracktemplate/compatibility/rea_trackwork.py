@@ -20,10 +20,17 @@ from tracktemplate.compatibility.b8_heel_closure import (
     prepare_b8_closure_batch_placements,
     prepare_b8_heel_closure_placements,
 )
+from tracktemplate.compatibility.c925_s1 import (
+    C925_SWITCH_AND_RATIO,
+    prepare_c925_s1_placement,
+)
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
 from tracktemplate.compatibility.rea_turnout import ReaTurnoutGeometryAdapter
 from tracktemplate.domain.crossover import complete_radius_decision
-from tracktemplate.domain.rea_turnout import B8_NORMAL_RAIL_END_PROFILE
+from tracktemplate.domain.rea_turnout import (
+    B8_NORMAL_RAIL_END_PROFILE,
+    ReaTurnoutSpecification,
+)
 
 
 def _require(condition, message):
@@ -561,7 +568,7 @@ class ReaTrackworkWorkflow:
 
     def preview_b8_heel_chairs(self, document, obj, model_path, renderer):
         """Prepare current guide geometry for an explicit derived preview."""
-        road, _intent, _host, verify_source = self._prepare_b8_heel_preview(
+        road, _intent, _host, verify_source = self._prepare_chair_preview(
             document, obj, self.can_preview_b8_heel_chairs,
             "select the reviewed left-hand facing Normal B8 turnout "
             "at 1500 mm",
@@ -570,7 +577,7 @@ class ReaTrackworkWorkflow:
 
     def preview_b8_heel_closure_chairs(self, document, obj, model_path, renderer):
         """Apply the S11 and T1 rule to the current turnout guides."""
-        road, intent, host, verify_source = self._prepare_b8_heel_preview(
+        road, intent, host, verify_source = self._prepare_chair_preview(
             document, obj, self.can_preview_b8_heel_closure_chairs,
             "select a left-hand facing Normal B8 turnout",
         )
@@ -582,7 +589,7 @@ class ReaTrackworkWorkflow:
 
     def preview_b8_closure_batch_chairs(self, document, obj, folder, renderer):
         """Place the T2–T10 chairs against the current turnout guides."""
-        road, intent, host, verify_source = self._prepare_b8_heel_preview(
+        road, intent, host, verify_source = self._prepare_chair_preview(
             document, obj, self.can_preview_b8_heel_closure_chairs,
             "select a left-hand facing Normal B8 turnout",
         )
@@ -606,7 +613,7 @@ class ReaTrackworkWorkflow:
             can_preview = self.can_preview_b8_heel_chairs
             message = ("select the reviewed left-hand facing Normal B8 turnout "
                        "at 1500 mm")
-        road, intent, host, verify_source = self._prepare_b8_heel_preview(
+        road, intent, host, verify_source = self._prepare_chair_preview(
             document, obj, can_preview, message,
         )
         alignment = self.module.turnout_host_alignment(host)
@@ -625,7 +632,34 @@ class ReaTrackworkWorkflow:
             return renderer(*args)
         return renderer(*args, crossing_model=crossing_model)
 
-    def _prepare_b8_heel_preview(self, document, obj, can_preview, message):
+    def can_preview_c925_s1_chair(self, intent):
+        """Identify the stored source options for the T4 stock-rail S1."""
+        return (
+            intent.entity_kind == "turnout"
+            and intent.source_specification == ReaTurnoutSpecification(
+                *C925_SWITCH_AND_RATIO,
+            )
+            and intent.handing == self.module.TURNOUT_HAND_LEFT
+            and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
+            and intent.rail_end_profile is None
+            and intent.exit_sleeper_profile is not None
+        )
+
+    def preview_c925_s1_chair(self, document, obj, model_path, renderer):
+        """Send one T4 chair frame to the detached preview renderer."""
+        road, intent, host, verify_source = self._prepare_chair_preview(
+            document, obj, self.can_preview_c925_s1_chair,
+            "select a left-hand facing C9.25 turnout with the full exit profile",
+            preview_name="C9.25",
+        )
+        placement = prepare_c925_s1_placement(
+            self.module, road, intent, self.module.turnout_host_alignment(host),
+        )
+        verify_source()
+        return renderer(model_path, road, placement, verify_source)
+
+    def _prepare_chair_preview(self, document, obj, can_preview, message,
+                               *, preview_name="B8"):
         intent = next((value for item, value in source_records(document)
                        if item is obj), None)
         _require(intent is not None and can_preview(intent), message)
@@ -639,12 +673,12 @@ class ReaTrackworkWorkflow:
                      and getattr(obj, REA_INTENT_JSON_PROPERTY) == payload
                      and any(item is obj and value == intent
                              for item, value in source_records(document)),
-                     "the B8 record changed during preview")
+                     f"the {preview_name} record changed during preview")
             current_hosts, _source, _legacy, current, _intervals = (
                 self._snapshot(document, intent)
             )
             _require(current == signature and current_hosts[0] is hosts[0],
-                     "the B8 host or its settings changed during preview")
+                     f"the {preview_name} host or its settings changed during preview")
 
         road = self._calculate(document, intent)
         self._check_occupancy(document, road, source, intervals)

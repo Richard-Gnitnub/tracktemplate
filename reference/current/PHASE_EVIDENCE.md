@@ -5527,3 +5527,20 @@ The copies had the same data as the original files.
 
 The output file has `reference-only` status.
 Exit 9B-3 stays `Pending`.
+
+## C9.25 T4 S1 preview
+
+The REA B/C editor has a command to show one S1 chair at T4 on the main-side
+stock rail. The command reads the stored data for a straight left-hand facing
+C9.25 turnout with the 32 mm full exit profile. It checks the turnout data
+before it makes a separate preview from the reviewed S1 model.
+
+Tests in standalone Python checked the chair frame and three indexed fixing
+frames against values from Templot5 revision 556b and the Code 75 rail dimensions.
+The tests checked the editor command and showed that it stopped when the
+turnout data changed. The [B8](#b8-rail-and-timber-solids) and
+[C10](#s1-chairs-at-c10-positions--2026-10-21) records give earlier results.
+
+The standalone Python results give evidence for
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+Tests of this preview in FreeCAD with and without the display stay pending.
