@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -531,6 +532,111 @@ class WorkflowTests(unittest.TestCase):
             self.workflow.preview_c925_s1_chair(
                 self.doc, turnout, "S1.FCStd", check_late_change,
             )
+        self.assertEqual(self.doc.commits, history)
+
+    def c12_intent(self):
+        return replace(
+            self.c925_intent(),
+            source_specification=ReaTurnoutSpecification("C", 12.0),
+        )
+
+    def test_c12_third_wing_chair_matches_independent_source(self):
+        data = FIXTURE.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), FIXTURE_SHA256)
+        source = {row["crossing_ratio"]: row for row in json.loads(data)["cases"]
+                  if row["switch"] == "C"}
+        c12 = source["12"]
+        self.assertEqual(c12["metadata"]["wing_chair_span"], 3)
+        self.assertEqual(c12["metadata"]["wing_front_count"], 4)
+        self.assertEqual(source["10"]["metadata"]["wing_chair_span"], 2)
+        between = source["10.000001"]["metadata"]
+        self.assertEqual((between["wing_chair_span"], between["crossing_seat"]),
+                         (3, "ABSEAT"))
+        self.assertEqual(source["10.01"]["metadata"]["crossing_seat"], "BCSEAT")
+        timber, = [row for row in c12["timbers"] if row["identifier"] == "X7-C"]
+        geometry = c12["dimensions"]
+        with localcontext() as context:
+            context.prec = 60
+            station = Decimal(timber["x"])
+            inch = Decimal(geometry["inch"])
+            self.assertAlmostEqual(
+                float(station), float(Decimal(geometry["a_timber_x"]) + 60 * inch),
+                places=9,
+            )
+            # Solve the source half-angle intersection, then reproduce its
+            # half-step estimate without sampling the product rail paths.
+            ratio = Decimal(c12["crossing_ratio"])
+            slope = 1 / ratio
+            half_slope = 1 / ((ratio**2 + 1).sqrt() + ratio)
+            fine_point = Decimal(geometry["fine_point_x"])
+            intersection = (station - fine_point) * slope * half_slope
+            intersection /= 1 + slope * half_slope
+            step = inch / 200
+            companion = station - (int(intersection / step) + Decimal("0.5")) * step
+            half_width = Decimal(timber["width"]) / 2
+            for side in ("main", "turnout"):
+                self.assertLess(Decimal(geometry[f"wing_flare_{side}_x"]),
+                                station - half_width)
+                self.assertLess(station + half_width,
+                                Decimal(geometry[f"wing_end_{side}_x"]))
+            # Source law uses the nominal station for MS and the equalised
+            # station for TS. Its flare-chair reach has a 4-inch end overlap.
+            for side, x in (("main", station), ("turnout", companion)):
+                self.assertLess(Decimal(geometry[f"wing_flare_{side}_x"]), x)
+                self.assertLess(x, Decimal(geometry[f"wing_end_{side}_x"]) - 4 * inch)
+        intent = self.c12_intent()
+        turnout = self.workflow.create(self.doc, intent)
+        payload = getattr(turnout, REA_INTENT_JSON_PROPERTY)
+        before = tuple(self.doc.Objects), self.doc.commits
+        position = self.workflow.prepare_c12_wing_chair_position(self.doc, turnout)
+        self.assertEqual(position["timber_id"], f"{intent.entity_id}:timber:X7-C")
+        self.assertEqual(position["position_id"],
+                         f"{intent.entity_id}:chair:x7-c:vee-point-rail")
+        self.assertEqual((position["family"], position["chair_code"], position["seat"]),
+                         ("BC", 26, c12["metadata"]["crossing_seat"]))
+        self.assertEqual((position["owner_rail_code"], position["companion_rail_code"]),
+                         (3, 2))
+        self.assertEqual(set(position["wing_rails"]),
+                         {"main-side wing flare", "turnout-side wing flare"})
+        self.assertAlmostEqual(position["timber_station_mm"], float(station), places=8)
+        self.assertAlmostEqual(position["companion_station_mm"], float(companion), places=8)
+        x, y, z = position["host_anchor_mm"]
+        self.assertAlmostEqual(x, intent.reference_chainage_mm + float(station), places=8)
+        self.assertEqual((y, z), (0.0, 0.0))
+        self.assertEqual((tuple(self.doc.Objects), self.doc.commits), before)
+        self.assertEqual(getattr(turnout, REA_INTENT_JSON_PROPERTY), payload)
+
+    def test_c12_wing_chair_refuses_incomplete_finite_guide(self):
+        turnout = self.workflow.create(self.doc, self.c12_intent())
+        calculate = self.workflow._calculate
+        history = self.doc.commits
+        for name in ("main-side wing flare gauge face", "vee splice rail outer face"):
+            def shortened(document, intent):
+                road = calculate(document, intent)
+                rail, = [row for row in road["rails"] if row["name"] == name]
+                rail["local_points"] = rail["local_points"][:2]
+                rail["points"] = rail["points"][:2]
+                return road
+
+            with (self.subTest(rail=name),
+                  patch.object(self.workflow, "_calculate", side_effect=shortened),
+                  self.assertRaisesRegex(ValueError, "span the complete X7-C timber")):
+                self.workflow.prepare_c12_wing_chair_position(self.doc, turnout)
+            self.assertEqual(self.doc.commits, history)
+
+    def test_c12_wing_chair_rejects_a_late_host_change(self):
+        turnout = self.workflow.create(self.doc, self.c12_intent())
+        original = self.subject.prepare_c12_wing_chair
+        history = self.doc.commits
+
+        def changed(*args):
+            result = original(*args)
+            self.settings.TrackConfigurationJSON = '[{"width":34.0}]'
+            return result
+
+        with patch.object(self.subject, "prepare_c12_wing_chair", side_effect=changed):
+            with self.assertRaisesRegex(ValueError, "C12 host or its settings changed"):
+                self.workflow.prepare_c12_wing_chair_position(self.doc, turnout)
         self.assertEqual(self.doc.commits, history)
 
 

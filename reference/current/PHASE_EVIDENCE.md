@@ -5543,4 +5543,37 @@ turnout data changed. The [B8](#b8-rail-and-timber-solids) and
 
 The standalone Python results give evidence for
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
-Tests of this preview in FreeCAD with and without the display stay pending.
+
+One [hosted FreeCAD GUI test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47537493249)
+gave a `PASS` result on attempt 1 with the specified FreeCAD 1.1.4 runtime.
+The workflow commit was `2e8536c77aa4bbcd999a5b1d1dc3a5963042c57b`.
+The application commit was `aa2f2e24e89f79e8fdfa7b9398590336050389a1`.
+
+The editor made one T4 S1 preview with 17 solids and three indexed fixing groups.
+FreeCAD reopened the saved turnout and rebuilt its display. The preview left
+the saved file and turnout data unchanged.
+The test stayed within the resource limits. The cleanup checks gave `PASS`
+results. No documents stayed open.
+
+GitHub keeps the [result artifact](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47537493249/artifacts/15939847946)
+for 30 days. The artifact contains one result record.
+An independent reviewer checked the result. A second reviewer checked the copy
+on a separate device.
+The archive SHA-256 is `666dcbe4de0d0b73265088ebc3e322fabb3e4263ab5868c3baced639f9dfca14`.
+
+## C12 BC chair position at X7-C
+
+The shared REA workflow uses the stored data for a straight left-hand facing
+C12 turnout with the full exit profile. The workflow prepares the BC chair
+position at X7-C. The wing-chair timbers start at A. X7-C is the third of these
+timbers. The source assigns chair code 26 to rail 3 with rail 2 as its companion.
+The seat identifier is `BCSEAT`.
+
+Tests in standalone Python compared the two rail stations with values from
+Templot5 revision 556b. The tests checked that both wing flares span X7-C.
+The workflow stopped when a rail guide was too short or the host data changed.
+The tests found no change to the stored turnout or document history.
+
+This result gives placement evidence for
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+A later FreeCAD test needs a BC model for this position.
