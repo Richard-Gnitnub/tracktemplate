@@ -5606,14 +5606,16 @@ The test used the reviewed fit geometry and application commit `a208877`.
 It used the shared workflow on a straight left-hand facing C12 turnout with
 the full exit profile.
 
-The detached preview had 43 solids, four fixing groups and two guide layers.
-Each fixing group had four solids. FreeCAD reopened the saved turnout and
-rebuilt its display. The preview reopened with the same shapes and positions.
-The preview left the saved turnout and its data unchanged.
+The separate preview document had 43 solids, four fixing groups and two
+guide layers. Each fixing group had four solids. FreeCAD opened the saved
+turnout again and rebuilt its display. The preview had the same shapes and
+positions after FreeCAD opened it again. The saved turnout and its data
+were the same after the preview.
 
-The project owner authorised one guarded run with a 4 GiB memory limit and a
-five-minute time limit. The test ran for 28 seconds with a peak of 708.1 MiB.
-The guard confirmed cleanup. An independent reviewer checked both saved files
+The project owner gave authority for one local test with the guard.
+The guard set a 4 GiB memory limit and a time limit of five minutes.
+The test time was 28 seconds. The maximum memory use was 708.1 MiB.
+The guard gave a `PASS` result for cleanup. An independent reviewer checked both saved files
 and the copy of the evidence on a separate device. The result manifest SHA-256
 is `8c9edc089381d2169fcedd85c5b3d08c95d0492f3491e84be59885cda8eb2e7e`.
 
