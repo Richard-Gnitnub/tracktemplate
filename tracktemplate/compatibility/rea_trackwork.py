@@ -20,6 +20,7 @@ from tracktemplate.compatibility.b8_heel_closure import (
     prepare_b8_closure_batch_placements,
     prepare_b8_heel_closure_placements,
 )
+from tracktemplate.compatibility.c12_wing_chair import prepare_c12_wing_chair
 from tracktemplate.compatibility.c925_s1 import (
     C925_SWITCH_AND_RATIO,
     prepare_c925_s1_placement,
@@ -657,6 +658,31 @@ class ReaTrackworkWorkflow:
         )
         verify_source()
         return renderer(model_path, road, placement, verify_source)
+
+    def prepare_c12_wing_chair_position(self, document, obj):
+        """Resolve the X7-C support on the current C12 turnout without writes."""
+        def matches(intent):
+            return (
+                intent.entity_kind == "turnout"
+                and intent.source_specification == ReaTurnoutSpecification(
+                    "C", 12.0,
+                )
+                and intent.handing == self.module.TURNOUT_HAND_LEFT
+                and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
+                and intent.rail_end_profile is None
+                and intent.exit_sleeper_profile is not None
+            )
+
+        road, intent, host, verify_source = self._prepare_chair_preview(
+            document, obj, matches,
+            "select a left-hand facing C12 turnout with the full exit profile",
+            preview_name="C12",
+        )
+        position = prepare_c12_wing_chair(
+            self.module, road, intent, self.module.turnout_host_alignment(host),
+        )
+        verify_source()
+        return position
 
     def _prepare_chair_preview(self, document, obj, can_preview, message,
                                *, preview_name="B8"):
