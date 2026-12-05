@@ -73,6 +73,7 @@ class B8HeelClosureTests(unittest.TestCase):
         self.preview = object()
         self.renderer = Mock(side_effect=self.render)
         self.batch_renderer = Mock(side_effect=self.render)
+        self.combined_renderer = Mock(side_effect=self.render_combined)
         self.controller = ReaTrackworkEditorController(
             self.doc, self.fixture.workflow,
             read_records=read_rea_trackwork_objects,
@@ -81,10 +82,18 @@ class B8HeelClosureTests(unittest.TestCase):
             new_entity_id=self.editor.allocate_id,
             b8_heel_closure_preview=self.renderer,
             b8_closure_batch_preview=self.batch_renderer,
+            b8_heel_and_closure_preview=self.combined_renderer,
         )
         self.controller.refresh()
 
     def render(self, _path, _road, _placements, verify_source):
+        verify_source()
+        return self.preview
+
+    def render_combined(
+        self, _path, _road, _heel, _closure, verify_source,
+        *, crossing_model=None, switch_model=None,
+    ):
         verify_source()
         return self.preview
 
@@ -258,6 +267,93 @@ class B8HeelClosureTests(unittest.TestCase):
                                 source_angle_rad=cmath.phase(tangent),
                             )
 
+    def test_combined_builder_reuses_both_placements_on_one_current_road(self):
+        obj = self.create()
+        intent = read_rea_trackwork_object(obj)
+        folder = MODEL.parent
+        self.controller.preview_b8_heel_closure_chairs(intent.entity_id, MODEL)
+        self.controller.preview_b8_closure_batch_chairs(intent.entity_id, folder)
+        expected_heel = self.renderer.call_args.args[2]
+        expected_closure = self.batch_renderer.call_args.args[2]
+        expected_road = self.batch_renderer.call_args.args[1]
+        before = self.snapshot(obj)
+        workflow = self.fixture.workflow
+        with patch.object(workflow, "_calculate",
+                          wraps=workflow._calculate) as calculate:
+            result = self.controller.preview_b8_heel_and_closure_chairs(
+                intent.entity_id, folder,
+            )
+
+        calculate.assert_called_once_with(self.doc, intent)
+        self.assertIs(result, self.preview)
+        self.combined_renderer.assert_called_once()
+        path, road, heel, closure, verify = self.combined_renderer.call_args.args
+        self.assertEqual((path, road), (folder, expected_road))
+        self.assertEqual((heel, closure), (expected_heel, expected_closure))
+        self.assertEqual(len({row.position_id for row in heel + closure}), 44)
+        self.assertEqual(self.combined_renderer.call_args.kwargs, {})
+        self.assertTrue(callable(verify))
+        self.assertEqual(self.snapshot(obj), before)
+
+    def test_crossing_archive_requires_the_reviewed_toe(self):
+        archive = Path("synthetic-b8-crossing.FCStd")
+        intent = read_rea_trackwork_object(self.create())
+        self.assertIs(self.controller.preview_b8_heel_and_closure_chairs(
+            intent.entity_id, MODEL.parent, crossing_model=archive,
+        ), self.preview)
+        self.assertEqual(self.combined_renderer.call_args.kwargs,
+                         {"crossing_model": archive})
+        self.combined_renderer.reset_mock()
+        moved = read_rea_trackwork_object(
+            self.create(reference_chainage_mm=2200.0),
+        )
+        with self.assertRaisesRegex(ValueError, "reviewed.*1500 mm"):
+            self.controller.preview_b8_heel_and_closure_chairs(
+                moved.entity_id, MODEL.parent, crossing_model=archive,
+            )
+        self.combined_renderer.assert_not_called()
+
+    def test_switch_archive_is_added_to_the_reviewed_crossing_build(self):
+        switch = Path("synthetic-b8-switch.FCStd")
+        crossing = Path("synthetic-b8-crossing.FCStd")
+        intent = read_rea_trackwork_object(self.create())
+        with self.assertRaisesRegex(ValueError, "requires the crossing source"):
+            self.controller.preview_b8_heel_and_closure_chairs(
+                intent.entity_id, MODEL.parent, switch_model=switch,
+            )
+        self.combined_renderer.assert_not_called()
+        self.assertIs(self.controller.preview_b8_heel_and_closure_chairs(
+            intent.entity_id, MODEL.parent,
+            crossing_model=crossing, switch_model=switch,
+        ), self.preview)
+        self.assertEqual(self.combined_renderer.call_args.kwargs,
+                         {"crossing_model": crossing, "switch_model": switch})
+
+    def test_combined_builder_refuses_a_stale_source_before_materialising(self):
+        obj = self.create()
+        intent = read_rea_trackwork_object(obj)
+        settings = self.fixture.settings
+        original_width = settings.MainTemplateWidth
+        before = self.snapshot(obj)
+        workflow = self.fixture.workflow
+        calculate = workflow._calculate
+
+        def changed_road(document, requested_intent):
+            road = calculate(document, requested_intent)
+            settings.MainTemplateWidth = original_width + 1
+            return road
+
+        try:
+            with patch.object(workflow, "_calculate", changed_road):
+                with self.assertRaisesRegex(ValueError, "B8 host"):
+                    self.controller.preview_b8_heel_and_closure_chairs(
+                        intent.entity_id, MODEL.parent,
+                    )
+        finally:
+            settings.MainTemplateWidth = original_width
+        self.combined_renderer.assert_not_called()
+        self.assertEqual(self.snapshot(obj), before)
+
     def test_moved_toe_and_rotated_straight_host_move_all_frames(self):
         module = self.fixture.module
         alignment = self.fixture.hosts[1].alignment
@@ -373,7 +469,8 @@ class B8HeelClosureTests(unittest.TestCase):
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(B8HeelClosureTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    passed = result.wasSuccessful() and result.testsRun == 7 and not result.skipped
+    passed = (result.wasSuccessful() and result.testsRun == 11
+              and not result.skipped)
     if passed:
         print(SENTINEL)
     raise SystemExit(not passed)

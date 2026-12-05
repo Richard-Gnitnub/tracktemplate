@@ -32,7 +32,8 @@ class ReaTrackworkEditorController:
 
     def __init__(self, document, workflow, *, read_records, read_hosts,
                  active_document, new_entity_id, b8_heel_preview=None,
-                 b8_heel_closure_preview=None, b8_closure_batch_preview=None):
+                 b8_heel_closure_preview=None, b8_closure_batch_preview=None,
+                 b8_heel_and_closure_preview=None):
         if not all(callable(port) for port in (
             read_records, read_hosts, active_document, new_entity_id,
         )) or not all(callable(getattr(workflow, name, None))
@@ -46,6 +47,9 @@ class ReaTrackworkEditorController:
         if (b8_closure_batch_preview is not None
                 and not callable(b8_closure_batch_preview)):
             raise TypeError("The B8 T2–T10 preview port must be callable.")
+        if (b8_heel_and_closure_preview is not None
+                and not callable(b8_heel_and_closure_preview)):
+            raise TypeError("The combined B8 preview port must be callable.")
         self.document = document
         self.workflow = workflow
         self._read_records = read_records
@@ -55,6 +59,7 @@ class ReaTrackworkEditorController:
         self._b8_heel_preview = b8_heel_preview
         self._b8_heel_closure_preview = b8_heel_closure_preview
         self._b8_closure_batch_preview = b8_closure_batch_preview
+        self._b8_heel_and_closure_preview = b8_heel_and_closure_preview
         self.records = ()
         self.hosts = ()
         self.cancel_edit()
@@ -208,6 +213,11 @@ class ReaTrackworkEditorController:
             entity_id, self.workflow.can_preview_b8_heel_closure_chairs,
         )
 
+    def can_preview_b8_heel_and_closure_chairs(self, entity_id):
+        return self._b8_heel_and_closure_preview is not None and self._can_preview(
+            entity_id, self.workflow.can_preview_b8_heel_closure_chairs,
+        )
+
     def _can_preview(self, entity_id, can_preview):
         return any(
             intent.entity_id == entity_id and can_preview(intent)
@@ -237,6 +247,18 @@ class ReaTrackworkEditorController:
         )
         return self.workflow.preview_b8_closure_batch_chairs(
             self.document, obj, folder, self._b8_closure_batch_preview,
+        )
+
+    def preview_b8_heel_and_closure_chairs(
+        self, entity_id, folder, *, crossing_model=None, switch_model=None,
+    ):
+        """Build the selected B8 groups in one detached document."""
+        obj = self._b8_preview_record(
+            entity_id, self.can_preview_b8_heel_and_closure_chairs,
+        )
+        return self.workflow.preview_b8_heel_and_closure_chairs(
+            self.document, obj, folder, self._b8_heel_and_closure_preview,
+            crossing_model=crossing_model, switch_model=switch_model,
         )
 
     def _b8_preview_record(self, entity_id, can_preview):

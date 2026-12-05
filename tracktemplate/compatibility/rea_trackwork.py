@@ -592,6 +592,39 @@ class ReaTrackworkWorkflow:
         verify_source()
         return renderer(folder, road, placements, verify_source)
 
+    def preview_b8_heel_and_closure_chairs(
+        self, document, obj, folder, renderer,
+        *, crossing_model=None, switch_model=None,
+    ):
+        """Prepare one Normal B8 road for the shared chair build."""
+        _require(switch_model is None or crossing_model is not None,
+                 "the B8 switch source requires the crossing source")
+        if crossing_model is None:
+            can_preview = self.can_preview_b8_heel_closure_chairs
+            message = "select a left-hand facing Normal B8 turnout"
+        else:
+            can_preview = self.can_preview_b8_heel_chairs
+            message = ("select the reviewed left-hand facing Normal B8 turnout "
+                       "at 1500 mm")
+        road, intent, host, verify_source = self._prepare_b8_heel_preview(
+            document, obj, can_preview, message,
+        )
+        alignment = self.module.turnout_host_alignment(host)
+        heel = prepare_b8_heel_closure_placements(
+            self.module, road, intent, alignment,
+        )
+        closure = prepare_b8_closure_batch_placements(
+            self.module, road, intent, alignment,
+        )
+        verify_source()
+        args = folder, road, heel, closure, verify_source
+        if switch_model is not None:
+            return renderer(*args, crossing_model=crossing_model,
+                            switch_model=switch_model)
+        if crossing_model is None:
+            return renderer(*args)
+        return renderer(*args, crossing_model=crossing_model)
+
     def _prepare_b8_heel_preview(self, document, obj, can_preview, message):
         intent = next((value for item, value in source_records(document)
                        if item is obj), None)

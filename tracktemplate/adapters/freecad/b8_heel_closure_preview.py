@@ -26,12 +26,7 @@ _RAIL_SLUGS = (
 )
 
 
-def create_b8_heel_closure_preview(
-    model_path, road, placements, verify_source,
-):
-    """Place the retained L1 components in a detached reference preview."""
-    if not callable(verify_source):
-        raise TypeError("B8 L1 preview requires live source verification.")
+def _heel_closure_placements(placements):
     placements = prepare_single_rail_placements(placements)
     entity_id, _, _ = placements[0].timber_id.rpartition(":timber:")
     expected = {
@@ -54,7 +49,16 @@ def create_b8_heel_closure_preview(
         for value in placements
     ):
         raise ValueError("The B8 preview requires flat L1 chair frames.")
+    return placements
 
+
+def create_b8_heel_closure_preview(
+    model_path, road, placements, verify_source,
+):
+    """Place the retained L1 components in a detached reference preview."""
+    if not callable(verify_source):
+        raise TypeError("B8 L1 preview requires live source verification.")
+    placements = _heel_closure_placements(placements)
     prepared = read_b8_l1_model(model_path)
     context = (_guide(road["rails"]), _guide(road["timbers"]))
     receipt = {"coverage_summary": "S11 and T1"}
