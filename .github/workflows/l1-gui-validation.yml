@@ -15,6 +15,7 @@ on:
           - rea-bc
           - rea-bc-straight
           - rea-b8-rail-ends
+          - c925-t4-s1
       stage:
         description: Separately admitted GUI stage
         required: true
@@ -27,6 +28,10 @@ on:
         required: true
         type: boolean
         default: false
+      c925_dispatch_sha:
+        description: Reviewed dispatch commit for the C9.25 T4 S1 check
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -244,6 +249,115 @@ jobs:
           set -euo pipefail
           umask 077
           timeout 10s python3 tools/hosted_l1_gui_validation.py finish >/dev/null 2>&1
+
+  c925-t4-s1-gui:
+    if: >-
+      inputs.workload == 'c925-t4-s1' && inputs.stage == 'gui' &&
+      inputs.lifecycle_diagnostic == false &&
+      inputs.c925_dispatch_sha == github.sha &&
+      github.ref == 'refs/heads/codex/c925-t4-s1-hosted' &&
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: harness
+        shell: bash
+    env:
+      TRACKTEMPLATE_C925_PRODUCT: ${{ github.workspace }}/product
+      TRACKTEMPLATE_C925_DISPATCH_SHA: ${{ inputs.c925_dispatch_sha }}
+    steps:
+      - name: Record the C9.25 job start
+        working-directory: ${{ github.workspace }}
+        run: echo "L1_JOB_START_SECONDS=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the reviewed C9.25 harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the exact application tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: aa2f2e24e89f79e8fdfa7b9398590336050389a1
+          path: product
+          persist-credentials: false
+
+      - name: Bind the approved C9.25 run
+        id: c925_prepare
+        timeout-minutes: 2
+        run: python3 tools/hosted_c925_t4_s1_validation.py prepare
+
+      - name: Install the pinned FreeCAD runtime
+        id: c925_install
+        timeout-minutes: 10
+        run: python3 tools/hosted_c925_t4_s1_validation.py install
+
+      - name: Read the public S1 model and check its hash
+        id: c925_acquire
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: timeout 60s python3 tools/hosted_c925_t4_s1_validation.py acquire
+
+      - name: Check one C9.25 T4 S1 in FreeCAD
+        id: c925_run
+        timeout-minutes: 17
+        run: python3 tools/hosted_c925_t4_s1_validation.py run
+
+      - name: Complete cleanup and seal C9.25 evidence
+        id: c925_finish
+        if: always() && steps.c925_prepare.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          TRACKTEMPLATE_C925_INSTALL_OUTCOME: ${{ steps.c925_install.outcome }}
+          TRACKTEMPLATE_C925_ACQUIRE_OUTCOME: ${{ steps.c925_acquire.outcome }}
+          TRACKTEMPLATE_C925_RUN_OUTCOME: ${{ steps.c925_run.outcome }}
+        run: |
+          python3 tools/hosted_c925_t4_s1_validation.py finish
+          test -f "$RUNNER_TEMP/l1-gui-$GITHUB_RUN_ID/publication.tar"
+
+      - name: Preserve the C9.25 result
+        id: c925_upload
+        if: always() && steps.c925_finish.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: c925-t4-s1-evidence-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/publication.tar
+
+      - name: Wait for C9.25 artifact visibility
+        id: c925_visibility
+        if: always() && steps.c925_upload.outcome == 'success'
+        timeout-minutes: 1
+        run: sleep 2
+
+      - name: Read back the exact C9.25 archive
+        id: c925_readback
+        if: always() && steps.c925_visibility.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.c925_upload.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/c925-readback-${{ github.run_id }}
+
+      - name: Verify the preserved C9.25 archive
+        if: always() && steps.c925_readback.outcome == 'success'
+        timeout-minutes: 1
+        run: |
+          archive="$RUNNER_TEMP/l1-gui-$GITHUB_RUN_ID/publication.tar"
+          rc="$RUNNER_TEMP/c925-readback-$GITHUB_RUN_ID/publication.tar"
+          cmp -- "$archive" "$rc"
+          sha256sum < "$archive"
+          python3 tools/hosted_c925_t4_s1_validation.py outcome
 
   rea-bc-gui:
     if: >-

@@ -2101,7 +2101,8 @@ class StraightGuiControls(unittest.TestCase):
         self.assertIn('TRACKTEMPLATE_GUI_WORKLOAD: ${{ inputs.workload }}', text)
         self.assertIn('default: l1', text)
         self.assertEqual(text.count('rea-bc-gui:'), 1)
-        self.assertEqual(text.count('timeout-minutes: 45'), 1)
+        job = text.split('\n  rea-bc-gui:\n', 1)[1]
+        self.assertEqual(job.count('timeout-minutes: 45'), 1)
 
 
 class B8RailEndGuiControls(unittest.TestCase):
