@@ -15,6 +15,7 @@ on:
           - rea-bc
           - rea-bc-straight
           - rea-b8-rail-ends
+          - c12-bc
       stage:
         description: Separately admitted GUI stage
         required: true
@@ -27,6 +28,10 @@ on:
         required: true
         type: boolean
         default: false
+      c12_dispatch_sha:
+        description: Reviewed dispatch commit for the C12 X7-C BC check
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -244,6 +249,118 @@ jobs:
           set -euo pipefail
           umask 077
           timeout 10s python3 tools/hosted_l1_gui_validation.py finish >/dev/null 2>&1
+
+  c12-bc-gui:
+    if: >-
+      inputs.workload == 'c12-bc' && inputs.stage == 'gui' &&
+      inputs.lifecycle_diagnostic == false &&
+      inputs.c12_dispatch_sha == github.sha &&
+      github.ref == 'refs/heads/agent/c12-bc-hosted' &&
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: harness
+        shell: bash
+    env:
+      TRACKTEMPLATE_C12_PRODUCT: ${{ github.workspace }}/product
+      TRACKTEMPLATE_C12_DISPATCH_SHA: ${{ inputs.c12_dispatch_sha }}
+    steps:
+      - name: Record the C12 job start
+        working-directory: ${{ github.workspace }}
+        run: echo "L1_JOB_START_SECONDS=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the reviewed C12 harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the exact application tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: a208877161035e0519d553a672ea14b87db95fdc
+          path: product
+          persist-credentials: false
+
+      - name: Bind the approved C12 run
+        id: c12_prepare
+        timeout-minutes: 2
+        run: python3 tools/hosted_c12_bc_validation.py prepare
+
+      - name: Install the pinned FreeCAD runtime
+        id: c12_install
+        timeout-minutes: 10
+        run: python3 tools/hosted_c12_bc_validation.py install
+
+      - name: Recreate C12 input from the reviewed public source
+        id: c12_acquire
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: timeout --kill-after=5s 65s python3 tools/hosted_c12_bc_validation.py acquire
+
+      - name: Check one C12 X7-C BC preview and save/reopen
+        id: c12_run
+        timeout-minutes: 17
+        run: python3 tools/hosted_c12_bc_validation.py run
+
+      - name: Complete cleanup and seal C12 evidence
+        id: c12_finish
+        if: always() && steps.c12_prepare.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          TRACKTEMPLATE_C12_INSTALL_OUTCOME: ${{ steps.c12_install.outcome }}
+          TRACKTEMPLATE_C12_ACQUIRE_OUTCOME: ${{ steps.c12_acquire.outcome }}
+          TRACKTEMPLATE_C12_RUN_OUTCOME: ${{ steps.c12_run.outcome }}
+        run: |
+          python3 tools/hosted_c12_bc_validation.py finish
+          test -f "$RUNNER_TEMP/l1-gui-$GITHUB_RUN_ID/publication.tar"
+
+      - name: Preserve the C12 result
+        id: c12_upload
+        if: always() && steps.c12_finish.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: c12-bc-evidence-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/publication.tar
+
+      - name: Wait for C12 artifact visibility
+        id: c12_visibility
+        if: always() && steps.c12_upload.outcome == 'success'
+        timeout-minutes: 1
+        run: sleep 2
+
+      - name: Read back the exact C12 archive
+        id: c12_readback
+        if: always() && steps.c12_visibility.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.c12_upload.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/c12-readback-${{ github.run_id }}
+
+      - name: Verify the preserved C12 archive
+        if: always() && steps.c12_readback.outcome == 'success'
+        timeout-minutes: 1
+        run: |
+          archive="$RUNNER_TEMP/l1-gui-$GITHUB_RUN_ID/publication.tar"
+          rc="$RUNNER_TEMP/c12-readback-$GITHUB_RUN_ID/publication.tar"
+          cmp -- "$archive" "$rc"
+          sha256sum < "$archive"
+          python3 tools/hosted_c12_bc_validation.py outcome
 
   rea-bc-gui:
     if: >-
