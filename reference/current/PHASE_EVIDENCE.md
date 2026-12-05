@@ -5504,3 +5504,26 @@ The cleanup check gave a `PASS` result.
 The project used the data on a different device to make identical copies of the file and test records.
 
 Exit 9B-3 stays `Pending`.
+
+## B8 rail and timber solids
+
+The function `add_b8_solid_context` uses the 98-chair file from the previous FreeCAD test.
+It adds 16 rail parts and 32 timbers in two objects.
+The rail parts use the saved paths and joints.
+The timbers use the shapes from the saved file.
+
+Checks without FreeCAD gave `PASS` results for the shape of each timber and the fit at the specified rail seats.
+The checks also gave `PASS` results for the planed switch toes and the two joints between the closure rails and the wing rails.
+
+The FreeCAD test gave a `PASS` result.
+FreeCAD wrote one file and opened it again.
+The file contained 98 chairs, 16 rail parts, 32 timbers and two objects for the guide lines.
+The checks of rail ends, solid volumes, geometry and positions gave `PASS` results.
+The input file stayed the same.
+The cleanup check gave a `PASS` result.
+
+A test used data on a different device to make copies of the output file and the test files.
+The copies had the same data as the original files.
+
+The output file has `reference-only` status.
+Exit 9B-3 stays `Pending`.
