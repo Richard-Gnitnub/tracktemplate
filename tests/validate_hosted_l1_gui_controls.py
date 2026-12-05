@@ -2096,12 +2096,20 @@ class StraightGuiControls(unittest.TestCase):
 
     def test_workflow_ref_pairs_cannot_cross_route(self):
         text = (ROOT / '.github/workflows/l1-gui-validation.yml').read_text()
-        self.assertIn("inputs.workload == 'rea-bc-straight'", text)
-        self.assertIn("refs/heads/codex/rea-bc-straight-closure", text)
-        self.assertIn('TRACKTEMPLATE_GUI_WORKLOAD: ${{ inputs.workload }}', text)
+        rea, = re.findall(r"(?ms)^  rea-bc-gui:\n(.*?)(?=^  \S|\Z)", text)
+        c12, = re.findall(r"(?ms)^  c12-bc-gui:\n(.*?)(?=^  \S|\Z)", text)
+        self.assertIn("inputs.workload == 'rea-bc-straight'", rea)
+        self.assertIn("refs/heads/codex/rea-bc-straight-closure", rea)
+        self.assertIn('TRACKTEMPLATE_GUI_WORKLOAD: ${{ inputs.workload }}', rea)
         self.assertIn('default: l1', text)
-        self.assertEqual(text.count('rea-bc-gui:'), 1)
-        self.assertEqual(text.count('timeout-minutes: 45'), 1)
+        self.assertEqual(rea.count('timeout-minutes: 45'), 1)
+        self.assertEqual(c12.count('timeout-minutes: 45'), 1)
+        self.assertIn("inputs.workload == 'c12-bc'", c12)
+        self.assertIn("github.ref == 'refs/heads/agent/c12-bc-hosted'", c12)
+        self.assertIn("inputs.c12_dispatch_sha == github.sha", c12)
+        self.assertIn("github.run_attempt == 1", c12)
+        self.assertNotIn("'c12-bc'", rea)
+        self.assertNotIn("'rea-bc-straight'", c12)
 
 
 class B8RailEndGuiControls(unittest.TestCase):
