@@ -5732,28 +5732,30 @@ controls exit acceptance and package clearance.
 
 ## REA crossing chair change at 1:10.01
 
-The shared REA workflow calculates two chair positions from the stored
-turnout. The scope is a straight left-hand facing B or C turnout with the
-full exit profile at ratios from 1:10 to below 1:10.125. The timber labels
-change at 1:10.125.
+The REA workflow calculates two chair positions from the turnout data in the
+document. The calculation applies to a straight left-hand facing B or C
+turnout with the full exit profile. Its range is 1:10 to below 1:10.125.
+The source uses different timber identifiers at 1:10.125.
 
-| Timber | Below 1:10.01 | At and above 1:10.01 in this scope |
+| Timber | 1:10 to below 1:10.01 | 1:10.01 to below 1:10.125 |
 | --- | --- | --- |
-| X5-B | BB on both wing flares. | AB on both parallel wing segments. |
-| X6-C | CD beyond both wing ends. | BC on both wing flares. |
+| X5-B | BB at the flares of both wing rails. | AB at the parallel parts of both wing rails. |
+| X6-C | CD on the vee rails. | BC at the flares of both wing rails. |
 
-The standalone checks compare the timber and companion stations with the
-[source fixture](../../tests/fixtures/phase9b-rea-bc-source.json).
-The checks cover both switches on each side of the change and at 1:10.01.
-They also check that the span change just above 1:10 does not add wing
-support at X6-C. The checks found identical turnout data and document history
-before and after the calculation.
+The standalone Python tests compare the stations for the timber and the
+companion rail with the [source fixture](../../tests/fixtures/phase9b-rea-bc-source.json).
+The tests use both switches at ratios below, at, and above 1:10.01.
+At 1:10.000001, the value of `wing_chair_span` increases. The ends of both
+wing rails are on the approach side of X6-C. The turnout data and document
+history were the same before and after the calculation.
 
-The workflow checks the finite guides at the two timbers. At X5-B, the vee
-gauge faces span the timber. The outer faces start beyond it at the source
-nose. The workflow rejects a missing or short support guide and source data
-that changes during the check.
+The workflow makes a check of the rail guides at the two timbers. X5-B is
+between the ends of each vee gauge face. The vee outer faces start at the
+nose outside the timber. The workflow stops if a necessary rail guide is
+missing or too short. It also stops if the source data changes during the
+calculation.
 
-This result adds [placement evidence](#changes-in-crossing-placement) for
-Exit 9B-3. It gives the chair type, source rails and positions. FreeCAD
-geometry and document checks for these two placements are still open.
+This result gives [placement evidence](#changes-in-crossing-placement) for
+Exit 9B-3. It gives the chair type, source rails, and position for each chair.
+FreeCAD tests of geometry and document operation are still necessary for
+these two placements.
