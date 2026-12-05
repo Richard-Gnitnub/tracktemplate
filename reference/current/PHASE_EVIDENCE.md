@@ -5624,3 +5624,100 @@ and the [second hosted test](https://github.com/Richard-Gnitnub/tracktemplate/ac
 stopped during compiler setup. Their results stay available.
 The local result gives preview and persistence evidence for this position
 under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+
+## Offline chair placement coverage for Exit 9B-3
+
+This map compares four retained turnout sizes and the C10 crossover with the
+[REA B/C scope](#source-combinations-and-necessary-evidence). A timber station
+identifies where to look for a chair. A rail and a chair assignment are also
+necessary to identify the placement. One assembly can support several rails.
+Before reusing a placement, compare its rail roles, rail separation, angle,
+timber support and fixing positions.
+
+### Placements with retained proof
+
+| Case | Proof available | Placement proof still necessary |
+| --- | --- | --- |
+| Straight left-hand facing B8, Normal rail ends | The [saved model](#b8-rail-and-timber-solids) has 98 checked assemblies. There are 4 at J1–J2, 20 at S1–S10, 8 at S11 and T1, 36 at T2–T10, 16 at X1-Z–X5-B and 14 at X6-C–X9. | The saved fixture covers these 98 placements. Check changed rail or chair interfaces before use in other contexts. |
+| C10 TO-001 | The reviewed [122-assembly model](../../examples/to-001/NOTICE.md) accounts for 142 of 168 source rail positions. The source review records why the other 26 positions do not have separate chairs. It records zero unresolved positions in this saved model. | The saved model has no remaining chair assignment. The original analysis records its earlier deferred results. Use the fitted parts where their interfaces and positions match. |
+| C10 XO-001 | [Source comparison](#source-evidence-for-four-xo-001-positions--2026-10-29) accounts for 355 rail positions. There are 349 represented positions in 261 assemblies and six source exclusions. The combined native test compared the baseline 237 assemblies before it stopped at the first additional comparison. | The integrated geometry and document checks for the additional 24 assemblies have no combined PASS. Reuse the previous frame checks and individual assembly checks where applicable. |
+| Straight left-hand facing C9.25, full exit | [T4 main-side stock rail S1](#c925-t4-s1-preview) passed the hosted preview and turnout reopen. | Other placements in this source case. |
+| Straight left-hand facing C12, full exit | [X7-C BC](#c12-bc-chair-preview-and-save-and-reopen-at-x7-c) passed preview and both reopen checks. One assembly supports source rails 3 and 2. | Other placements in this source case. |
+
+For XO-001, the additional assemblies are the same list on each turnout half
+`A` and `B`. On the straight closure rail they are ZY at X1-Z and X2-Y.
+On the turnout wing rail they are XA at X3-X and AA at X4-A. On the vee point
+rail they are BB at X5-B, CD at X6-C, DD at X7-D and EF at X8-E. At R1 they
+are the vee point S1J and splice L1. At R2 they are the vee point and splice
+S1. The native comparison stopped because the test input omitted `origin_mm`.
+The later offline comparison passed for all 702 frames of the 24 assemblies.
+Use the separate [L1 display proof](#l1-chair-display-test-on-github--2026-11-01)
+for the ten corrected heel placements.
+
+### Named C9.25 and C12 gaps
+
+These rows need a placement check or proof that a retained placement applies.
+Each row for a stock rail applies to both sides of the turnout.
+
+| Area | C9.25 | C12 |
+| --- | --- | --- |
+| Approach | J1 S1 and J2 S1J, two per timber. | Same four placements. |
+| Switch stock rails | S1–S7 P, S8–S9 block slide, S10–S12 block heel. There are 24 placements. | Same 24 placements. |
+| Paired crossing supports | X4-A AA, X5-B BB, X6-C DD, X7-D DD and X8 EF. | X5-A AA, X6-B AB, X8-D DD, X9 DD and X10 EF. The X7-C BC has proof. |
+| Main-side check rail | X1-Z CCL, X2-Y through X4-A CC and X5-B CCR. | X2-Z CCL, X3-Y through X6-B CC and X7-C CCR. |
+| Turnout-side check rail | X1-Z CCR, X2-Y through X4-A CC and X5-B CCL. | X2-Z CCR, X3-Y through X6-B CC and X7-C CCL. |
+| Exit sleepers | E1 and E2 S1 on the main-side stock and vee point rails. There are four placements. | Same four placements. |
+
+The table identifies 47 C9.25 placements and 49 C12 placements for comparison.
+The two check rail chairs at C12 X7-C need their own placement proof.
+
+The source clearance rules also give these candidate assignments. Confirm
+the finite rail at each position before using the candidate in a model.
+Rail numbers in this table are source rail numbers.
+
+| Area | C9.25 candidates | C12 candidates |
+| --- | --- | --- |
+| Heel and first closure | S13 and T1 L1 on rails 1–4. T2 S1 on rails 1 and 4, L1 on rails 2 and 3. | Same positions and families. |
+| Main closure | T3–T12 S1 on rails 1–4. T4 rail 1 has proof. | T3–T14 S1 on rails 1–4. |
+| Last closure | T13 L1 on rail 2, S1 on rails 1, 3 and 4. | T15 L1 on rail 2, S1 on rails 1, 3 and 4. |
+| Front of crossing | Compare the ZY selection at X2-Y and XA at X3-X. | Compare the ZY selection at X2-Z and X3-Y, and XA at X4-X. |
+| Tail | X9 L1 on rail 2 and S1 on rail 3. | X11 L1 on rails 2 and 3. |
+
+Other rail positions still need a source assignment. Compare each finite
+rail and timber intersection for a chair, shared support or source exclusion.
+The timber rows alone do not give a total for the remaining placements.
+
+### Changes in crossing placement
+
+The [source fixture](../../tests/fixtures/phase9b-rea-bc-source.json) covers
+the railway calculations for all 32 menu combinations and the listed
+boundaries. For the regular square-on source case, these differences need
+chair evidence on the shared path.
+
+| Ratio | Paired support or position to examine |
+| --- | --- |
+| 1:6.875 | Check the inner rail joint chairs at the previous tail X8 and new tail X9. |
+| 1:10 and just above it, below 1:10.01 | The calculated wing span increases at ratios above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C, including refusal of a BC chair at X6-C. |
+| 1:10.01 to just below 1:10.125 | The longer wings change X5-B to AB and X6-C to BC. Check the companion rail and indexed fixings. The check rail at X5-B changes from flare to parallel. X6-C gains a flared check rail position. |
+| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. Check the AA, AB, BC and DD assignments with these labels. Check the new front X1 and tail X11 for rail support. Compare the changed closure spacing. |
+| 1:15.125 | Check the inner rail joint chairs at X12 and X13. The previous X11 becomes X12, and the new tail timber is X13. |
+
+Also compare positions where check rail lengths or timber counts change at
+the other [source boundaries](#source-combinations-and-necessary-evidence).
+The first check rail examples are X1-Z and X2-Y just above 1:5.99, and X1 and
+X2-Z at 1:12.01. Existing rail and timber tests give the input geometry.
+Changes in hand, travel direction, host curvature or crossover half need
+placement checks where the chair frame or rail support changes.
+
+The map uses the Templot5 revision 556b [source record](../PROVENANCE.md#local-reference-snapshot).
+Source chair selection was checked in `math_unit.pas` at lines 26648–26795,
+29475–29727 and 29752–30067. The source results identify expected placements.
+The retained FreeCAD results identify which placements have native proof.
+Exit acceptance and package clearance are controlled by the
+[exit criterion](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+
+| Evidence record | SHA-256 |
+| --- | --- |
+| C9.25 and C12 source selection comparison | `066fe43d43ae79513f46b434e1feafad0257bcccd5d64bd055a88d6f630ad928` |
+| TO-001 final source reconciliation | `0cd4b8091ea87b9d145c7ffab6bb9545f2185a2b1898c5fd6d1afb48f236e2b0` |
+| XO-001 retained native result | `d75edbdbceeabf8e737cf0f10681f269cf2d581b59e1444f788d93ff53b04ae3` |
