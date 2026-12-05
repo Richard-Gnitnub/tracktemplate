@@ -25,6 +25,9 @@ from tracktemplate.compatibility.c925_s1 import (
     C925_SWITCH_AND_RATIO,
     prepare_c925_s1_placement,
 )
+from tracktemplate.compatibility.rea_crossing_chairs import (
+    prepare_crossing_chair_transition,
+)
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
 from tracktemplate.compatibility.rea_turnout import ReaTurnoutGeometryAdapter
 from tracktemplate.domain.crossover import complete_radius_decision
@@ -683,6 +686,30 @@ class ReaTrackworkWorkflow:
         )
         verify_source()
         return position
+
+    def prepare_rea_crossing_chair_positions(self, document, obj):
+        """Resolve the two supports before the 1:10.125 timber change."""
+        def matches(intent):
+            return (
+                intent.entity_kind == "turnout"
+                and 10 <= intent.source_specification.crossing_ratio < 10.125
+                and intent.handing == self.module.TURNOUT_HAND_LEFT
+                and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
+                and intent.rail_end_profile is None
+                and intent.exit_sleeper_profile is not None
+            )
+
+        road, intent, host, verify_source = self._prepare_chair_preview(
+            document, obj, matches,
+            "select a left-hand facing REA turnout from 1:10 to below 1:10.125"
+            " with the full exit profile",
+            preview_name="REA crossing chair",
+        )
+        placements = prepare_crossing_chair_transition(
+            self.module, road, intent, self.module.turnout_host_alignment(host),
+        )
+        verify_source()
+        return placements
 
     def _prepare_chair_preview(self, document, obj, can_preview, message,
                                *, preview_name="B8"):
