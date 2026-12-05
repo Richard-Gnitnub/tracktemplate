@@ -5402,3 +5402,88 @@ project keeps the result on two devices.
 
 The checks with solid rails used only these 16 positions.
 Exit 9B-3 stays `Pending`.
+
+## B8 chair positions from S11 to T10
+
+The command `preview_b8_heel_and_closure_chairs` uses the selected turnout record to calculate the rail and timber lines.
+It prepares one FreeCAD document for 44 chair positions.
+One object contains the rail lines. One object contains the timber lines.
+The command uses the initial key shape at S11 and T1 and the new key shapes at T2–T10.
+
+Tests without FreeCAD found the same 44 chair positions as the earlier commands.
+One test changed the host settings. The command stopped before it made a document.
+
+The FreeCAD test gave a `PASS` result.
+FreeCAD wrote one file and opened it again.
+The test found the same 44 chair positions, 818 solids and two objects for the lines after FreeCAD opened the file.
+The test found no change to the source turnout or to the three copies of the chair files.
+
+The project keeps the file and test evidence.
+The project used the data on a different device to make an identical file.
+
+Exit 9B-3 stays `Pending`.
+
+## B8 chair positions from S11 to X5-B
+
+The command `preview_b8_heel_and_closure_chairs` can include 16 chair assemblies from X1-Z to X5-B.
+It reads the assemblies from the reviewed FreeCAD file.
+The command compares the rail and timber lines in the file with the lines for the selected turnout.
+It also checks for space between the two chair groups along the host alignment.
+
+Tests without FreeCAD used data for 60 chair positions, 1,344 solids and two objects for the lines.
+The checks gave a `PASS` result with this data.
+One test simulated opening a file with a different chair label. The check gave the expected error.
+
+The FreeCAD test gave a `PASS` result.
+FreeCAD made one document, wrote the file and opened it again.
+The test found the same 60 chair positions, 1,344 solids and two objects for the lines.
+The test found space between the two chair groups.
+The source turnout and the four input files stayed the same.
+The cleanup checks gave a `PASS` result.
+
+Exit 9B-3 stays `Pending`.
+
+## B8 chair positions from S1 to X5-B
+
+The command `preview_b8_heel_and_closure_chairs` can include the 20 chair assemblies from S1 to S10.
+It reads the assemblies from the reviewed FreeCAD file.
+The ends of the rail and timber lines have the same positions in the 20-chair and 60-chair files.
+The space between the switch and closure chair groups along the host alignment is more than 5.228 mm.
+
+Tests without FreeCAD used data for 80 chair positions, 1,876 solids and two objects for the lines.
+The checks gave a `PASS` result with this data.
+
+The five-minute limit stopped the FreeCAD test with a `FAIL` result.
+FreeCAD wrote a file with 118 objects before the test stopped.
+The test gave no result for the check that opens the file again and compares its objects.
+The cleanup check gave a `PASS` result.
+
+The project used the data on a separate device to make identical copies of the file and test records.
+
+A second FreeCAD test opened an exact copy of the file from the first test.
+The test found 80 chair positions, 1,876 solids and two objects for the lines.
+The comparisons of geometry and position gave `PASS` results.
+The test file stayed the same.
+The cleanup check gave a `PASS` result.
+
+The project used the data on a different device to make identical copies of the test records.
+
+Exit 9B-3 stays `Pending`.
+
+## B8 chair positions from S1 to X9
+
+The command `create_b8_crossing_tail_preview` uses the 80-chair file from the previous FreeCAD test.
+It adds 14 chairs from X6-C to X9.
+The project uses the previous fit records for these chairs.
+Checks without FreeCAD found more than 6.505 mm of space between the X5-B and X6-C chairs along the host alignment.
+
+The FreeCAD test gave a `PASS` result.
+FreeCAD wrote a new file and opened it again.
+The test found 94 chair positions, 2,178 solids and two objects for the lines.
+The geometry and position checks gave `PASS` results.
+The source file stayed the same.
+The cleanup check gave a `PASS` result.
+
+The project used the data on a different device to make identical copies of the file and test records.
+
+Exit 9B-3 stays `Pending`.

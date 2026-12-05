@@ -185,6 +185,18 @@ def _launch_workflow_with_rea_editor(session, qualification):
             folder, road, placements, verify_source,
         )
 
+    def create_b8_heel_and_closure_preview(
+        folder, road, heel_placements, closure_placements, verify_source,
+        *, crossing_model=None, switch_model=None,
+    ):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_closure_batch_preview"
+        )
+        return preview.create_b8_heel_and_closure_preview(
+            folder, road, heel_placements, closure_placements, verify_source,
+            crossing_model=crossing_model, switch_model=switch_model,
+        )
+
     def dialog_exec(dialog):
         if type(dialog) is curve_class:
             dialog.turnout_manager_button.setText(
@@ -214,6 +226,9 @@ def _launch_workflow_with_rea_editor(session, qualification):
                     b8_heel_preview=create_b8_heel_preview,
                     b8_heel_closure_preview=create_b8_heel_closure_preview,
                     b8_closure_batch_preview=create_b8_closure_batch_preview,
+                    b8_heel_and_closure_preview=(
+                        create_b8_heel_and_closure_preview
+                    ),
                 )
                 editor.attach_rea_trackwork_panel(
                     dialog, controller, module.QtWidgets,

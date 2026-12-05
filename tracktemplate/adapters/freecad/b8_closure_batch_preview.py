@@ -1,11 +1,25 @@
-"""Show the B8 closure chairs from T2 through T10 in one document."""
+"""Show the reviewed B8 chair groups in one reference document."""
 
+from io import BytesIO
 import math
+from zipfile import ZipFile
 
 import FreeCAD as App
 import Part
 
-from tracktemplate.adapters.freecad.b8_heel_preview import _guide
+from tracktemplate.adapters.freecad.b8_crossing_preview import (
+    CROSSING_LAYER_SPECS,
+    SWITCH_LAYER_SPECS,
+    _prepare_crossing_layers,
+    _prepare_switch_layers,
+)
+from tracktemplate.adapters.freecad.b8_heel_closure_preview import (
+    _heel_closure_placements,
+)
+from tracktemplate.adapters.freecad.b8_heel_preview import (
+    _guide,
+    _require_reviewed_road,
+)
 from tracktemplate.adapters.freecad.chair_catalogue_placement_preview import (
     _CONTEXT_SPECS,
     _L1_SOURCE_NAMES,
@@ -25,6 +39,7 @@ from tracktemplate.adapters.freecad.chair_reference_preview import (
 from tracktemplate.adapters.freecad.chair_seat_exact import (
     NUMERICAL_LENGTH_TOLERANCE_MM,
 )
+from tracktemplate.application import b8_checkpoint_source
 from tracktemplate.application.b8_closure_batch_source import (
     S1_MODEL_SHA256,
     S1J_CONTEXT,
@@ -32,10 +47,15 @@ from tracktemplate.application.b8_closure_batch_source import (
     S1J_RUN,
     read_b8_closure_batch_models,
 )
+from tracktemplate.application.b8_crossing_source import read_b8_crossing_model
 from tracktemplate.application.b8_l1_source import (
     L1_CONTEXT,
     L1_MODEL_SHA256,
     L1_RUN,
+)
+from tracktemplate.application.b8_switch_source import (
+    read_b8_switch_model,
+    verify_b8_switch_model,
 )
 from tracktemplate.domain.single_rail_placement import (
     SingleRailPlacement,
@@ -43,9 +63,10 @@ from tracktemplate.domain.single_rail_placement import (
 )
 
 
+_L1_SOURCE = ("L1", L1_MODEL_SHA256, _L1_SOURCE_NAMES, L1_RUN, L1_CONTEXT)
 _SOURCES = (
     ("S1", S1_MODEL_SHA256, _S1_SOURCE_NAMES, L1_RUN, L1_CONTEXT),
-    ("L1", L1_MODEL_SHA256, _L1_SOURCE_NAMES, L1_RUN, L1_CONTEXT),
+    _L1_SOURCE,
     ("S1J", S1J_MODEL_SHA256, _S1J_SOURCE_NAMES, S1J_RUN, S1J_CONTEXT),
 )
 _RAIL_SLUGS = (
@@ -151,13 +172,163 @@ def create_b8_closure_batch_preview(
     model_directory, road, placements, verify_source,
 ):
     """Place the exact retained S1, L1 and S1J models in one preview."""
+    return _create_b8_closure_preview(
+        model_directory, road, placements, verify_source,
+    )
+
+
+def create_b8_heel_and_closure_preview(
+    model_directory, road, heel_placements, closure_placements, verify_source,
+    *, crossing_model=None, switch_model=None,
+):
+    """Place the heel and closure groups, with optional crossing and switch."""
+    if not callable(verify_source):
+        raise TypeError(
+            "B8 closure preview requires live source verification."
+        )
+    return _create_b8_closure_preview(
+        model_directory, road, closure_placements, verify_source,
+        heel_placements=_heel_closure_placements(heel_placements),
+        crossing_model=crossing_model, switch_model=switch_model,
+    )
+
+
+def create_b8_crossing_tail_preview(checkpoint_model, tail_directory,
+                                   model_directory):
+    """Extend the verified B8 checkpoint with the reviewed crossing tail."""
+    from tracktemplate.adapters.freecad.b8_crossing_tail_preview import (
+        TAIL_LAYER_SPECS, prepare_b8_crossing_tail,
+    )
+    from tracktemplate.application.b8_crossing_tail_source import (
+        read_b8_crossing_tail, verify_b8_crossing_tail,
+    )
+
+    archive, checkpoint_specs = b8_checkpoint_source.read_b8_checkpoint(
+        checkpoint_model,
+    )
+    tail = read_b8_crossing_tail(tail_directory)
+    models = read_b8_closure_batch_models(model_directory)
+    guide_names = tuple(b8_checkpoint_source.GUIDE_EDGES)
+    if not {name for name, _, _ in checkpoint_specs}.isdisjoint(
+        name for name, _, _ in TAIL_LAYER_SPECS
+    ):
+        raise ValueError("B8 crossing layers duplicate checkpoint layers.")
+
+    def prepare():
+        checkpoint_shapes = _checkpoint_shapes(archive, checkpoint_specs)
+        extra, positions, manifest, verify_tail = prepare_b8_crossing_tail(
+            tail, models, "B8",
+        )
+        if len(positions) != 14 or len(extra) != len(TAIL_LAYER_SPECS):
+            raise ValueError("The crossing tail must contain 14 chair positions.")
+        upstream = tuple(shape for spec, shape in zip(
+            checkpoint_specs, checkpoint_shapes, strict=True,
+        ) if spec[0] not in guide_names)
+        gap = _longitudinal_gap(
+            upstream, extra, "B8 checkpoint and crossing tail overlap.",
+        )
+        shapes = checkpoint_shapes + extra
+        if sum(len(shape.Solids) for shape in shapes) != 2178:
+            raise ValueError("The extended B8 must contain 2178 solids.")
+
+        def verify_layers(stored):
+            if (len(stored) != len(shapes)
+                    or any(not _same_presented_shape(a, b) for a, b in zip(
+                        stored[:len(checkpoint_shapes)], checkpoint_shapes,
+                        strict=True,
+                    ))):
+                raise ValueError("A copied B8 checkpoint shape or pose changed.")
+            verify_tail(stored[len(checkpoint_shapes):])
+
+        return shapes, {
+            "contract_id": "tracktemplate.b8-through-x9-preview.v1",
+            "chair_count": b8_checkpoint_source.CHAIR_COUNT + len(positions),
+            "solid_count": 2178,
+            "guide_layers": guide_names,
+            "checkpoint_model_sha256": b8_checkpoint_source.MODEL_SHA256,
+            "minimum_longitudinal_gap_mm": gap,
+            "tail": manifest,
+            "project_status": "reference-only",
+            "production_geometry_authorized": False,
+        }, verify_layers
+
+    def verify_inputs():
+        b8_checkpoint_source.verify_b8_checkpoint(checkpoint_model)
+        verify_b8_crossing_tail(tail_directory)
+        if read_b8_closure_batch_models(model_directory) != models:
+            raise ValueError("The reviewed B8 chair catalogue inputs changed.")
+
+    return _materialise_preview(
+        "B8ThroughX9", {"coverage_summary": "S1–S11, T1–T10 and X1–X9"},
+        checkpoint_specs + TAIL_LAYER_SPECS, prepare, verify_inputs,
+        title_suffix="chair preview", label_prefix="B8",
+    )
+
+
+def _checkpoint_shapes(archive, specs):
+    """Load each checkpoint BRep once before the shared document transaction."""
+    shapes = []
+    with ZipFile(BytesIO(archive)) as source:
+        for name, _label, _colour in specs:
+            shape = Part.Shape()
+            shape.importBrepFromString(source.read(f"{name}.Shape.brp").decode("ascii"))
+            if shape.isNull() or shape.ShapeType != "Compound":
+                raise ValueError(f"Invalid B8 checkpoint shape at {name}.")
+            if name in b8_checkpoint_source.GUIDE_EDGES and (
+                len(shape.Edges) != b8_checkpoint_source.GUIDE_EDGES[name]
+                or shape.Faces or shape.Solids
+            ):
+                raise ValueError(f"Invalid B8 checkpoint guide at {name}.")
+            shapes.append(shape)
+    if sum(len(shape.Solids) for shape in shapes) != b8_checkpoint_source.SOLID_COUNT:
+        raise ValueError("The B8 checkpoint solid count changed.")
+    return tuple(shapes)
+
+
+def _create_b8_closure_preview(
+    model_directory, road, placements, verify_source, *, heel_placements=None,
+    crossing_model=None, switch_model=None,
+):
     if not callable(verify_source):
         raise TypeError("B8 closure preview requires live source verification.")
+    if switch_model is not None and crossing_model is None:
+        raise ValueError("The B8 switch preview requires the crossing chairs.")
     placements = _closure_placements(placements)
+    if heel_placements is None:
+        receipt = {"coverage_summary": "T2–T10"}
+        family_name = "B8ClosureBatch"
+        contract_id = "tracktemplate.b8-closure-batch-preview.v1"
+        expected_solids = 634
+    else:
+        heel_entity = heel_placements[0].timber_id.rpartition(":timber:")[0]
+        closure_entity = placements[0].timber_id.rpartition(":timber:")[0]
+        if heel_entity != closure_entity:
+            raise ValueError("B8 chair groups must share one turnout.")
+        receipt = {"coverage_summary": "S11 and T1–T10"}
+        family_name = "B8HeelAndClosure"
+        contract_id = "tracktemplate.b8-heel-and-closure-preview.v1"
+        expected_solids = 818
+    crossing_members = None
+    if crossing_model is not None:
+        if heel_placements is None:
+            raise ValueError("The crossing preview requires the heel chairs.")
+        _require_reviewed_road(road)
+        verify_source()
+        crossing_members = read_b8_crossing_model(crossing_model)
+        receipt = {"coverage_summary": "S11, T1–T10 and X1–X5"}
+        family_name = "B8ThroughX5"
+        contract_id = "tracktemplate.b8-through-x5-preview.v1"
+        expected_solids = 1344
+    switch_members = None
+    if switch_model is not None:
+        switch_members = read_b8_switch_model(switch_model)
+        receipt = {"coverage_summary": "S1–S11, T1–T10 and X1–X5"}
+        family_name = "B8SwitchThroughX5"
+        contract_id = "tracktemplate.b8-switch-through-x5-preview.v1"
+        expected_solids = 1876
     models = read_b8_closure_batch_models(model_directory)
     context = (_guide(road["rails"]), _guide(road["timbers"]))
     cutter = _key_cutter(models[-1])
-    receipt = {"coverage_summary": "T2–T10"}
     layer_specs = list(_CONTEXT_SPECS)
     component_layers = {}
     selections = []
@@ -165,46 +336,114 @@ def create_b8_closure_batch_preview(
     def derive_key(component, shape, measured):
         return _relieve_key(component, shape, measured, cutter)
 
-    for model, source in zip(models, _SOURCES, strict=True):
+    def add_group(group_id, group, model, source, derive_component):
         family, digest, names, run, source_context = source
-        group = tuple(item for item in placements if item.family == family)
+        has_relief = derive_component is not None
         _, specs, prepare = _prepare_catalogue_family(
             model.catalogue_path, group, None, receipt,
             family=family, placement_type=SingleRailPlacement,
             model_sha256=digest, source_names=names, run=run,
             source_context=source_context, prepared_selection=model,
-            source_handing="LH", verify_rigid_reuse=True,
-            derive_component=derive_key,
+            source_handing="LH", verify_rigid_reuse=has_relief,
+            derive_component=derive_component,
         )
-        layer_ids = {name: f"{family}_{name}" for name, _, _ in specs}
+        layer_ids = {name: f"{group_id}_{name}" for name, _, _ in specs}
         layer_specs.extend((layer_ids[name], title, colour)
                            for name, title, colour in specs)
-        component_layers[family] = layer_ids
-        selections.append((family, prepare))
+        component_layers[group_id] = layer_ids
+        selections.append((group_id, family, prepare, has_relief))
+
+    if heel_placements is not None:
+        add_group("L1Heel", heel_placements, models[1], _L1_SOURCE, None)
+    for model, source in zip(models, _SOURCES, strict=True):
+        family = source[0]
+        group = tuple(item for item in placements if item.family == family)
+        add_group(family, group, model, source, derive_key)
+    if crossing_members is not None:
+        layer_specs.extend(CROSSING_LAYER_SPECS)
+    if switch_members is not None:
+        layer_specs.extend(SWITCH_LAYER_SPECS)
 
     def prepare_preview():
         guides = _context_layers(context)
+        crossing = None
+        if crossing_members is not None:
+            crossing = _prepare_crossing_layers(
+                crossing_members, guides, closure_entity,
+            )
         layers = list(guides)
         verifiers = []
         placed_rows = []
         position_order = {}
         key_relief = {}
         solid_count = 0
-        for family, prepare in selections:
+        for group_id, family, prepare, has_relief in selections:
             shapes, result, verify = prepare()
             first = len(layers)
             layers.extend(shapes)
             verifiers.append((slice(first, len(layers)), verify))
             rows = result["placements"]
             placed_rows.extend(dict(row, family=family) for row in rows)
-            position_order[family] = tuple(row["position_id"] for row in rows)
-            key = "key" if family == "S1J" else "Part_02"
-            if set(result["derived_components"]) != {key}:
-                raise ValueError("The B8 relief must change one key per family.")
-            key_relief[family] = result["derived_components"][key]
+            position_order[group_id] = tuple(
+                row["position_id"] for row in rows
+            )
+            if has_relief:
+                key = "key" if family == "S1J" else "Part_02"
+                if set(result["derived_components"]) != {key}:
+                    raise ValueError(
+                        "The B8 relief must change one key per family."
+                    )
+                key_relief[group_id] = result["derived_components"][key]
+            elif (result["solid_count"] != 184
+                  or "derived_components" in result):
+                raise ValueError(
+                    "The B8 heel must retain its 184 uncut solids."
+                )
             solid_count += result["solid_count"]
-        if solid_count != 634:
-            raise ValueError("The B8 closure must contain 634 chair solids.")
+        closure_shapes = layers[len(guides):]
+        if crossing is not None:
+            shapes, rows, crossing_manifest, verify = crossing
+            first = len(layers)
+            crossing_manifest["minimum_longitudinal_gap_mm"] = (
+                _longitudinal_gap(
+                    closure_shapes, shapes,
+                    "B8 crossing and closure chair groups overlap.",
+                )
+            )
+            layers.extend(shapes)
+            verifiers.append((slice(first, len(layers)), verify))
+            placed_rows.extend(rows)
+            position_order["Crossing"] = tuple(
+                row["position_id"] for row in rows
+            )
+            solid_count += sum(
+                row["solid_count"]
+                for row in crossing_manifest["layers"].values()
+            )
+            if len(placed_rows) != 60:
+                raise ValueError("The B8 preview must contain 60 positions.")
+        if switch_members is not None:
+            shapes, rows, switch_manifest, verify = _prepare_switch_layers(
+                switch_members, crossing_members, closure_entity,
+            )
+            switch_manifest["minimum_longitudinal_gap_mm"] = _longitudinal_gap(
+                shapes, closure_shapes,
+                "B8 switch and closure chair groups overlap.",
+            )
+            first = len(layers)
+            layers.extend(shapes)
+            verifiers.append((slice(first, len(layers)), verify))
+            placed_rows.extend(rows)
+            position_order["Switch"] = tuple(row["position_id"] for row in rows)
+            solid_count += sum(
+                row["solid_count"] for row in switch_manifest["layers"].values()
+            )
+            if len(placed_rows) != 80:
+                raise ValueError("The B8 preview must contain 80 positions.")
+        if solid_count != expected_solids:
+            raise ValueError(
+                f"The B8 closure must contain {expected_solids} chair solids."
+            )
 
         def verify_layers(stored):
             if (len(stored) != len(layers)
@@ -215,7 +454,7 @@ def create_b8_closure_batch_preview(
                 verify(stored[indices])
 
         result = {
-            "contract_id": "tracktemplate.b8-closure-batch-preview.v1",
+            "contract_id": contract_id,
             "chair_count": len(placed_rows),
             "solid_count": solid_count,
             "component_layers": component_layers,
@@ -229,14 +468,34 @@ def create_b8_closure_batch_preview(
             "project_status": "reference-only",
             "production_geometry_authorized": False,
         }
+        if crossing is not None:
+            result["crossing"] = crossing_manifest
+        if switch_members is not None:
+            result["switch"] = switch_manifest
         return tuple(layers), result, verify_layers
 
     def verify_inputs():
         verify_source()
         if read_b8_closure_batch_models(model_directory) != models:
             raise ValueError("The reviewed B8 models changed during preview.")
+        if (crossing_members is not None
+                and read_b8_crossing_model(crossing_model) != crossing_members):
+            raise ValueError("The reviewed B8 crossing model changed.")
+        if switch_members is not None:
+            verify_b8_switch_model(switch_model)
 
     return _materialise_preview(
-        "B8ClosureBatch", receipt, tuple(layer_specs), prepare_preview,
+        family_name, receipt, tuple(layer_specs), prepare_preview,
         verify_inputs, title_suffix="chair preview", label_prefix="B8",
     )
+
+
+def _longitudinal_gap(upstream, downstream, overlap_message):
+    ends = [shape.BoundBox.XMax for shape in upstream]
+    starts = [shape.BoundBox.XMin for shape in downstream]
+    if not all(map(math.isfinite, (*ends, *starts))):
+        raise ValueError("B8 chair group bounds must be finite.")
+    gap = min(starts) - max(ends)
+    if not math.isfinite(gap) or gap <= 0:
+        raise ValueError(overlap_message)
+    return gap

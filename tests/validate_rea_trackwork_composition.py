@@ -178,6 +178,7 @@ class CompositionTests(unittest.TestCase):
         self.assertTrue(callable(controller.b8_heel_preview))
         self.assertTrue(callable(controller.b8_heel_closure_preview))
         self.assertTrue(callable(controller.b8_closure_batch_preview))
+        self.assertTrue(callable(controller.b8_heel_and_closure_preview))
         self.assertTrue(callable(
             manager._tracktemplate_rea_panel.choose_b8_heel_model,
         ))

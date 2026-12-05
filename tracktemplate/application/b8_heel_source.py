@@ -21,23 +21,39 @@ CHAIR_NAMES = (
 
 def read_b8_heel_model(model_path) -> dict[str, str]:
     """Return detached BRep text without extracting or restoring the FCStd."""
+    return _read_reviewed_brep_members(
+        model_path, MODEL_BYTES, MODEL_SHA256, (*GUIDE_NAMES, *CHAIR_NAMES),
+        "20-chair B8 FreeCAD file",
+    )
+
+
+def _read_reviewed_brep_members(
+    model_path, size, digest, names, description,
+) -> dict[str, str]:
+    """Read only named BRep members after checking the exact archive bytes."""
+    data = _read_reviewed_model_bytes(model_path, size, digest, description)
+    # The whole-file hash binds the ZIP layout and the selected members.
+    # Never read Document.xml, a proxy, or any other object from this archive.
+    with ZipFile(BytesIO(data)) as archive:
+        return {
+            name: archive.read(f"{name}.Shape.brp").decode("ascii")
+            for name in names
+        }
+
+
+def _read_reviewed_model_bytes(model_path, size, digest, description) -> bytes:
+    """Read a bounded regular archive and require the reviewed identity."""
     path = Path(model_path).absolute()
     if path.resolve(strict=True) != path:
         raise ValueError("Select the reviewed B8 file without symbolic links.")
     flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
     with os.fdopen(os.open(path, flags), "rb") as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size != MODEL_BYTES:
-            raise ValueError("Select the reviewed 20-chair B8 FreeCAD file.")
-        data = stream.read(MODEL_BYTES + 1)
-    if len(data) != MODEL_BYTES or sha256(data).hexdigest() != MODEL_SHA256:
+        if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+            raise ValueError(f"Select the reviewed {description}.")
+        data = stream.read(size + 1)
+    if len(data) != size or sha256(data).hexdigest() != digest:
         raise ValueError(
             "The selected file differs from the reviewed B8 file.",
         )
-    # The whole-file hash binds the ZIP layout and the six selected members.
-    # Never read Document.xml, a proxy, or any other object from this archive.
-    with ZipFile(BytesIO(data)) as archive:
-        return {
-            name: archive.read(f"{name}.Shape.brp").decode("ascii")
-            for name in (*GUIDE_NAMES, *CHAIR_NAMES)
-        }
+    return data
