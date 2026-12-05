@@ -639,6 +639,179 @@ class WorkflowTests(unittest.TestCase):
                 self.workflow.prepare_c12_wing_chair_position(self.doc, turnout)
         self.assertEqual(self.doc.commits, history)
 
+    def test_crossing_chair_changes_match_independent_source(self):
+        data = FIXTURE.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), FIXTURE_SHA256)
+        source = {(row["switch"], row["crossing_ratio"]): row
+                  for row in json.loads(data)["cases"]}
+        short = (("BB", 26, "ABSEAT", "flare"),
+                 ("CD", 27, "ZYSEAT", None))
+        long = (("AB", 25, "ABSEAT", "rail"),
+                ("BC", 26, "BCSEAT", "flare"))
+        turnout = self.workflow.create(self.doc, self.c12_intent())
+        prepare = self.workflow.prepare_rea_crossing_chair_positions
+        for switch in ("B", "C"):
+            for ratio, expected in (
+                ("10", short), ("10.000001", short), ("10.009999", short),
+                ("10.01", long), ("10.010001", long),
+            ):
+                with self.subTest(switch=switch, ratio=ratio):
+                    intent = replace(
+                        self.c12_intent(), source_specification=
+                        ReaTurnoutSpecification(switch, float(ratio)),
+                    )
+                    self.workflow.update(self.doc, turnout, intent)
+                    state = tuple(self.doc.Objects), self.doc.commits
+                    payload = getattr(turnout, REA_INTENT_JSON_PROPERTY)
+                    positions = prepare(self.doc, turnout)
+                    self.assertIsInstance(positions, tuple)
+                    self.assertEqual(len(positions), 2)
+                    row = source[(switch, ratio)]
+                    for identity, position, expectation in zip(
+                        ("X5-B", "X6-C"), positions, expected, strict=True,
+                    ):
+                        self.assert_crossing_chair_source_position(
+                            intent, row, identity, position, expectation,
+                        )
+                    self.assertEqual(
+                        (tuple(self.doc.Objects), self.doc.commits), state,
+                    )
+                    self.assertEqual(
+                        getattr(turnout, REA_INTENT_JSON_PROPERTY), payload,
+                    )
+
+    def assert_crossing_chair_source_position(self, intent, row, timber_id,
+                                              position, expected):
+        family, code, seat, wing_suffix = expected
+        self.assertEqual(
+            (position["family"], position["chair_code"], position["seat"]),
+            (family, code, seat),
+        )
+        self.assertEqual(
+            (position["owner_rail_code"], position["companion_rail_code"]),
+            (3, 2),
+        )
+        self.assertEqual(position["timber_id"],
+                         f"{intent.entity_id}:timber:{timber_id}")
+        self.assertEqual(position["position_id"], (
+            f"{intent.entity_id}:chair:{timber_id.lower()}:vee-point-rail"
+        ))
+        wing_rails = (() if wing_suffix is None else (
+            f"main-side wing {wing_suffix}",
+            f"turnout-side wing {wing_suffix}",
+        ))
+        self.assertEqual(position["wing_rails"], wing_rails)
+        timber, = [item for item in row["timbers"]
+                   if item["identifier"] == timber_id]
+        geometry = row["dimensions"]
+        with localcontext() as context:
+            context.prec = 60
+            station = Decimal(timber["x"])
+            # The fixture supplies independent source dimensions. Solve the
+            # half-angle intersection and convert it to the source half-step.
+            ratio = Decimal(row["crossing_ratio"])
+            half_slope = 1 / ((ratio**2 + 1).sqrt() + ratio)
+            fine_point = Decimal(geometry["fine_point_x"])
+            intersection = (station - fine_point) * half_slope
+            intersection /= ratio + half_slope
+            inch = Decimal(geometry["inch"])
+            step = inch / 200
+            companion = station - (int(intersection / step)
+                                   + Decimal("0.5")) * step
+            for side, anchor in (("main", station), ("turnout", companion)):
+                flare = Decimal(geometry[f"wing_flare_{side}_x"])
+                end = Decimal(geometry[f"wing_end_{side}_x"]) - 4 * inch
+                if wing_suffix == "rail":
+                    self.assertLess(anchor, flare)
+                elif wing_suffix == "flare":
+                    self.assertLess(flare, anchor)
+                    self.assertLess(anchor, end)
+                else:
+                    self.assertGreater(anchor, end)
+        self.assertAlmostEqual(position["timber_station_mm"], float(station),
+                               places=8)
+        self.assertAlmostEqual(position["companion_station_mm"],
+                               float(companion), places=8)
+        x, y, z = position["host_anchor_mm"]
+        host_station = intent.reference_chainage_mm + float(station)
+        self.assertAlmostEqual(x, host_station, places=8)
+        self.assertEqual((y, z), (0.0, 0.0))
+
+    def test_crossing_chair_changes_refuse_incomplete_finite_guides(self):
+        intent = replace(
+            self.c12_intent(), source_specification=
+            ReaTurnoutSpecification("C", 10.01),
+        )
+        turnout = self.workflow.create(self.doc, intent)
+        prepare = self.workflow.prepare_rea_crossing_chair_positions
+        calculate = self.workflow._calculate
+        history = self.doc.commits
+
+        def shortened(document, current):
+            road = calculate(document, current)
+            rail, = [row for row in road["rails"]
+                     if row["name"] == "main-side wing rail gauge face"]
+            rail["local_points"] = rail["local_points"][:2]
+            rail["points"] = rail["points"][:2]
+            return road
+
+        def missing(document, current):
+            road = calculate(document, current)
+            name = "turnout-side wing flare outer face"
+            road["rails"] = [row for row in road["rails"] if row["name"] != name]
+            return road
+
+        for transform, message in (
+            (shortened, "span the complete X5-B timber"),
+            (missing, "guide|face"),
+        ):
+            with (self.subTest(control=transform.__name__),
+                  patch.object(self.workflow, "_calculate",
+                               side_effect=transform),
+                  self.assertRaisesRegex(ValueError, message)):
+                prepare(self.doc, turnout)
+        self.assertEqual(self.doc.commits, history)
+
+    def test_crossing_chair_changes_reject_stale_host(self):
+        intent = replace(
+            self.c12_intent(), source_specification=
+            ReaTurnoutSpecification("C", 10.01),
+        )
+        turnout = self.workflow.create(self.doc, intent)
+        prepare_positions = self.workflow.prepare_rea_crossing_chair_positions
+        prepare = self.subject.prepare_crossing_chair_transition
+        history = self.doc.commits
+
+        def stale(*args):
+            positions = prepare(*args)
+            self.settings.TrackConfigurationJSON = '[{"width":34.0}]'
+            return positions
+
+        with (patch.object(self.subject, "prepare_crossing_chair_transition",
+                           side_effect=stale),
+              self.assertRaisesRegex(ValueError,
+                                     "host or its settings changed")):
+            prepare_positions(self.doc, turnout)
+        self.assertEqual(self.doc.commits, history)
+
+    def test_crossing_chair_changes_refuse_ratios_with_other_scope(self):
+        turnout = self.workflow.create(self.doc, self.c12_intent())
+        for ratio in (9.999999, 10.125):
+            with self.subTest(ratio=ratio):
+                intent = replace(
+                    self.c12_intent(), source_specification=
+                    ReaTurnoutSpecification("C", ratio),
+                )
+                self.workflow.update(self.doc, turnout, intent)
+                history = self.doc.commits
+                with (patch.object(self.workflow, "_calculate",
+                                   side_effect=AssertionError("out of scope")),
+                      self.assertRaises(ValueError)):
+                    self.workflow.prepare_rea_crossing_chair_positions(
+                        self.doc, turnout,
+                    )
+                self.assertEqual(self.doc.commits, history)
+
 
 if __name__ == "__main__":
     result = unittest.TextTestRunner(verbosity=2).run(

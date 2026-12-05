@@ -34,27 +34,55 @@ def _verify_mapped_guide(module, road, host, guide):
         <= GEOMETRY_TOLERANCE
         for actual, expected in zip(points, mapped)
     ):
-        raise ValueError("A C12 guide differs from the flat source path.")
+        raise ValueError("A crossing guide differs from the flat source path.")
 
 
-def _verify_face_support(face, timber, left, right):
+def _face_stations(face):
     points = face["local_points"]
     if len(points) < 2 or not all(
         math.isfinite(x) and math.isfinite(y) for x, y in points
     ):
-        raise ValueError("The C12 rail face requires finite points.")
+        raise ValueError("The crossing rail face requires finite points.")
     stations, ordinates = zip(*points)
-    if not (stations[0] < left < right < stations[-1]
-            and all(a < b for a, b in zip(stations, stations[1:]))):
-        raise ValueError("The C12 rail face must span the complete X7-C timber.")
-    inside = [y for x, y in points if left < x < right]
+    if not all(a < b for a, b in zip(stations, stations[1:])):
+        raise ValueError("The crossing rail face stations must increase.")
+    return stations, ordinates
+
+
+def _verify_face_support(face, timber, left, right):
+    stations, ordinates = _face_stations(face)
+    if not stations[0] < left < right < stations[-1]:
+        raise ValueError(
+            f"The rail face must span the complete {timber['identifier']} timber."
+        )
+    inside = [y for x, y in zip(stations, ordinates) if left < x < right]
     for edge in (left, right):
         index = bisect_right(stations, edge)
         x0, x1 = stations[index - 1], stations[index]
         y0, y1 = ordinates[index - 1], ordinates[index]
         inside.append(y0 + (edge - x0) / (x1 - x0) * (y1 - y0))
     if not all(timber["near_y"] < y < timber["far_y"] for y in inside):
-        raise ValueError("The C12 rail face passes outside the X7-C timber.")
+        raise ValueError("The crossing rail face passes outside the timber.")
+
+
+def _verify_crossing_timber(module, road, host, timber, nominal):
+    station = timber["x"]
+    width = timber["width"]
+    left, right = station - width / 2, station + width / 2
+    toe = road["toe_chainage"]
+    if not (timber["section"] == "crossing vee"
+            and timber["angle_radians"] == 0.0
+            and width == 12 * road["dimensions"]["inch"]
+            and math.isclose(station, nominal, rel_tol=0.0,
+                             abs_tol=GEOMETRY_TOLERANCE)
+            and all(math.isfinite(timber[key]) for key in ("near_y", "far_y"))
+            and timber["near_y"] < timber["far_y"]
+            and 0.0 < toe + left < toe + right < host["total"]
+            and timber["local_points"]
+            == module._turnout_timber_outline_local_points(timber)):
+        raise ValueError("The crossing position requires its square-on finite timber.")
+    _verify_mapped_guide(module, road, host, timber)
+    return left, right
 
 
 def _companion_station(module, dimensions, station):
@@ -115,19 +143,12 @@ def prepare_c12_wing_chair(module, road, intent, host_alignment):
     timber, = timbers
     station = timber["x"]
     nominal = dimensions["a_timber_x"] + (span - 1) * 30 * inch
-    width = timber["width"]
-    left, right = station - width / 2, station + width / 2
     toe = road["toe_chainage"]
-    if not (timber["section"] == "crossing vee" and timber["crossing_suffix"] == "C"
-            and timber["angle_radians"] == 0.0 and width == 12 * inch
-            and math.isclose(station, nominal, rel_tol=0.0,
-                             abs_tol=GEOMETRY_TOLERANCE)
-            and all(math.isfinite(timber[key]) for key in ("near_y", "far_y"))
-            and timber["near_y"] < timber["far_y"]
-            and 0.0 < toe + left < toe + right < host_alignment["total"]
-            and timber["local_points"]
-            == module._turnout_timber_outline_local_points(timber)):
-        raise ValueError("X7-C requires its square-on finite C12 timber.")
+    if timber["crossing_suffix"] != "C":
+        raise ValueError("X7-C requires its C suffix.")
+    left, right = _verify_crossing_timber(
+        module, road, host_alignment, timber, nominal,
+    )
     companion = _companion_station(module, dimensions, station)
     # Chairing requires four prototype inches past both skewed centres.
     if not (
@@ -138,7 +159,6 @@ def prepare_c12_wing_chair(module, road, intent, host_alignment):
     ):
         raise ValueError("The C12 BC must meet both finite wing flares.")
 
-    _verify_mapped_guide(module, road, host_alignment, timber)
     names = {rail + face for rail in _WING_RAILS + _VEE_RAILS
              for face in (" gauge face", " outer face")}
     faces = [row for row in road["rails"] if row["name"] in names]
