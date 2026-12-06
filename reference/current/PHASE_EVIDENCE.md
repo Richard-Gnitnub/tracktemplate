@@ -5930,8 +5930,25 @@ The distance between adjacent chairs on each timber was more than
 between a rail and a chair part. This depth was less than 0.0013 mm.
 The limit for the depth was 0.05 mm.
 
-Tests of these chair placements with the shared builder are still
-necessary. Checks of the chairs in the saved turnout are also necessary.
-
 An independent review gave a PASS result. The review receipt has SHA-256
 `31e48909beabc0be8573ef592d5e175220d76176faed17011836db783b7a5485`.
+
+#### Shared builder check at X1 and X11
+
+The shared crossing builder uses the reviewed chair models for X1 and X11
+on both of these 1:10.125 turnouts. The caller selects the end chair group
+in the existing crossing parts operation. The parts use the original S1,
+L1 and S1J geometry and the positions from the fit tests.
+
+A test with Python used both sets of rail and timber guides. It compared
+the positions and directions of all 16 chairs and 52 fixing groups with
+the reviewed values. It checked the original source parts for all 208
+fixing solids. The rail guides, timber guides and stored turnout data
+stayed the same. The earlier tests of paired C 1:10.01 and C 1:10.125
+chairs also gave PASS results.
+
+An independent review gave a PASS result. The review receipt has SHA-256
+`f2c3003c8c3d6219610812c3e6e7ef970df794f6e13707c0fecd939a999a3dfc`.
+
+The end chair group still needs a test in FreeCAD. This test must check
+the shapes and the chairs in the saved turnout.
