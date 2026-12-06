@@ -5700,7 +5700,7 @@ checks for the regular square-on source case on the shared path.
 
 | Ratio | Paired support or position to examine |
 | --- | --- |
-| 1:6.875 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X8 and X9. The [fit tests](#chair-fit-at-x8-and-x9-at-16875) give a PASS result for the eight chairs on the two vee rails. The FreeCAD test stays open. |
+| 1:6.875 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X8 and X9. The [fit tests with Python](#chair-fit-at-x8-and-x9-at-16875) gave a PASS result for the eight chairs on the two vee rails. Tests in FreeCAD are necessary. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
 | 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) give the rail head positions at X1 and X11. They also give the new distance between the closure timbers. The [chair fit checks](#chair-fit-at-x1-and-x11) show that the rail feet touch the chair seats at X1 and X11. These checks also give the clearance of the fixings.<br><br>The [FreeCAD test](#freecad-test-at-x1-and-x11) gave PASS results for the chairs and fixings at X1 and X11. FreeCAD opened the B and C turnout files again. The checks gave PASS results. |
@@ -5998,8 +5998,9 @@ with the timber positions from the Templot 556b source.
 
 In all 20 comparisons, the guides for both vee rail heads are across
 the full width of the timber. The guides for both stock rail heads
-are also across the full width. At 1:15.125, the positions and fit of
-the chairs and the clearance of the fixings need more evidence.
+are also across the full width. The tests below examine chair fit at
+1:6.875 only. At 1:15.125, more evidence is necessary for the chair
+positions, chair fit and clearance of the fixings.
 
 An independent review gave a PASS result for the source and guide tests.
 The review receipt has SHA-256
@@ -6009,24 +6010,33 @@ The review receipt has SHA-256
 
 The Python fit tests gave a PASS result for the eight chairs on the
 two vee rails of the B and C turnouts. The tests used the reviewed
-S1, L1 and S1J models, and the rail guides and timbers above. The tests
-used the same Code 75 rail section as the 1:10.125 tests.
+S1, L1 and S1J models. They used the rail guides and timber positions
+from the source and guide tests. The tests used the same Code 75 rail
+section as the 1:10.125 tests.
 
-After a longitudinal translation, the local rail and chair positions
-and directions agree for the two turnouts. The tests used the
-available lengths of the guides on each turnout. For X9, the tests
-used the previous contact and fixing clearance results for S1J on its
-point rail. They examined the clearance to the other rails and the
-adjacent chairs at the new positions.
+The tests compared the local rail and chair positions and directions
+at each timber. The differences between the two turnouts were less
+than the numerical tolerance. The tests used the B fit results for
+the C turnout. The contact tests used the parts of the rail guides
+available in the two turnouts.
+
+For the S1J chair on the point rail at X9, the tests used the previous
+results for contact at the seat and base. The tests also used the
+previous clearance of its fixings from the point rail. For clearance,
+the tests used the chair positions from the source and the rail
+positions from the saved guides. The new tests examined the clearance
+from the other rails and adjacent chairs.
 
 The rail feet touched all eight chair seats. Each chair base touched
-its timber. The 104 fixing solids stayed within the timber outlines and had more than 0.083 mm
-of clearance from the rails. The calculated maximum depth of overlap
-between a chair part and a rail was less than 0.0026 mm. The limit for
-the depth was 0.05 mm.
+its timber. In plan view, the outlines of the timbers were around all
+104 fixing solids. The clearance from the fixing solids to the rails
+was more than 0.083 mm. The tests calculated a maximum overlap depth
+of less than 0.0026 mm between the chair parts and the rails. The
+overlap limit was 0.05 mm.
 
 An independent review gave a PASS result. The review receipt has SHA-256
 `dcb4d6642de9b2e3ea16ebe59a4bc9f103496b0fb3c058f7b98eef027bed3229`.
 
-Shape construction and save and reopen in FreeCAD stay open for these
-positions.
+Tests in FreeCAD are necessary to examine the shapes of these assemblies.
+The tests must also examine each turnout after FreeCAD writes its
+document to a file and opens the file again.
