@@ -5820,21 +5820,27 @@ has the same `request_id`.
 
 In the plane of the timber, the AB and BC fixings stay between the
 timber edges. The minimum distance to the timber edge is 0.56 mm for
-AB and 0.49 mm for BC. The same check is necessary for AA and DD.
+AB and 0.49 mm for BC. The minimum distance is more than 0.60 mm for
+AA and more than 0.57 mm for DD.
 
-The later offline checks gave positive bearing for all four chairs.
-The C10 WP grip replacement fits AA at X5-A after placement in the
-current frame. The earlier AB WQ cut leaves overlap above 0.05 mm.
-The check of the earlier VQ cut does not prove clearance. The two new
-AB cuts at X6-B retain the mating areas and give a calculated upper
-limit of 0.04901 mm for overlap. BC and DD give PASS results for the
-offline fit.
+The offline tests show that the rails touch the seats of all four
+chairs. For AA at X5-A, the tests use the WP grip from C10 in the
+1:10.125 position. For AA, BC and DD, the calculations show an overlap
+of less than 0.05 mm.
 
-The shared builder uses the reviewed rail and timber guides for the
-straight left-hand facing C 1:10.125 turnout with the full exit profile.
-It uses the C10 grip replacement for AA and the new cuts for AB. A
-standalone replay uses the exact saved input files. It checks the AA
-replacement and both AB cuts at the builder input. It checks all 64
-fixing solids and finds the same guides and document state before and
-after the test. The reviewed geometry and cut files stay in local
-storage. A FreeCAD test of the builder is still necessary.
+When the test uses the 1:10.01 WQ cut for AB, the overlap is more than
+0.05 mm. The test of the 1:10.01 VQ cut does not give a result for
+clearance. The two new AB cuts at X6-B keep the mating areas. The
+calculations show an overlap of 0.04901 mm or less with these cuts.
+
+Before this change, the function
+`prepare_rea_crossing_chair_positions` stopped with an error at
+1:10.125. The software now uses the reviewed rail and timber guides for
+the straight left-hand facing C turnout at 1:10.125 with the full exit
+profile. It uses the C10 WP grip for AA and the two new cuts for AB.
+
+A test with standalone Python uses the exact input files. It examines
+the AA replacement and the input for each of the two AB cuts. The test
+shows that the rail and timber guides, the saved turnout data and all
+64 fixing solids are the same before and after the test. The reviewed
+input files stay in local storage. A test in FreeCAD is still necessary.
