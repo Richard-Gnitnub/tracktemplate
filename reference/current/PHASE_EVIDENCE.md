@@ -5703,7 +5703,7 @@ placement evidence for these changes on the shared path.
 | 1:6.875 | Check the joint chairs on the inner rails at the previous tail X8 and new tail X9. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
-| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. Check the AA, AB, BC and DD assignments with these labels. Check the new front X1 and tail X11 for rail support. Compare the changed closure spacing. |
+| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. Check the new front X1 and tail X11 for rail support. Compare the changed closure spacing. |
 | 1:15.125 | Check the joint chairs on the inner rails at X12 and X13. X12 replaces the previous label X11. The new tail timber is X13. |
 
 Compare positions where check rail lengths or timber counts change at
@@ -5787,3 +5787,42 @@ on the separate device. The review receipt has SHA-256
 The reviewed input and result files stay in local storage. See the
 [project plan](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions) for the
 status of Exit 9B-3.
+
+## Crossing checks at 1:10.125
+
+The checks give evidence of the chair and fixing positions for Exit 9B-3.
+The tests use a straight left-hand facing turnout with the full exit
+profile. For both switches, the tests use ratios below, at and above
+1:10.125.
+
+At 1:10.125, the number of `crossing wing front` timbers changes from
+three to four. The number of `crossing vee` timbers changes from six to
+seven. For the four chairs in the table, `owner_rail_code` is 3 and
+`companion_rail_code` is 2.
+
+The tests compare the parts of the guides that extend along the same
+parts of the two timbers. The tests also compare the centres of the
+fixings that have the same index. The tests use the timber and rail 3 as
+references. All distances in the table are in millimetres.
+
+| Chair and timber at 1:10.125 | Earlier C case | Components with the same `request_id` | Maximum lateral difference of guides | Maximum change in fixing centres |
+| --- | --- | ---: | ---: | ---: |
+| AA at X5-A | 1:10, X4-A | 7 of 10 | 0.00437 | 0.00318 |
+| AB at X6-B | 1:10.01, X5-B | 8 of 10 | 0.01536 | 0.01348 |
+| BC at X7-C | 1:10.01, X6-C | 6 of 10 | 0.02702 | 0.02481 |
+| DD at X8-D | 1:10, X7-D | 4 of 8 | 0.04121 | 0.03882 |
+
+Both switches give the same local guide and fixing positions for these
+chairs at 1:10.125 to the precision of the checks. Each of the four
+chairs uses four fixing groups. Use the earlier fixing geometry with
+the new positions. Use the earlier geometry for each component that
+has the same `request_id`.
+
+In the plane of the timber, the AB and BC fixings stay between the
+timber edges. The minimum distance to the timber edge is 0.56 mm for
+AB and 0.49 mm for BC. The same check is necessary for AA and DD.
+
+Fit checks on the new rail guides are necessary for the changed chair
+shapes. Before you select the cuts, compare the two AB grips at X6-B
+with the new guides. At 1:10.125, the function
+`prepare_rea_crossing_chair_positions` stops with an error.
