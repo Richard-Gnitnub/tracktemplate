@@ -5703,7 +5703,7 @@ placement evidence for these changes on the shared path.
 | 1:6.875 | Check the joint chairs on the inner rails at the previous tail X8 and new tail X9. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
-| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) show where the rail heads go across X1 and X11. The tests give the new distance between the closure timbers. The fit of the chairs at X1 and X11 needs separate evidence. |
+| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) give the rail head positions at X1 and X11 and the new closure spacing. The [chair fit checks](#chair-fit-at-x1-and-x11) give rail foot contact and fixing clearance for these two timbers. |
 | 1:15.125 | Check the joint chairs on the inner rails at X12 and X13. X12 replaces the previous label X11. The new tail timber is X13. |
 
 Compare positions where check rail lengths or timber counts change at
@@ -5902,9 +5902,30 @@ in the direction of T1. The centre of T13 for C moves 0.448 mm in the
 same direction. Compare the new chair positions before you use earlier
 placement evidence.
 
-The tests give the positions of the rail heads in plan view. At X1 and
-X11, evidence that the rail feet touch the chair seats is still necessary.
-The fixings also need a clearance check. The chairs need a check in
-the saved document.
+The tests give the positions of the rail heads in plan view.
 An independent review gave a PASS result. The review receipt has SHA-256
 `27fc4f8ba8b82f88e1fbe037bf8644d77821ecf9db3eddcd2b1f414db95fab94`.
+
+### Chair fit at X1 and X11
+
+The tests with Python used the same straight left-hand facing B and C
+turnouts at 1:10.125 with the full exit profile. The tests used the
+Code 75 rail section and the S1, L1 and S1J geometry from earlier
+verified models. The tests used the rail and timber guides of the new
+positions. The tests included the curved rail guides at X1 in the C
+turnout and the finite vee rails at X11 in both turnouts.
+
+The rail feet touched the seats of all 16 chairs. Each chair base
+touched its timber. The tests checked all 208 fixing solids against the
+rails and the edges of the timbers. The fixing clearance to the rails
+was more than 0.083 mm. The fixing clearance to the timber edges was
+more than 0.105 mm. The distance between adjacent chairs on each timber
+was more than 0.50 mm. The calculated upper limit for the overlap depth
+between a rail and a chair part was less than 0.0013 mm. The model
+limit was 0.05 mm.
+
+These results give evidence for the positions and fit in the Python
+model. The shared builder and the saved turnout still need evidence for
+these placements.
+An independent review gave a PASS result. The review receipt has SHA-256
+`31e48909beabc0be8573ef592d5e175220d76176faed17011836db783b7a5485`.
