@@ -26,7 +26,7 @@ from tracktemplate.compatibility.c925_s1 import (
     prepare_c925_s1_placement,
 )
 from tracktemplate.compatibility.rea_crossing_chairs import (
-    _REINDEXED_CROSSING,
+    _is_reindexed_crossing,
     prepare_crossing_chair_transition,
 )
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
@@ -712,7 +712,7 @@ class ReaTrackworkWorkflow:
             return (
                 intent.entity_kind == "turnout"
                 and (10 <= specification.crossing_ratio < 10.125
-                     or specification == _REINDEXED_CROSSING)
+                     or _is_reindexed_crossing(specification))
                 and intent.handing == self.module.TURNOUT_HAND_LEFT
                 and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
                 and intent.rail_end_profile is None

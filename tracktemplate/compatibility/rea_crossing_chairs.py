@@ -20,7 +20,6 @@ from tracktemplate.domain.alignment import GEOMETRY_TOLERANCE
 from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
 
 
-_REINDEXED_CROSSING = ReaTurnoutSpecification("C", 10.125)
 _PRIOR_TIMBERS = (("X5-B", 30, None), ("X6-C", 60, None))
 _REINDEXED_TIMBERS = (
     ("X5-A", 0, "AA"),
@@ -28,6 +27,10 @@ _REINDEXED_TIMBERS = (
     ("X7-C", 60, "BC"),
     ("X8-D", 90, "DD"),
 )
+
+
+def _is_reindexed_crossing(specification):
+    return specification == ReaTurnoutSpecification("C", 10.125)
 
 
 def _companion_station(module, dimensions, station):
@@ -148,7 +151,7 @@ def prepare_crossing_chair_transition(module, road, intent, host):
         raise ValueError("The crossing guides differ from the saved record.")
     _require_straight_rail_end_host(host["points"])
 
-    reindexed = specification == _REINDEXED_CROSSING
+    reindexed = _is_reindexed_crossing(specification)
     named_timbers = _REINDEXED_TIMBERS if reindexed else _PRIOR_TIMBERS
     placements = []
     for label, offset, expected_family in named_timbers:
