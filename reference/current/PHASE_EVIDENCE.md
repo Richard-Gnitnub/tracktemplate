@@ -5843,4 +5843,20 @@ A test with standalone Python uses the exact input files. It examines
 the AA replacement and the input for each of the two AB cuts. The test
 shows that the rail and timber guides, the saved turnout data and all
 64 fixing solids are the same before and after the test. The reviewed
-input files stay in local storage. A test in FreeCAD is still necessary.
+input files stay in local storage.
+
+A FreeCAD test used commit `9285dae` and the same C 1:10.125 inputs.
+The test used the shared builder for AA at X5-A, AB at X6-B, BC at X7-C
+and DD at X8-D. The rails touched the chairs at all 14 positions. The
+test gave a PASS result for the fit and for all 64 fixing solids. The
+rail and timber guides and the fixing positions stayed the same.
+
+For the two vee rails at AA, FreeCAD measured the overlap. The reviewed
+results give an upper limit for the depth of this overlap.
+
+FreeCAD opened the saved turnout and the saved chair preview again.
+The test checked the C10 AA grip and the two AB cuts in the saved
+preview. FreeCAD closed all test documents. The independent review gave
+PASS results for the test and the copy of the evidence on a different
+device. The review receipt has SHA-256
+`ff749f497f4ca154482b0f91936cf952547a1005d236a23cdf5b8cc70041159f`.
