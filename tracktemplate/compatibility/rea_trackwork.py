@@ -29,6 +29,11 @@ from tracktemplate.compatibility.rea_crossing_chairs import (
     _is_reindexed_crossing,
     prepare_crossing_chair_transition,
 )
+from tracktemplate.compatibility.rea_crossing_end_chairs import (
+    CROSSING_END_SCOPE_ERROR,
+    can_prepare_crossing_end_chairs,
+    prepare_crossing_end_chair_positions,
+)
 from tracktemplate.compatibility.rea_trackwork_admission import source_records
 from tracktemplate.compatibility.rea_turnout import ReaTurnoutGeometryAdapter
 from tracktemplate.domain.crossover import complete_radius_decision
@@ -696,11 +701,28 @@ class ReaTrackworkWorkflow:
         verify_source()
         return positions
 
-    def prepare_rea_crossing_chair_parts(self, document, obj, folder, builder):
-        """Build detached chair parts from the current reviewed source."""
-        road, positions, verify_source = self._prepare_rea_crossing_chairs(
-            document, obj,
-        )
+    def prepare_rea_crossing_chair_parts(
+        self, document, obj, folder, builder, *, end_chairs=False,
+    ):
+        """Build detached paired parts or the reviewed X1 and X11 batch."""
+        if type(end_chairs) is not bool:
+            raise TypeError("The crossing end chair option must be boolean.")
+        if end_chairs:
+            road, intent, host, verify_source = self._prepare_chair_preview(
+                document, obj,
+                lambda value: can_prepare_crossing_end_chairs(
+                    self.module, value,
+                ),
+                CROSSING_END_SCOPE_ERROR, preview_name="REA crossing end chair",
+            )
+            positions = prepare_crossing_end_chair_positions(
+                self.module, road, intent,
+                self.module.turnout_host_alignment(host),
+            )
+        else:
+            road, positions, verify_source = self._prepare_rea_crossing_chairs(
+                document, obj,
+            )
         verify_source()
         parts = builder(folder, road, positions)
         verify_source()

@@ -1,12 +1,20 @@
-"""Build crossing chair solids for the two reviewed C guide frames."""
+"""Build detached chair solids in the reviewed crossing guide frames."""
 
 from hashlib import sha256
 import json
 import math
 from pathlib import Path
 
-from tracktemplate.adapters.freecad.b8_crossing_tail_preview import _paired_component
+from tracktemplate.adapters.freecad.b8_crossing_tail_preview import (
+    _donor_parts,
+    _paired_component,
+    _source_models,
+)
+from tracktemplate.application.b8_closure_batch_source import (
+    read_b8_closure_batch_models,
+)
 from tracktemplate.application.chair_catalogue import _json, _read
+from tracktemplate.domain.single_rail_placement import SingleRailPlacement
 
 
 _INPUTS = (
@@ -24,6 +32,12 @@ _INPUTS_10125 = (
 _GRIPS = ("c02-WQ-grip", "c07-VQ-grip")
 _TIMBERS = ("X5-B", "X6-C")
 _TIMBERS_10125 = ("X5-A", "X6-B", "X7-C", "X8-D")
+_END_TIMBERS = ("X1", "X11")
+_END_INPUT = (
+    "end-positions.json", 25414,
+    "31913ac29139ef00427676db56311facb7082d758e532b04dc980aa4dd656a72",
+)
+_FRAME_FIELDS = ("origin_mm", "x_axis", "y_axis")
 _POSITION_MM = 1e-7
 _GUIDE_SHA256 = "ee71d3bc30e60d69558a951754572f888c8aa76615faaac6a07044dd318fb0d5"
 _GUIDE_SHA256_10125 = "cd7bce2e48e68e2002046c2957f84ca26f30ccea4104344ccbe2c9358cb2033a"
@@ -69,6 +83,71 @@ def _same_coordinates(actual, expected):
                for a, b in zip(actual, expected, strict=True))
 
 
+def _frame_data(frame):
+    return {name: getattr(frame, name) for name in _FRAME_FIELDS}
+
+
+def _match_end_frame(actual, expected):
+    return all(_same_coordinates(actual[name], expected[name])
+               for name in _FRAME_FIELDS)
+
+
+def _end_poses(positions, expected):
+    if len(positions) != 8 or len(expected) != 8:
+        raise ValueError("The crossing ends require eight reviewed positions.")
+    entity, _, _label = positions[0].timber_id.rpartition(":timber:")
+    poses = []
+    for position, row in zip(positions, expected, strict=True):
+        timber = row["timber"]
+        rail = row["rail"]
+        if not (type(position) is SingleRailPlacement and entity
+                and position.position_id == (
+                    f"{entity}:chair:{timber.lower()}:{rail}")
+                and position.timber_id == f"{entity}:timber:{timber}"
+                and position.rail_id == f"{entity}:rail:{rail}"
+                and position.family == row["family"]):
+            raise ValueError(f"The {timber} chair identity differs at {rail}.")
+        body = _frame_data(position)
+        fixings = tuple(_frame_data(frame) for frame in position.fixing_frames)
+        if not (_match_end_frame(body, row["body"])
+                and len(fixings) == len(row["fixings"])
+                and all(_match_end_frame(actual, expected_frame)
+                        for actual, expected_frame in zip(
+                            fixings, row["fixings"], strict=True,
+                        ))):
+            raise ValueError(
+                f"The {timber} chair or fixing frame differs at {rail}."
+            )
+        poses.append({"body": body, "fixings": fixings})
+    return poses
+
+
+def _build_end_parts(folder, road, positions):
+    source = road["source_specification"]
+    switch = source["switch_size"]
+    if switch not in ("B", "C") or source["crossing_ratio"] != 10.125:
+        raise ValueError("Select the reviewed B or C 1:10.125 crossing ends.")
+    folder = Path(folder).absolute()
+    review = _read_reviewed(folder, *_END_INPUT)
+    if review["schema_version"] != 1:
+        raise ValueError("The crossing end position record is unsupported.")
+    case = review["switches"][switch]
+    if _guide_digest(road, _END_TIMBERS) != case["guide_sha256"]:
+        raise ValueError(
+            "The rail and timber guides differ at the crossing ends."
+        )
+    poses = _end_poses(positions, case["positions"])
+
+    prototypes = _source_models(read_b8_closure_batch_models(folder))
+    result = []
+    for position, pose in zip(positions, poses, strict=True):
+        components = prototypes[position.family]
+        parts = _donor_parts(components, pose, position.position_id)
+        names = (name for name, _shape in components)
+        result.append(dict(zip(names, parts, strict=True)))
+    return tuple(result)
+
+
 def _relieve_grip(original, plan, name):
     tolerance = original.Area * _POSITION_MM
     if abs(original.Volume - plan["original_volume_mm3"]) > tolerance:
@@ -99,9 +178,12 @@ def build_rea_crossing_chair_parts(folder, road, positions):
     """Return ordered named solids in the applicable reviewed guide frame.
 
     The caller supplies the current road and resolved positions. The reviewed
-    source faces and relief plan remain external inputs. Construction does
-    not open or modify a document.
+    source faces and relief plan, or end positions and donor models, are
+    external inputs. Construction does not open or modify a document.
     """
+    positions = tuple(positions)
+    if positions and type(positions[0]) is SingleRailPlacement:
+        return _build_end_parts(folder, road, positions)
     source = road["source_specification"]
     ratio = source["crossing_ratio"]
     if source["switch_size"] != "C" or ratio not in (10.01, 10.125):
