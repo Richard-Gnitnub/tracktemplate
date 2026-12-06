@@ -37,6 +37,10 @@ _END_INPUT = (
     "end-positions.json", 25414,
     "31913ac29139ef00427676db56311facb7082d758e532b04dc980aa4dd656a72",
 )
+_END_INPUT_6875 = (
+    "tail-positions-6875.json", 12850,
+    "338d6de43bbd347977651298ad90035b0841531799a081660a43c75e90dbf1cc",
+)
 _FRAME_FIELDS = ("origin_mm", "x_axis", "y_axis")
 _POSITION_MM = 1e-7
 _GUIDE_SHA256 = "ee71d3bc30e60d69558a951754572f888c8aa76615faaac6a07044dd318fb0d5"
@@ -92,9 +96,9 @@ def _match_end_frame(actual, expected):
                for name in _FRAME_FIELDS)
 
 
-def _end_poses(positions, expected):
-    if len(positions) != 8 or len(expected) != 8:
-        raise ValueError("The crossing ends require eight reviewed positions.")
+def _end_poses(positions, expected, count):
+    if len(positions) != count or len(expected) != count:
+        raise ValueError(f"The crossing ends require {count} reviewed positions.")
     entity, _, _label = positions[0].timber_id.rpartition(":timber:")
     poses = []
     for position, row in zip(positions, expected, strict=True):
@@ -125,18 +129,23 @@ def _end_poses(positions, expected):
 def _build_end_parts(folder, road, positions):
     source = road["source_specification"]
     switch = source["switch_size"]
-    if switch not in ("B", "C") or source["crossing_ratio"] != 10.125:
-        raise ValueError("Select the reviewed B or C 1:10.125 crossing ends.")
+    ratio = source["crossing_ratio"]
+    if switch not in ("B", "C") or ratio not in (6.875, 10.125):
+        raise ValueError("Select reviewed B or C 1:6.875 or 1:10.125 crossing ends.")
+    if ratio == 6.875:
+        input_record, timber_ids, count = _END_INPUT_6875, ("X8", "X9"), 4
+    else:
+        input_record, timber_ids, count = _END_INPUT, _END_TIMBERS, 8
     folder = Path(folder).absolute()
-    review = _read_reviewed(folder, *_END_INPUT)
+    review = _read_reviewed(folder, *input_record)
     if review["schema_version"] != 1:
         raise ValueError("The crossing end position record is unsupported.")
     case = review["switches"][switch]
-    if _guide_digest(road, _END_TIMBERS) != case["guide_sha256"]:
+    if _guide_digest(road, timber_ids) != case["guide_sha256"]:
         raise ValueError(
             "The rail and timber guides differ at the crossing ends."
         )
-    poses = _end_poses(positions, case["positions"])
+    poses = _end_poses(positions, case["positions"], count)
 
     prototypes = _source_models(read_b8_closure_batch_models(folder))
     result = []
