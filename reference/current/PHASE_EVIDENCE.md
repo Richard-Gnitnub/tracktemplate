@@ -5703,7 +5703,7 @@ placement evidence for these changes on the shared path.
 | 1:6.875 | Check the joint chairs on the inner rails at the previous tail X8 and new tail X9. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
-| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [standalone checks](#rail-support-and-closure-spacing-at-110125) give the rail support at X1 and X11 and the new closure spacing. Chair fit at X1 and X11 needs separate evidence. |
+| 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) show where the rail heads go across X1 and X11. The tests give the new distance between the closure timbers. The fit of the chairs at X1 and X11 needs separate evidence. |
 | 1:15.125 | Check the joint chairs on the inner rails at X12 and X13. X12 replaces the previous label X11. The new tail timber is X13. |
 
 Compare positions where check rail lengths or timber counts change at
@@ -5861,16 +5861,19 @@ PASS results for the test and the copy of the evidence on a different
 device. The review receipt has SHA-256
 `ff749f497f4ca154482b0f91936cf952547a1005d236a23cdf5b8cc70041159f`.
 
-### Rail support and closure spacing at 1:10.125
+### Rail heads and closure timbers at 1:10.125
 
-The standalone checks used straight left-hand facing B and C turnouts
-with the full exit profile. The crossing ratios were 1:10.124999,
-1:10.125 and 1:10.125001. At 1:10.125, the source adds the front timber
-X1 and the tail timber X11. The previous front timber X1-Z becomes X2-Z.
+The tests used Python and data for B and C turnouts with the full exit
+profile. Both turnouts were left-hand facing on a straight track
+centreline. The crossing ratios were 1:10.124999, 1:10.125 and 1:10.125001.
+At 1:10.125, the first crossing timber is X1 and the last is X11.
+The source changes the label of the previous first crossing timber from
+X1-Z to X2-Z.
 
-The gauge and outer guides for four rail heads cross the full 4 mm
-width of X1 and X11. The clearance from these guides to a timber end
-is more than 7.1 mm. Rails 1 and 4 are stock rails at both timbers.
+In plan view, both edges of each of the four rail heads extend across
+the full 4 mm width of each timber. The minimum distance from these
+edges to the ends of the timbers is more than 7.1 mm.
+Rails 1 and 4 are stock rails at both timbers.
 Rails 2 and 3 are closure rails at X1. At X11, rail 2 is the vee splice
 rail and rail 3 is the vee point rail. The source gives these chair types.
 
@@ -5884,20 +5887,24 @@ At 1:10.125, the last closure timber changes from T12 to T11 for B and
 from T14 to T13 for C. The table gives the number of closure timbers and
 the distance between adjacent centres in millimetres.
 
-| Switch | Timber count below 1:10.125 | Timber count at 1:10.125 | Centre spacing below 1:10.125 (mm) | Centre spacing at 1:10.125 (mm) |
+| Switch | Number at 1:10.124999 | Number at 1:10.125 | Distance at 1:10.124999 (mm) | Distance at 1:10.125 (mm) |
 | --- | ---: | ---: | ---: | ---: |
 | B | 12 | 11 | 9.693667 | 9.663034 |
 | C | 14 | 13 | 9.551614 | 9.514249 |
 
-The distance between the centre of the last closure timber and the
-centre of the first crossing timber stays 8.333333 mm. The standalone
-test found the same rail roles and timber counts immediately above the
-boundary. The last retained closure centre moved 0.306 mm for B and
-0.448 mm for C towards the toe. Check the new chair positions before
-using earlier placement evidence at these centres.
+At all three ratios, the distance between the centre of the last closure
+timber and the centre of the first crossing timber is 8.333333 mm.
+The same rails extend across X1 and X11 at 1:10.125 and 1:10.125001.
+The number of closure timbers is the same at these two ratios.
 
-This result gives the rail head support and the source chair types at
-X1 and X11. Contact with the chair seats, fixing clearance and saved
-document evidence are still necessary for these placements.
+From 1:10.124999 to 1:10.125, the centre of T11 for B moves 0.306 mm
+in the direction of T1. The centre of T13 for C moves 0.448 mm in the
+same direction. Compare the new chair positions before you use earlier
+placement evidence.
+
+The tests give the positions of the rail heads in plan view. At X1 and
+X11, evidence that the rail feet touch the chair seats is still necessary.
+The fixings also need a clearance check. The chairs need a check in
+the saved document.
 An independent review gave a PASS result. The review receipt has SHA-256
 `27fc4f8ba8b82f88e1fbe037bf8644d77821ecf9db3eddcd2b1f414db95fab94`.
