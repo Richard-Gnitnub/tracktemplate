@@ -12,9 +12,13 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-from validate_rea_trackwork_workflow import WorkflowTests
+from validate_rea_trackwork_workflow import FIXTURE, FIXTURE_SHA256, WorkflowTests
 from tracktemplate.application.rea_turnout_state import REA_INTENT_JSON_PROPERTY
 from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
+from tracktemplate.domain.single_rail_placement import (
+    SingleRailPlacement,
+    place_left_hand_single_rail,
+)
 
 
 class CrossingPartsTests(unittest.TestCase):
@@ -188,10 +192,252 @@ class Crossing10125PartsTests(CrossingPartsTests):
     input_pins = "_INPUTS_10125"
 
 
+class CrossingEndPartsTests(unittest.TestCase):
+    end_rows = (
+        ("X1", (("main-side-stock-rail", "S1"),
+                ("curved-switch-and-closure-rail", "L1"),
+                ("straight-switch-and-closure-rail", "S1J"),
+                ("turnout-side-stock-rail", "S1"))),
+        ("X11", (("main-side-stock-rail", "S1J"),
+                 ("vee-splice-rail", "L1"), ("vee-point-rail", "S1J"),
+                 ("turnout-side-stock-rail", "S1J"))),
+    )
+
+    def setUp(self):
+        self.fixture = WorkflowTests()
+        self.fixture.setUpClass()
+        self.addCleanup(self.fixture.doClassCleanups)
+        self.addCleanup(self.fixture.doCleanups)
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.tearDown)
+        self.doc = self.fixture.doc
+        self.workflow = self.fixture.workflow
+        self.intent = replace(self.fixture.c12_intent(), source_specification=
+                              ReaTurnoutSpecification("B", 10.125))
+        self.turnout = self.workflow.create(self.doc, self.intent)
+        with patch.dict(sys.modules, {name: ModuleType(name)
+                                      for name in ("FreeCAD", "Part")}):
+            self.adapter = import_module(
+                "tracktemplate.adapters.freecad.rea_crossing_chair_parts",
+            )
+        self.folder = Path(self.enterContext(TemporaryDirectory()))
+        source_bytes = FIXTURE.read_bytes()
+        self.assertEqual(sha256(source_bytes).hexdigest(), FIXTURE_SHA256)
+        self.source = {row["switch"]: row for row in json.loads(source_bytes)["cases"]
+                       if row["crossing_ratio"] == "10.125"}
+
+    @staticmethod
+    def frame(placement):
+        return {name: getattr(placement, name)
+                for name in ("origin_mm", "x_axis", "y_axis")}
+
+    def expected_positions(self, switch):
+        source = self.source[switch]
+        dimensions = {name: float(value) for name, value in source["dimensions"].items()}
+        entity = self.intent.entity_id
+        module = self.fixture.module
+        expected = []
+        for timber, assignments in self.end_rows:
+            row, = (row for row in source["timbers"] if row["identifier"] == timber)
+            station = float(row["x"])
+            _, inner_y, inner_angle = module._rea_c10_inner_gauge_face(dimensions, station)
+            _, outer_y, outer_angle = module._rea_c10_turnout_outer_gauge_point_at_x(
+                dimensions, station,
+            )
+            source_poses = ((0.0, 0.0), (inner_angle, inner_y), (0.0, 16.5),
+                            (outer_angle, outer_y + 8.25))
+            for code, ((role, family), (angle, gauge_y)) in enumerate(zip(
+                    assignments, source_poses, strict=True), 1):
+                # S1 and S1J share a frame. The public route rejects a rail-4
+                # S1J, so use its S1 frame in the independent fixture.
+                frame_family = "S1" if family == "S1J" else family
+                placement = place_left_hand_single_rail(
+                    f"{entity}:chair:{timber.lower()}:{role}",
+                    f"{entity}:rail:{role}", f"{entity}:timber:{timber}",
+                    (1500.0 + station, 0.0), 0.0, 0.0, family=frame_family,
+                    source_rail_code=code, source_angle_rad=angle,
+                    source_gauge_y_mm=gauge_y,
+                )
+                expected.append(replace(placement, family=family))
+        return tuple(expected)
+
+    def packet(self, switch, road, positions):
+        return {"schema_version": 1, "switches": {switch: {
+            "guide_sha256": self.adapter._guide_digest(road, ("X1", "X11")),
+            "positions": [{
+                "timber": position.timber_id.rsplit(":", 1)[-1],
+                "rail": position.rail_id.rsplit(":", 1)[-1],
+                "family": position.family, "body": self.frame(position),
+                "fixings": [self.frame(frame) for frame in position.fixing_frames],
+            } for position in positions],
+        }}}
+
+    def pin(self, packet):
+        name = "end-positions.json"
+        data = json.dumps(packet).encode()
+        (self.folder / name).write_bytes(data)
+        return name, len(data), sha256(data).hexdigest()
+
+    def state(self):
+        return (tuple(self.doc.Objects), self.doc.commits,
+                getattr(self.turnout, REA_INTENT_JSON_PROPERTY))
+
+    def build(self, builder=None, *, end_chairs=True):
+        return self.workflow.prepare_rea_crossing_chair_parts(
+            self.doc, self.turnout, self.folder,
+            builder or self.adapter.build_rea_crossing_chair_parts,
+            end_chairs=end_chairs,
+        )
+
+    def assert_frame(self, actual, expected):
+        for field, values in expected.items():
+            for value, target in zip(actual[field], values, strict=True):
+                self.assertAlmostEqual(value, target, delta=1e-7)
+
+    def test_both_switches_route_all_chairs_and_indexed_fixings(self):
+        models = (object(), object(), object())
+        prototypes = {
+            family: (("base", object()), ("SourceFixing", object())) + tuple(
+                (f"SourceFixing{index:03d}", object()) for index in range(1, count)
+            ) for family, count in (("S1", 12), ("L1", 16), ("S1J", 12))
+        }
+        for switch in ("B", "C"):
+            with self.subTest(switch=switch):
+                self.intent = replace(self.intent, source_specification=
+                                      ReaTurnoutSpecification(switch, 10.125))
+                self.workflow.update(self.doc, self.turnout, self.intent)
+                expected = self.expected_positions(switch)
+                road = self.workflow._calculate(self.doc, self.intent)
+                pins = self.pin(self.packet(switch, road, expected))
+                before = self.state()
+                built = []
+
+                def rigid_parts(components, pose, position_id):
+                    position = expected[len(built)]
+                    self.assertEqual(position_id, position.position_id)
+                    self.assertIs(components, prototypes[position.family])
+                    self.assert_frame(pose["body"], self.frame(position))
+                    for actual, frame in zip(pose["fixings"],
+                                             position.fixing_frames, strict=True):
+                        self.assert_frame(actual, self.frame(frame))
+                    parts = {name: object() for name, _shape in components}
+                    built.append(parts)
+                    return list(parts.values())
+
+                def adapter(folder, live_road, positions):
+                    self.assertEqual(type(positions), tuple)
+                    for actual, wanted in zip(positions, expected, strict=True):
+                        self.assertIs(type(actual), SingleRailPlacement)
+                        keys = ("position_id", "rail_id", "timber_id", "family")
+                        self.assertEqual(tuple(getattr(actual, key) for key in keys),
+                                         tuple(getattr(wanted, key) for key in keys))
+                    return self.adapter.build_rea_crossing_chair_parts(
+                        folder, live_road, positions,
+                    )
+
+                with (patch.object(self.adapter, "_END_INPUT", pins),
+                      patch.object(self.adapter, "read_b8_closure_batch_models",
+                                   return_value=models) as read,
+                      patch.object(self.adapter, "_source_models",
+                                   return_value=prototypes) as load,
+                      patch.object(self.adapter, "_donor_parts", side_effect=rigid_parts),
+                      patch.object(self.adapter, "_paired_component") as paired):
+                    result = self.build(adapter)
+
+                self.assertEqual(result, tuple(built))
+                self.assertEqual(len(result), 8)
+                self.assertEqual(sum(len(parts) - 1 for parts in result), 104)
+                read.assert_called_once_with(self.folder)
+                load.assert_called_once_with(models)
+                paired.assert_not_called()
+                self.assertEqual(self.state(), before)
+
+    def test_rejects_modified_packet_guides_and_frames_before_reading_donors(self):
+        road, positions = self.build(lambda _folder, road, rows: (road, rows))
+        packet = self.packet("B", road, self.expected_positions("B"))
+        initial = self.pin(packet)
+        path = self.folder / initial[0]
+        original = path.read_bytes()
+        first, *others = positions
+        fixing, *other_fixings = first.fixing_frames
+        point = first.origin_mm
+        frame_point = fixing.origin_mm
+        shifted = replace(first, origin_mm=(point[0], point[1] + 0.01, point[2]))
+        moved_fixing = replace(fixing, origin_mm=(frame_point[0] + 0.01, *frame_point[1:]))
+        altered_fixings = replace(first, fixing_frames=(moved_fixing, *other_fixings))
+        before = self.state()
+
+        with (patch.object(self.adapter, "_END_INPUT", initial),
+              patch.object(self.adapter, "read_b8_closure_batch_models") as read,
+              patch.object(self.adapter, "_donor_parts") as construct):
+            path.write_bytes(original + b"\n")
+            with self.assertRaisesRegex(ValueError, "end-positions.json"):
+                self.build()
+            schema = {**packet, "schema_version": 2}
+            with (patch.object(self.adapter, "_END_INPUT", self.pin(schema)),
+                  self.assertRaisesRegex(ValueError, "record is unsupported")):
+                self.build()
+            path.write_bytes(original)
+            for changed in (
+                (shifted, *others), (altered_fixings, *others),
+                positions[:-1], positions[::-1],
+            ):
+                with self.subTest(position=changed[0].position_id):
+                    with self.assertRaises(ValueError):
+                        self.adapter.build_rea_crossing_chair_parts(self.folder, road, changed)
+            for kind, index in (("rails", 0), ("timbers", next(
+                    i for i, row in enumerate(road["timbers"]) if row["identifier"] == "X11"))):
+                with self.subTest(guide=kind):
+                    rows = list(road[kind])
+                    point, *rest = rows[index]["points"]
+                    moved = type(point)(x=point.x, y=point.y + 0.01, z=point.z)
+                    rows[index] = {**rows[index], "points": (moved, *rest)}
+                    with self.assertRaises(ValueError):
+                        self.adapter.build_rea_crossing_chair_parts(
+                            self.folder, {**road, kind: rows}, positions,
+                        )
+            read.assert_not_called()
+            construct.assert_not_called()
+        self.assertEqual(self.state(), before)
+
+    def test_unsupported_source_is_rejected_before_the_builder(self):
+        builder = Mock()
+        before = self.state()
+        with self.assertRaises(ValueError):
+            self.build(builder, end_chairs=False)
+        self.assertEqual(self.state(), before)
+        for change in (
+            {"source_specification": ReaTurnoutSpecification("B", 10.124999)},
+            {"handing": "Right-hand"},
+            {"reference_chainage_mm": 1501.0},
+            {"exit_sleeper_profile": None},
+        ):
+            with self.subTest(change=change):
+                changed_intent = replace(self.intent, **change)
+                self.workflow.update(self.doc, self.turnout, changed_intent)
+                before = self.state()
+                with self.assertRaises(ValueError):
+                    self.build(builder)
+                self.assertEqual(self.state(), before)
+        builder.assert_not_called()
+
+    def test_end_route_refuses_a_source_change_during_build(self):
+        before = self.state()
+
+        def source_change(_folder, _road, _positions):
+            self.fixture.settings.TrackConfigurationJSON = '[{"width":34.0}]'
+            return (object(),)
+
+        with self.assertRaisesRegex(ValueError, "changed during preview"):
+            self.build(source_change)
+        self.assertEqual(self.state(), before)
+
+
 if __name__ == "__main__":
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(test)
-                           for test in (CrossingPartsTests, Crossing10125PartsTests)),
+                           for test in (CrossingPartsTests, Crossing10125PartsTests,
+                                        CrossingEndPartsTests)),
     )
     if result.wasSuccessful():
         print("REA crossing chair parts offline checks passed")
