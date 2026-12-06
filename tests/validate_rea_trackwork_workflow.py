@@ -653,7 +653,7 @@ class WorkflowTests(unittest.TestCase):
         for switch in ("B", "C"):
             for ratio, expected in (
                 ("10", short), ("10.000001", short), ("10.009999", short),
-                ("10.01", long), ("10.010001", long),
+                ("10.01", long), ("10.010001", long), ("10.124999", long),
             ):
                 with self.subTest(switch=switch, ratio=ratio):
                     intent = replace(
@@ -679,6 +679,36 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(
                         getattr(turnout, REA_INTENT_JSON_PROPERTY), payload,
                     )
+
+    def test_reindexed_c_crossing_chairs_match_independent_source(self):
+        data = FIXTURE.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), FIXTURE_SHA256)
+        row, = (item for item in json.loads(data)["cases"]
+                if (item["switch"], item["crossing_ratio"]) == ("C", "10.125"))
+        intent = replace(
+            self.c12_intent(), source_specification=
+            ReaTurnoutSpecification("C", 10.125),
+        )
+        turnout = self.workflow.create(self.doc, intent)
+        state = tuple(self.doc.Objects), self.doc.commits
+        payload = getattr(turnout, REA_INTENT_JSON_PROPERTY)
+        positions = self.workflow.prepare_rea_crossing_chair_positions(
+            self.doc, turnout,
+        )
+        expected = (
+            ("X5-A", ("AA", 24, "AASEAT", "rail")),
+            ("X6-B", ("AB", 25, "ABSEAT", "rail")),
+            ("X7-C", ("BC", 26, "BCSEAT", "flare")),
+            ("X8-D", ("DD", 27, "DDSEAT", None)),
+        )
+        self.assertIsInstance(positions, tuple)
+        for (identity, support), position in zip(expected, positions,
+                                                  strict=True):
+            self.assert_crossing_chair_source_position(
+                intent, row, identity, position, support,
+            )
+        self.assertEqual((tuple(self.doc.Objects), self.doc.commits), state)
+        self.assertEqual(getattr(turnout, REA_INTENT_JSON_PROPERTY), payload)
 
     def assert_crossing_chair_source_position(self, intent, row, timber_id,
                                               position, expected):
@@ -772,6 +802,30 @@ class WorkflowTests(unittest.TestCase):
                 prepare(self.doc, turnout)
         self.assertEqual(self.doc.commits, history)
 
+    def test_reindexed_c_crossing_rejects_shifted_aa_nose_start(self):
+        intent = replace(
+            self.c12_intent(), source_specification=
+            ReaTurnoutSpecification("C", 10.125),
+        )
+        turnout = self.workflow.create(self.doc, intent)
+        calculate = self.workflow._calculate
+        history = self.doc.commits
+
+        def shifted(document, current):
+            road = calculate(document, current)
+            rail, = [row for row in road["rails"]
+                     if row["name"] == "vee point rail gauge face"]
+            rail["local_points"] = rail["local_points"][1:]
+            rail["points"] = rail["points"][1:]
+            return road
+
+        with (patch.object(self.workflow, "_calculate", side_effect=shifted),
+              self.assertRaisesRegex(ValueError, "AA gauge face.*nose")):
+            self.workflow.prepare_rea_crossing_chair_positions(
+                self.doc, turnout,
+            )
+        self.assertEqual(self.doc.commits, history)
+
     def test_crossing_chair_changes_reject_stale_host(self):
         intent = replace(
             self.c12_intent(), source_specification=
@@ -796,11 +850,12 @@ class WorkflowTests(unittest.TestCase):
 
     def test_crossing_chair_changes_refuse_ratios_with_other_scope(self):
         turnout = self.workflow.create(self.doc, self.c12_intent())
-        for ratio in (9.999999, 10.125):
-            with self.subTest(ratio=ratio):
+        excluded = (("C", 9.999999), ("B", 10.125), ("C", 10.125001))
+        for switch, ratio in excluded:
+            with self.subTest(switch=switch, ratio=ratio):
                 intent = replace(
                     self.c12_intent(), source_specification=
-                    ReaTurnoutSpecification("C", ratio),
+                    ReaTurnoutSpecification(switch, ratio),
                 )
                 self.workflow.update(self.doc, turnout, intent)
                 history = self.doc.commits
