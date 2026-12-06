@@ -5702,7 +5702,7 @@ placement evidence for these changes on the shared path.
 | --- | --- |
 | 1:6.875 | Check the joint chairs on the inner rails at the previous tail X8 and new tail X9. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
-| From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. Check the companion rail and indexed fixings. The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
+| From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives fit and fixing evidence for these two chairs. Compare the rail and fixing interfaces before using this evidence at other ratios. The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
 | 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. Check the AA, AB, BC and DD assignments with these labels. Check the new front X1 and tail X11 for rail support. Compare the changed closure spacing. |
 | 1:15.125 | Check the joint chairs on the inner rails at X12 and X13. X12 replaces the previous label X11. The new tail timber is X13. |
 
@@ -5770,7 +5770,17 @@ chair components. A standalone Python test found the same face data for
 the operations that remove the material. The function kept the other
 84 solids in the test. These solids include all BC parts and all fixings.
 
-The reviewed input files stay in local storage. A FreeCAD test of the
-function is still necessary. See the
+A second FreeCAD test used commit `e2dfdfe` and the same C 1:10.01 inputs.
+The test used the shared builder once for AB at X5-B and BC at X6-C.
+Each chair had 43 solids and four groups of fixings. All eight rail
+seats had contact. The two AB cuts kept the mating areas and stayed
+within their limits. FreeCAD opened the saved turnout and chair preview
+again. The 14 geometry records in the preview were identical to the
+records from the first FreeCAD test. All test documents closed.
+
+Independent review gave PASS results for this test and for the copy
+on the separate device. The review receipt has SHA-256
+`5dddcf2630cea08da1010599a055224f7f509b83acde492b68e228b6760064b5`.
+The reviewed input and result files stay in local storage. See the
 [project plan](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions) for the
 status of Exit 9B-3.
