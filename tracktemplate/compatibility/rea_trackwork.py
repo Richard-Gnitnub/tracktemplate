@@ -689,6 +689,23 @@ class ReaTrackworkWorkflow:
 
     def prepare_rea_crossing_chair_positions(self, document, obj):
         """Resolve the two supports before the 1:10.125 timber change."""
+        _road, positions, verify_source = self._prepare_rea_crossing_chairs(
+            document, obj,
+        )
+        verify_source()
+        return positions
+
+    def prepare_rea_crossing_chair_parts(self, document, obj, folder, builder):
+        """Build detached chair parts from the current reviewed source."""
+        road, positions, verify_source = self._prepare_rea_crossing_chairs(
+            document, obj,
+        )
+        verify_source()
+        parts = builder(folder, road, positions)
+        verify_source()
+        return parts
+
+    def _prepare_rea_crossing_chairs(self, document, obj):
         def matches(intent):
             return (
                 intent.entity_kind == "turnout"
@@ -708,8 +725,7 @@ class ReaTrackworkWorkflow:
         placements = prepare_crossing_chair_transition(
             self.module, road, intent, self.module.turnout_host_alignment(host),
         )
-        verify_source()
-        return placements
+        return road, placements, verify_source
 
     def _prepare_chair_preview(self, document, obj, can_preview, message,
                                *, preview_name="B8"):

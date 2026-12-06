@@ -5757,5 +5757,14 @@ calculation.
 
 This result gives [placement evidence](#changes-in-crossing-placement) for
 Exit 9B-3. It gives the chair type, source rails, and position for each chair.
-FreeCAD tests of geometry and document operation are still necessary for
-these two placements.
+
+An independently reviewed FreeCAD test used a straight left-hand facing
+C 1:10.01 turnout. It removed material from two AB grips at X5-B. The test
+verified bearing on all eight rails and four fixing groups on each chair.
+It also verified the turnout and the chair preview after save and reopen.
+
+The shared builder checks the rail and timber guides against this case. It
+uses the same cut geometry for the two AB grips. An offline test compared the
+cutter faces and confirmed that the other 84 solids were unchanged. BC and
+all fixings are among these solids. The reviewed input files stay local.
+The shared builder still needs a FreeCAD test. Exit 9B-3 stays pending.
