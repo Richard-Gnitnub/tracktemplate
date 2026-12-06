@@ -5953,6 +5953,32 @@ An independent review gave a PASS result. The review receipt has SHA-256
 `f2c3003c8c3d6219610812c3e6e7ef970df794f6e13707c0fecd939a999a3dfc`.
 
 Python simulated the FreeCAD operations that import the parts and put
-them in position. A test in FreeCAD is necessary to check the shapes of
-the parts. The test must also check each turnout after FreeCAD writes
-its document to a file and opens the file again.
+them in position. The FreeCAD test below uses the same input files.
+
+#### FreeCAD test at X1 and X11
+
+One local FreeCAD test gave a PASS result on commit `7edb4d6`. The
+test used the shared operation for X1 and X11 on the B and C turnouts
+at 1:10.125. The test device had a limit of 4 GiB for the FreeCAD
+process and a limit of five minutes.
+
+The first test expected one solid in each chair part. It rejected the
+S1J outer jaw before it saved either turnout. The jaw contains three
+solids. The repaired test uses the existing check for parts with more
+than one solid. The first result stays available.
+
+The test checked eight chairs in each turnout. Each turnout document
+contained 148 named chair parts with 168 solids. Of these, 104 solids
+were in the 26 groups of parts that attach the chairs to the timbers.
+The test used the fit results above.
+
+The test added the parts to the test documents and saved both files.
+FreeCAD opened each file again and rebuilt its turnout view. The test
+checked the parts and their positions again. The rail and timber
+guides stayed the same. FreeCAD closed all test documents.
+
+An independent review gave a PASS result for both saved files and the
+copies on a different device. The review receipt has SHA-256
+`11cc611a86082d5c29f0af4dfef21c4634ce2820a3061563445b885959d47829`.
+This result gives evidence for the specified X1 and X11 placements
+under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
