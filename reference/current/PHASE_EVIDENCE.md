@@ -5957,15 +5957,15 @@ them in position. The FreeCAD test below uses the same input files.
 
 #### FreeCAD test at X1 and X11
 
-One local FreeCAD test gave a PASS result on commit `7edb4d6`. The
-test used the shared operation for X1 and X11 on the B and C turnouts
-at 1:10.125. The test device had a limit of 4 GiB for the FreeCAD
-process and a limit of five minutes.
+One local FreeCAD test gave a PASS result on commit `7edb4d6`.
+The test used the TrackTemplate operation for X1 and X11. It used the
+same turnout data as the B and C fit tests at 1:10.125. The limits
+for the FreeCAD process were 4 GiB of memory and five minutes.
 
-The first test expected one solid in each chair part. It rejected the
+The first test required one solid in each chair part. It rejected the
 S1J outer jaw before it saved either turnout. The jaw contains three
-solids. The repaired test uses the existing check for parts with more
-than one solid. The first result stays available.
+solids. The corrected test used the existing check for parts with
+more than one solid. The project keeps the first result.
 
 The test checked eight chairs in each turnout. Each turnout document
 contained 148 named chair parts with 168 solids. Of these, 104 solids
