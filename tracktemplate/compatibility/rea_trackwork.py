@@ -704,7 +704,7 @@ class ReaTrackworkWorkflow:
     def prepare_rea_crossing_chair_parts(
         self, document, obj, folder, builder, *, end_chairs=False,
     ):
-        """Build detached paired parts or the reviewed X1 and X11 batch."""
+        """Build detached parts for reviewed paired or end chairs."""
         if type(end_chairs) is not bool:
             raise TypeError("The crossing end chair option must be boolean.")
         if end_chairs:

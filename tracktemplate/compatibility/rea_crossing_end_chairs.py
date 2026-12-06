@@ -1,8 +1,8 @@
-"""Resolve the reviewed X1 and X11 chairs at the 1:10.125 boundary.
+"""Resolve chairs at the reviewed 1:6.875 and 1:10.125 crossings.
 
 Source-informed assignments from Templot 556b math_unit.pas:22741–22838,
 29518–30140 and chairs_unit.pas:920–953, GPL-3.0-or-later. See NOTICE.md,
-reference/PROVENANCE.md and the 1:10.125 fit record in PHASE_EVIDENCE.md.
+reference/PROVENANCE.md and the fit records in PHASE_EVIDENCE.md.
 """
 
 from dataclasses import asdict
@@ -16,48 +16,71 @@ from tracktemplate.compatibility.rea_turnout import (
     _require_straight_rail_end_host,
 )
 from tracktemplate.domain.alignment import GEOMETRY_TOLERANCE
-from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
+from tracktemplate.domain.rea_turnout import (
+    ReaExitSleeperProfile,
+    ReaTurnoutSpecification,
+)
 from tracktemplate.domain.single_rail_placement import (
     _place_left_hand_single_rail,
 )
 
 
 _TOE_CHAINAGE_MM = 1500.0
+_EXIT_PROFILE_ID = "templot-556b-00-D0GAF-32mm-full-exit"
 _FRONT_RAILS = (
-    ("main-side-stock-rail", "S1"),
-    ("curved-switch-and-closure-rail", "L1"),
-    ("straight-switch-and-closure-rail", "S1J"),
-    ("turnout-side-stock-rail", "S1"),
+    (1, "main-side-stock-rail", "S1"),
+    (2, "curved-switch-and-closure-rail", "L1"),
+    (3, "straight-switch-and-closure-rail", "S1J"),
+    (4, "turnout-side-stock-rail", "S1"),
 )
 _TAIL_RAILS = (
-    ("main-side-stock-rail", "S1J"),
-    ("vee-splice-rail", "L1"),
-    ("vee-point-rail", "S1J"),
-    ("turnout-side-stock-rail", "S1J"),
+    (1, "main-side-stock-rail", "S1J"),
+    (2, "vee-splice-rail", "L1"),
+    (3, "vee-point-rail", "S1J"),
+    (4, "turnout-side-stock-rail", "S1J"),
 )
-_TIMBERS = (
-    ("X1", "crossing wing front", -120.0, 46.0, _FRONT_RAILS),
-    ("X11", "crossing vee", 180.0, 56.0, _TAIL_RAILS),
+# Each case fixes the wing and vee timber counts and the chair positions.
+# Timber offsets are prototype inches from the A timber. Lengths are mm.
+_END_CASES = (
+    (6.875, (3, 6, (
+        ("X8", "crossing vee", 120.0, 56.0, (
+            (2, "vee-splice-rail", "L1"), (3, "vee-point-rail", "S1"),
+        )),
+        ("X9", "crossing vee", 150.0, 56.0, (
+            (2, "vee-splice-rail", "S1J"), (3, "vee-point-rail", "S1J"),
+        )),
+    ))),
+    (10.125, (4, 7, (
+        ("X1", "crossing wing front", -120.0, 46.0, _FRONT_RAILS),
+        ("X11", "crossing vee", 180.0, 56.0, _TAIL_RAILS),
+    ))),
 )
 CROSSING_END_SCOPE_ERROR = (
-    "Select the reviewed straight left-hand facing B or C 1:10.125 "
-    "turnout with the full exit profile at 1500 mm."
+    "Select a reviewed straight left-hand facing B or C turnout at "
+    "1:6.875 or 1:10.125 with the full exit profile at 1500 mm."
 )
+
+
+def _end_case(ratio):
+    return next((case for reviewed, case in _END_CASES if ratio == reviewed),
+                None)
 
 
 def can_prepare_crossing_end_chairs(module, intent):
-    """Admit only the stored turnout options from the end-chair proof."""
+    """Admit only the stored turnout options from the end-chair proofs."""
     specification = intent.source_specification
+    ratio = specification.crossing_ratio
     return (
         intent.entity_kind == "turnout"
         and specification.switch_size in ("B", "C")
+        and _end_case(ratio) is not None
         and specification == ReaTurnoutSpecification(
-            specification.switch_size, 10.125,
+            specification.switch_size, ratio,
         )
         and intent.handing == module.TURNOUT_HAND_LEFT
         and intent.orientation == module.TURNOUT_ORIENTATION_FACING
         and intent.rail_end_profile is None
-        and intent.exit_sleeper_profile is not None
+        and intent.exit_sleeper_profile == ReaExitSleeperProfile(_EXIT_PROFILE_ID)
         and intent.reference_chainage_mm == _TOE_CHAINAGE_MM
     )
 
@@ -67,6 +90,7 @@ def _reviewed_dimensions(module, road, intent, host):
         raise ValueError(CROSSING_END_SCOPE_ERROR)
     specification = intent.source_specification
     dimensions = road["dimensions"]
+    wing_count, vee_count, timbers = _end_case(specification.crossing_ratio)
     if not (
         road["source_specification"] == asdict(specification)
         and dimensions["source_specification"] == specification.to_record()
@@ -80,15 +104,15 @@ def _reviewed_dimensions(module, road, intent, host):
         and dimensions["flangeway"] == 1.0
         and dimensions["model_scale"] == 76.2
         and dimensions["rail_head_width"] == 11 / 12
-        and dimensions["wing_front_count"] == 4
-        and dimensions["vee_timber_count"] == 7
+        and dimensions["wing_front_count"] == wing_count
+        and dimensions["vee_timber_count"] == vee_count
     ):
         raise ValueError("The crossing end guides differ from the saved road.")
     try:
         _require_straight_rail_end_host(host["points"])
     except ValueError as error:
         raise ValueError(CROSSING_END_SCOPE_ERROR) from error
-    return dimensions
+    return dimensions, timbers
 
 
 def _timber_anchor(module, road, host, label, section, station, length):
@@ -116,18 +140,18 @@ def _timber_anchor(module, road, host, label, section, station, length):
 
 
 def prepare_crossing_end_chair_positions(module, road, intent, host):
-    """Return eight fixed body and indexed fixing frames in source order."""
-    dimensions = _reviewed_dimensions(module, road, intent, host)
+    """Return reviewed body and indexed fixing frames in source order."""
+    dimensions, timbers = _reviewed_dimensions(module, road, intent, host)
     placements = []
     entity = intent.entity_id
-    for label, section, offset, length, rails in _TIMBERS:
+    for label, section, offset, length, rails in timbers:
         station = dimensions["a_timber_x"] + offset * dimensions["inch"]
         station, point, heading = _timber_anchor(
             module, road, host, label, section, station, length,
         )
-        for code, (rail, family) in enumerate(rails, 1):
-            # Frames use the nominal source pose. The fit witness measures
-            # the X11 splice against its separate finite gauge guide.
+        for code, rail, family in rails:
+            # Use the nominal source pose. Clearance is checked against
+            # the separate finite gauge guide in the fit proof.
             angle, gauge_y, _ = _source_pose(module, dimensions, station, code)
             placements.append(_place_left_hand_single_rail(
                 f"{entity}:chair:{label.lower()}:{rail}",

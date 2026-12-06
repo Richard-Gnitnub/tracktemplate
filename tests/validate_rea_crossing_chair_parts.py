@@ -2,9 +2,11 @@
 """Exercise the reviewed crossing parts route without FreeCAD."""
 
 from dataclasses import replace
+from decimal import Decimal
 from hashlib import sha256
 from importlib import import_module
 import json
+import math
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -193,6 +195,12 @@ class Crossing10125PartsTests(CrossingPartsTests):
 
 
 class CrossingEndPartsTests(unittest.TestCase):
+    ratio = 10.125
+    pin_attribute = "_END_INPUT"
+    packet_name = "end-positions.json"
+    rail_codes = (1, 2, 3, 4)
+    fixing_solids_per_switch = 104
+    changed_rail_guide = None
     end_rows = (
         ("X1", (("main-side-stock-rail", "S1"),
                 ("curved-switch-and-closure-rail", "L1"),
@@ -212,8 +220,10 @@ class CrossingEndPartsTests(unittest.TestCase):
         self.addCleanup(self.fixture.tearDown)
         self.doc = self.fixture.doc
         self.workflow = self.fixture.workflow
-        self.intent = replace(self.fixture.c12_intent(), source_specification=
-                              ReaTurnoutSpecification("B", 10.125))
+        self.intent = replace(
+            self.fixture.c12_intent(),
+            source_specification=ReaTurnoutSpecification("B", self.ratio),
+        )
         self.turnout = self.workflow.create(self.doc, self.intent)
         with patch.dict(sys.modules, {name: ModuleType(name)
                                       for name in ("FreeCAD", "Part")}):
@@ -224,32 +234,39 @@ class CrossingEndPartsTests(unittest.TestCase):
         source_bytes = FIXTURE.read_bytes()
         self.assertEqual(sha256(source_bytes).hexdigest(), FIXTURE_SHA256)
         self.source = {row["switch"]: row for row in json.loads(source_bytes)["cases"]
-                       if row["crossing_ratio"] == "10.125"}
+                       if row["crossing_ratio"] == str(self.ratio)}
 
     @staticmethod
     def frame(placement):
         return {name: getattr(placement, name)
                 for name in ("origin_mm", "x_axis", "y_axis")}
 
+    def source_poses(self, source, station):
+        dimensions = {name: float(value) for name, value in source["dimensions"].items()}
+        module = self.fixture.module
+        station = float(station)
+        _, inner_y, inner_angle = module._rea_c10_inner_gauge_face(
+            dimensions, station,
+        )
+        _, outer_y, outer_angle = module._rea_c10_turnout_outer_gauge_point_at_x(
+            dimensions, station,
+        )
+        return {1: (0.0, 0.0), 2: (inner_angle, inner_y), 3: (0.0, 16.5),
+                4: (outer_angle, outer_y + 8.25)}
+
     def expected_positions(self, switch):
         source = self.source[switch]
-        dimensions = {name: float(value) for name, value in source["dimensions"].items()}
         entity = self.intent.entity_id
-        module = self.fixture.module
         expected = []
         for timber, assignments in self.end_rows:
             row, = (row for row in source["timbers"] if row["identifier"] == timber)
             station = float(row["x"])
-            _, inner_y, inner_angle = module._rea_c10_inner_gauge_face(dimensions, station)
-            _, outer_y, outer_angle = module._rea_c10_turnout_outer_gauge_point_at_x(
-                dimensions, station,
-            )
-            source_poses = ((0.0, 0.0), (inner_angle, inner_y), (0.0, 16.5),
-                            (outer_angle, outer_y + 8.25))
-            for code, ((role, family), (angle, gauge_y)) in enumerate(zip(
-                    assignments, source_poses, strict=True), 1):
-                # S1 and S1J share a frame. The public route rejects a rail-4
-                # S1J, so use its S1 frame in the independent fixture.
+            source_poses = self.source_poses(source, row["x"])
+            for code, (role, family) in zip(
+                    self.rail_codes, assignments, strict=True):
+                angle, gauge_y = source_poses[code]
+                # S1 and S1J share frames. The public helper only admits S1J
+                # on rails 1 and 3, so use the S1 frame in this fixture.
                 frame_family = "S1" if family == "S1J" else family
                 placement = place_left_hand_single_rail(
                     f"{entity}:chair:{timber.lower()}:{role}",
@@ -262,8 +279,9 @@ class CrossingEndPartsTests(unittest.TestCase):
         return tuple(expected)
 
     def packet(self, switch, road, positions):
+        timbers = tuple(timber for timber, _assignments in self.end_rows)
         return {"schema_version": 1, "switches": {switch: {
-            "guide_sha256": self.adapter._guide_digest(road, ("X1", "X11")),
+            "guide_sha256": self.adapter._guide_digest(road, timbers),
             "positions": [{
                 "timber": position.timber_id.rsplit(":", 1)[-1],
                 "rail": position.rail_id.rsplit(":", 1)[-1],
@@ -273,10 +291,9 @@ class CrossingEndPartsTests(unittest.TestCase):
         }}}
 
     def pin(self, packet):
-        name = "end-positions.json"
         data = json.dumps(packet).encode()
-        (self.folder / name).write_bytes(data)
-        return name, len(data), sha256(data).hexdigest()
+        (self.folder / self.packet_name).write_bytes(data)
+        return self.packet_name, len(data), sha256(data).hexdigest()
 
     def state(self):
         return (tuple(self.doc.Objects), self.doc.commits,
@@ -303,8 +320,10 @@ class CrossingEndPartsTests(unittest.TestCase):
         }
         for switch in ("B", "C"):
             with self.subTest(switch=switch):
-                self.intent = replace(self.intent, source_specification=
-                                      ReaTurnoutSpecification(switch, 10.125))
+                self.intent = replace(
+                    self.intent,
+                    source_specification=ReaTurnoutSpecification(switch, self.ratio),
+                )
                 self.workflow.update(self.doc, self.turnout, self.intent)
                 expected = self.expected_positions(switch)
                 road = self.workflow._calculate(self.doc, self.intent)
@@ -335,7 +354,7 @@ class CrossingEndPartsTests(unittest.TestCase):
                         folder, live_road, positions,
                     )
 
-                with (patch.object(self.adapter, "_END_INPUT", pins),
+                with (patch.object(self.adapter, self.pin_attribute, pins),
                       patch.object(self.adapter, "read_b8_closure_batch_models",
                                    return_value=models) as read,
                       patch.object(self.adapter, "_source_models",
@@ -345,8 +364,13 @@ class CrossingEndPartsTests(unittest.TestCase):
                     result = self.build(adapter)
 
                 self.assertEqual(result, tuple(built))
-                self.assertEqual(len(result), 8)
-                self.assertEqual(sum(len(parts) - 1 for parts in result), 104)
+                self.assertEqual(
+                    len(result), sum(len(rows) for _, rows in self.end_rows),
+                )
+                self.assertEqual(
+                    sum(len(parts) - 1 for parts in result),
+                    self.fixing_solids_per_switch,
+                )
                 read.assert_called_once_with(self.folder)
                 load.assert_called_once_with(models)
                 paired.assert_not_called()
@@ -365,28 +389,54 @@ class CrossingEndPartsTests(unittest.TestCase):
         shifted = replace(first, origin_mm=(point[0], point[1] + 0.01, point[2]))
         moved_fixing = replace(fixing, origin_mm=(frame_point[0] + 0.01, *frame_point[1:]))
         altered_fixings = replace(first, fixing_frames=(moved_fixing, *other_fixings))
+        angled_index = self.rail_codes.index(2)
+        angled = positions[angled_index]
+        reversed_fixings = angled.fixing_frames[::-1]
+        self.assertNotEqual(reversed_fixings, angled.fixing_frames)
+        swapped_frames = (
+            *positions[:angled_index],
+            replace(angled, fixing_frames=reversed_fixings),
+            *positions[angled_index + 1:],
+        )
+        wrong_identity = {
+            "position_id": others[0].position_id,
+            "rail_id": others[0].rail_id,
+        }
+        wrong_owner = replace(
+            first, **wrong_identity,
+            fixing_frames=tuple(replace(frame, **wrong_identity)
+                                for frame in first.fixing_frames),
+        )
         before = self.state()
 
-        with (patch.object(self.adapter, "_END_INPUT", initial),
+        with (patch.object(self.adapter, self.pin_attribute, initial),
               patch.object(self.adapter, "read_b8_closure_batch_models") as read,
               patch.object(self.adapter, "_donor_parts") as construct):
             path.write_bytes(original + b"\n")
-            with self.assertRaisesRegex(ValueError, "end-positions.json"):
+            with self.assertRaisesRegex(ValueError, self.packet_name):
                 self.build()
             schema = {**packet, "schema_version": 2}
-            with (patch.object(self.adapter, "_END_INPUT", self.pin(schema)),
+            with (patch.object(self.adapter, self.pin_attribute, self.pin(schema)),
                   self.assertRaisesRegex(ValueError, "record is unsupported")):
                 self.build()
             path.write_bytes(original)
             for changed in (
                 (shifted, *others), (altered_fixings, *others),
+                swapped_frames, (wrong_owner, *others),
                 positions[:-1], positions[::-1],
             ):
                 with self.subTest(position=changed[0].position_id):
                     with self.assertRaises(ValueError):
                         self.adapter.build_rea_crossing_chair_parts(self.folder, road, changed)
-            for kind, index in (("rails", 0), ("timbers", next(
-                    i for i, row in enumerate(road["timbers"]) if row["identifier"] == "X11"))):
+            rail_index = 0 if self.changed_rail_guide is None else next(
+                i for i, row in enumerate(road["rails"])
+                if row["name"] == self.changed_rail_guide
+            )
+            timber_index = next(
+                i for i, row in enumerate(road["timbers"])
+                if row["identifier"] == self.end_rows[-1][0]
+            )
+            for kind, index in (("rails", rail_index), ("timbers", timber_index)):
                 with self.subTest(guide=kind):
                     rows = list(road[kind])
                     point, *rest = rows[index]["points"]
@@ -407,7 +457,12 @@ class CrossingEndPartsTests(unittest.TestCase):
             self.build(builder, end_chairs=False)
         self.assertEqual(self.state(), before)
         for change in (
-            {"source_specification": ReaTurnoutSpecification("B", 10.124999)},
+            {"source_specification": ReaTurnoutSpecification(
+                "B", round(self.ratio - 0.000001, 6),
+            )},
+            {"source_specification": ReaTurnoutSpecification(
+                "B", round(self.ratio + 0.000001, 6),
+            )},
             {"handing": "Right-hand"},
             {"reference_chainage_mm": 1501.0},
             {"exit_sleeper_profile": None},
@@ -433,11 +488,38 @@ class CrossingEndPartsTests(unittest.TestCase):
         self.assertEqual(self.state(), before)
 
 
+class Crossing6875EndPartsTests(CrossingEndPartsTests):
+    ratio = 6.875
+    pin_attribute = "_END_INPUT_6875"
+    packet_name = "tail-positions-6875.json"
+    rail_codes = (2, 3)
+    fixing_solids_per_switch = 52
+    changed_rail_guide = "vee splice rail gauge face"
+    end_rows = (
+        ("X8", (("vee-splice-rail", "L1"), ("vee-point-rail", "S1"))),
+        ("X9", (("vee-splice-rail", "S1J"), ("vee-point-rail", "S1J"))),
+    )
+
+    def source_poses(self, source, station):
+        dimensions = source["dimensions"]
+        ratio = Decimal(source["crossing_ratio"])
+        beyond_closure = (
+            Decimal(station) - Decimal(dimensions["switch_curve_end_x"])
+        )
+        self.assertGreater(beyond_closure, 0)
+        # The insertion uses the source tangent, not the saved splice guide.
+        splice_gauge = (
+            Decimal(dimensions["curve_end_offset"]) + beyond_closure / ratio
+        )
+        return {2: (math.atan(1 / float(ratio)), float(splice_gauge)),
+                3: (0.0, 16.5)}
+
+
 if __name__ == "__main__":
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(test)
                            for test in (CrossingPartsTests, Crossing10125PartsTests,
-                                        CrossingEndPartsTests)),
+                                        CrossingEndPartsTests, Crossing6875EndPartsTests)),
     )
     if result.wasSuccessful():
         print("REA crossing chair parts offline checks passed")
