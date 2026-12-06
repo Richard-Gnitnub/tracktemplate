@@ -1,4 +1,4 @@
-"""Build the reviewed C 1:10.01 crossing chair solids on demand."""
+"""Build crossing chair solids for the two reviewed C guide frames."""
 
 from hashlib import sha256
 import json
@@ -15,25 +15,33 @@ _INPUTS = (
     ("relief.json", 367708,
      "6d6e5232c527b9b9044ee5ffc92c5d9d59b126c81760033ee282630131edb0d6"),
 )
+_INPUTS_10125 = (
+    ("geometry.json", 6582562,
+     "18a5b9b55b79e9efc6748fde3230665479e450bacd33c5f3fc6292b73fd39ee3"),
+    ("relief.json", 367037,
+     "5cfa43bd28f05703457e6b9b88acf10cd6d80ca63512e2a404f2c9fc5f847a7c"),
+)
 _GRIPS = ("c02-WQ-grip", "c07-VQ-grip")
 _TIMBERS = ("X5-B", "X6-C")
+_TIMBERS_10125 = ("X5-A", "X6-B", "X7-C", "X8-D")
 _POSITION_MM = 1e-7
 _GUIDE_SHA256 = "ee71d3bc30e60d69558a951754572f888c8aa76615faaac6a07044dd318fb0d5"
+_GUIDE_SHA256_10125 = "cd7bce2e48e68e2002046c2957f84ca26f30ccea4104344ccbe2c9358cb2033a"
 
 
 def _read_reviewed(folder, name, size, digest):
     data = _read(folder / name)
     if len(data) != size or sha256(data).hexdigest() != digest:
-        raise ValueError(f"The reviewed C 1:10.01 input has changed: {name}.")
+        raise ValueError(f"The reviewed crossing chair input has changed: {name}.")
     return _json(data)
 
 
-def _guide_digest(road):
+def _guide_digest(road, timber_ids=_TIMBERS):
     # Use integer coordinates at the reviewed position precision. This
     # normalises numerical noise without changing any points used to build.
     guides = tuple((row["name"], row["points"]) for row in road["rails"])
     timbers = tuple((row["identifier"], row["points"]) for row in road["timbers"]
-                    if row["identifier"] in _TIMBERS)
+                    if row["identifier"] in timber_ids)
     records = [(name, [(round(p.x / _POSITION_MM), round(p.y / _POSITION_MM),
                         round(p.z / _POSITION_MM)) for p in points])
                for name, points in (*guides, *timbers)]
@@ -88,18 +96,24 @@ def _relieve_grip(original, plan, name):
 
 
 def build_rea_crossing_chair_parts(folder, road, positions):
-    """Return ordered named solids for AB and BC in the reviewed guide frame.
+    """Return ordered named solids in the applicable reviewed guide frame.
 
     The caller supplies the current road and resolved positions. The reviewed
     source faces and relief plan remain external inputs. Construction does
     not open or modify a document.
     """
     source = road["source_specification"]
-    if (source["switch_size"] != "C" or source["crossing_ratio"] != 10.01
-            or _guide_digest(road) != _GUIDE_SHA256):
-        raise ValueError("The rail and timber guides differ from the reviewed C 1:10.01 turnout.")
+    ratio = source["crossing_ratio"]
+    if source["switch_size"] != "C" or ratio not in (10.01, 10.125):
+        raise ValueError("Select a reviewed C crossing ratio of 1:10.01 or 1:10.125.")
+    if ratio == 10.01:
+        inputs, timber_ids, digest = _INPUTS, _TIMBERS, _GUIDE_SHA256
+    else:
+        inputs, timber_ids, digest = _INPUTS_10125, _TIMBERS_10125, _GUIDE_SHA256_10125
+    if _guide_digest(road, timber_ids) != digest:
+        raise ValueError("The rail and timber guides differ from the reviewed C turnout.")
     folder = Path(folder).absolute()
-    geometry, relief = (_read_reviewed(folder, *record) for record in _INPUTS)
+    geometry, relief = (_read_reviewed(folder, *record) for record in inputs)
     cases = geometry["cases"]
     for case, position in zip(cases, positions, strict=True):
         _match_position(position, case["position"], case["timber"])

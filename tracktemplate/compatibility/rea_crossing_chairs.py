@@ -1,7 +1,7 @@
-"""Bind two crossing supports across the 1:10.01 wing reach change.
+"""Bind reviewed crossing supports on the current straight turnout.
 
 Source-informed selection from Templot 556b math_unit.pas:24245–24275,
-26648–26695, 29958–30045 and 31201–31326, GPL-3.0-or-later. See
+26648–26695, 29752–30047 and 30975–31329, GPL-3.0-or-later. See
 NOTICE.md and reference/PROVENANCE.md. The results are analytical positions.
 """
 
@@ -17,6 +17,20 @@ from tracktemplate.compatibility.c12_wing_chair import (
 from tracktemplate.compatibility.chair_single_rail_placement import _source_pose
 from tracktemplate.compatibility.rea_turnout import _require_straight_rail_end_host
 from tracktemplate.domain.alignment import GEOMETRY_TOLERANCE
+from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
+
+
+_PRIOR_TIMBERS = (("X5-B", 30, None), ("X6-C", 60, None))
+_REINDEXED_TIMBERS = (
+    ("X5-A", 0, "AA"),
+    ("X6-B", 30, "AB"),
+    ("X7-C", 60, "BC"),
+    ("X8-D", 90, "DD"),
+)
+
+
+def _is_reindexed_crossing(specification):
+    return specification == ReaTurnoutSpecification("C", 10.125)
 
 
 def _companion_station(module, dimensions, station):
@@ -47,10 +61,13 @@ def _wing_region(dimensions, side, station):
     return None
 
 
-def _chair_selection(dimensions, station, companion, separation):
+def _chair_selection(dimensions, station, companion, separation, *, reindexed):
     main = _wing_region(dimensions, "main", station)
     turnout = _wing_region(dimensions, "turnout", companion)
+    inch = dimensions["inch"]
     if main == turnout == "rail":
+        if reindexed and station < dimensions["a_timber_x"] + 15 * inch:
+            return "AA", 24, "AASEAT", "rail"
         return "AB", 25, "ABSEAT", "rail"
     if main == turnout == "flare":
         seat = dimensions["crossing_seat"]
@@ -58,8 +75,11 @@ def _chair_selection(dimensions, station, companion, separation):
             return "BB", 26, seat, "flare"
         if seat == "BCSEAT":
             return "BC", 26, seat, "flare"
-    if main is None and turnout is None and 0 < separation < 7.5 * dimensions["inch"]:
-        return "CD", 27, "ZYSEAT", None
+    if main is None and turnout is None and separation > 0:
+        if separation < 7.5 * inch:
+            return "CD", 27, "ZYSEAT", None
+        if reindexed:
+            return "DD", 27, "DDSEAT", None
     raise ValueError("The crossing support is outside the reviewed wing cases.")
 
 
@@ -72,16 +92,30 @@ def _face(road, name):
 
 def _verify_guides(module, road, host, timber, left, right, wing_segment):
     dimensions = road["dimensions"]
-    for rail in ("vee point rail", "vee splice rail"):
+    for rail, nose_station in (
+        ("vee point rail", "blunt_nose_x"),
+        ("vee splice rail", "blunt_nose_splice_x"),
+    ):
         for profile in ("gauge", "outer"):
             face = _face(road, f"{rail} {profile} face")
             nose = dimensions["blunt_nose_outer_x"]
             if profile == "outer" and right < nose:
                 stations, _ = _face_stations(face)
-                # At X5-B the outer face starts beyond the timber by design.
+                # The outer faces follow the shared tapered nose.
                 if not math.isclose(stations[0], nose, rel_tol=0.0,
                                     abs_tol=GEOMETRY_TOLERANCE):
                     raise ValueError("The vee outer face differs from the nose.")
+            elif profile == "gauge" and timber["crossing_suffix"] == "A":
+                # Each gauge face starts within the first timber at its nose.
+                stations, ordinates = _face_stations(face)
+                start = stations[0]
+                if not (left < start < timber["x"] and math.isclose(
+                        start, dimensions[nose_station], rel_tol=0.0,
+                        abs_tol=GEOMETRY_TOLERANCE)
+                        and timber["near_y"] < ordinates[0] < timber["far_y"]):
+                    raise ValueError("The AA gauge face differs from the nose.")
+                first_interior = math.nextafter(start, right)
+                _verify_face_support(face, timber, first_interior, right)
             else:
                 _verify_face_support(face, timber, left, right)
             _verify_mapped_guide(module, road, host, face)
@@ -103,7 +137,7 @@ def _verify_guides(module, road, host, timber, left, right, wing_segment):
 
 
 def prepare_crossing_chair_transition(module, road, intent, host):
-    """Return the two named placements on the current straight turnout."""
+    """Return the reviewed placements on the current straight turnout."""
     dimensions = road["dimensions"]
     specification = intent.source_specification
     if not (road["source_specification"] == asdict(specification)
@@ -117,8 +151,10 @@ def prepare_crossing_chair_transition(module, road, intent, host):
         raise ValueError("The crossing guides differ from the saved record.")
     _require_straight_rail_end_host(host["points"])
 
+    reindexed = _is_reindexed_crossing(specification)
+    named_timbers = _REINDEXED_TIMBERS if reindexed else _PRIOR_TIMBERS
     placements = []
-    for label, offset in (("X5-B", 30), ("X6-C", 60)):
+    for label, offset, expected_family in named_timbers:
         records = [row for row in road["timbers"] if row["identifier"] == label]
         if len(records) != 1 or records[0]["crossing_suffix"] != label[-1]:
             raise ValueError(f"The crossing position requires one {label} timber.")
@@ -128,8 +164,12 @@ def prepare_crossing_chair_transition(module, road, intent, host):
         left, right = _verify_crossing_timber(module, road, host, timber, nominal)
         companion, separation = _companion_station(module, dimensions, station)
         family, code, seat, segment = _chair_selection(
-            dimensions, station, companion, separation,
+            dimensions, station, companion, separation, reindexed=reindexed,
         )
+        if expected_family is not None and family != expected_family:
+            raise ValueError(
+                f"The reviewed {label} chair must be {expected_family}."
+            )
         _verify_guides(module, road, host, timber, left, right, segment)
         point, _ = module.interpolate_alignment_station(
             host, road["toe_chainage"] + station,
