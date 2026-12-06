@@ -5700,11 +5700,11 @@ placement evidence for these changes on the shared path.
 
 | Ratio | Paired support or position to examine |
 | --- | --- |
-| 1:6.875 | Check the joint chairs on the inner rails at the previous tail X8 and new tail X9. |
+| 1:6.875 | The [source and guide tests](#crossing-tail-timber-changes) identify the chairs and rail support at X8 and X9. These positions still need fit evidence. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
 | 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) give the rail head positions at X1 and X11. They also give the new distance between the closure timbers. The [chair fit checks](#chair-fit-at-x1-and-x11) show that the rail feet touch the chair seats at X1 and X11. These checks also give the clearance of the fixings. |
-| 1:15.125 | Check the joint chairs on the inner rails at X12 and X13. X12 replaces the previous label X11. The new tail timber is X13. |
+| 1:15.125 | The [source and guide tests](#crossing-tail-timber-changes) identify the chairs and rail support at X12 and X13. X12 replaces the previous label X11. These positions still need fit evidence. |
 
 Compare positions where check rail lengths or timber counts change at
 the other [source boundaries](#source-combinations-and-necessary-evidence).
@@ -5982,3 +5982,24 @@ copies on a different device. The review receipt has SHA-256
 `11cc611a86082d5c29f0af4dfef21c4634ce2820a3061563445b885959d47829`.
 This result gives evidence for the specified X1 and X11 placements
 under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+
+### Crossing tail timber changes
+
+Python tests compared the B and C turnouts just below, at and just above
+1:6.875 and 1:15.125. They used the same hand, direction and exit profile
+as the 1:10.125 tests. The tests compared the TrackTemplate rail guides
+with the timber positions from the Templot 556b source.
+
+| Crossing ratio | Timber change | Chair selection on the two vee rails |
+| --- | --- | --- |
+| 1:6.875 | The last timber changes from X8 to X9. | Below this ratio, X8 has L1 on the splice rail and S1J on the point rail. At and above this ratio, the point rail at X8 uses S1. The new X9 has S1J on both rails. |
+| 1:15.125 | X11 becomes X12 and X13 is the new last timber. | One EF chair on the point rail supports both rails at X11 below this ratio and at X12 at and above it. The new X13 has L1 on both rails. |
+
+The rail heads of both vee rails extend across the full width of all
+20 timbers in the comparison. The guides for the two stock rails also
+extend across these timbers. The tests examined the rail heads and
+source chair selection. Fit and fixing clearance still need evidence.
+
+An independent review gave a PASS result for the source and guide tests.
+The review receipt has SHA-256
+`5274276e2cd8fba1474f8db9db80f5c7c81354016a4049273de5d98a361c93f5`.
