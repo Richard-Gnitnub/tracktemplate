@@ -5758,13 +5758,19 @@ calculation.
 This result gives [placement evidence](#changes-in-crossing-placement) for
 Exit 9B-3. It gives the chair type, source rails, and position for each chair.
 
-An independently reviewed FreeCAD test used a straight left-hand facing
-C 1:10.01 turnout. It removed material from two AB grips at X5-B. The test
-verified bearing on all eight rails and four fixing groups on each chair.
-It also verified the turnout and the chair preview after save and reopen.
+A FreeCAD test used a straight left-hand facing C 1:10.01 turnout. The test
+removed material from two AB chair components at X5-B. The test gave PASS
+results for the fit at all eight rails and four fixing groups on each chair.
+FreeCAD opened the saved turnout and the saved chair preview again.
+The independent review gave a PASS result for the test.
 
-The shared builder checks the rail and timber guides against this case. It
-uses the same cut geometry for the two AB grips. An offline test compared the
-cutter faces and confirmed that the other 84 solids were unchanged. BC and
-all fixings are among these solids. The reviewed input files stay local.
-The shared builder still needs a FreeCAD test. Exit 9B-3 stays pending.
+The function `build_rea_crossing_chair_parts` checks the rail and timber
+guides. It uses the same input data to remove material from the two AB
+chair components. A standalone Python test found the same face data for
+the operations that remove the material. The function kept the other
+84 solids in the test. These solids include all BC parts and all fixings.
+
+The reviewed input files stay in local storage. A FreeCAD test of the
+function is still necessary. See the
+[project plan](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions) for the
+status of Exit 9B-3.
