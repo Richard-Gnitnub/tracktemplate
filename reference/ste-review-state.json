@@ -517,12 +517,12 @@
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
-      "accepted_blob": "sha1:07c4ed4de9c803d2e2ffbce2733a4489cc52a224",
-      "accepted_sha256": "sha256:5e258fb8ef815bb70370f94cc24fea06c3d2c99516ffb4cee78a7e0b6055ed3d",
+      "accepted_blob": "sha1:c27f8bd3bca29001a241989d9d83c438ad3f6eec",
+      "accepted_sha256": "sha256:82e465f7081082ebbe9e5cbec2f3f88e5271ad2e173cd533789ff8687eb0dcb3",
       "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
       "lifecycle_status": "locked",
       "path": "reference/current/PHASE_EVIDENCE.md",
-      "review_receipt": "sha256:dd99e82560da461a79189fd903b983558bad83105cc092eb62659d4f2ecd71da",
+      "review_receipt": "sha256:3e5d7432eb972c4b8ac7e2da7eb745e4f5377afd7517b8b617882c5d06aec03c",
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
