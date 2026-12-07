@@ -29,6 +29,7 @@ from tracktemplate.application.rea_turnout_state import (
     ReaTrackworkIntent,
 )
 from tracktemplate.domain.rea_turnout import (
+    B8_NORMAL_RAIL_END_PROFILE,
     ReaExitSleeperProfile,
     ReaTurnoutSpecification,
 )
@@ -441,6 +442,47 @@ class WorkflowTests(unittest.TestCase):
             self.workflow.commit(self.doc, replace(prepared, signature=(
                 "sha256:" + "0" * 64
             )))
+
+    def test_b8_build_rejects_unreviewed_choice_and_timber_depth(self):
+        turnout = self.workflow.create(self.doc, self.intent())
+        builder = lambda *_: self.fail("Unreviewed input reached the builder")
+        with self.assertRaisesRegex(ValueError, "left-hand facing Normal B8"):
+            self.workflow.build_b8_reference_turnout(
+                self.doc, turnout, "/reviewed/B8", builder,
+            )
+
+        self.workflow.update(self.doc, turnout, self.intent(
+            rail_end_profile=B8_NORMAL_RAIL_END_PROFILE,
+        ))
+        self.module.turnout_host_template_dimensions = (
+            lambda doc, host: (32.0, 2.5)
+        )
+        with self.assertRaisesRegex(ValueError, "timber depth of 2 mm"):
+            self.workflow.build_b8_reference_turnout(
+                self.doc, turnout, "/reviewed/B8", builder,
+            )
+        self.assertEqual(self.doc.commits, 2)
+
+    def test_b8_build_verifies_source_again_at_the_builder_boundary(self):
+        turnout = self.workflow.create(self.doc, self.intent(
+            rail_end_profile=B8_NORMAL_RAIL_END_PROFILE,
+        ))
+        canonical = getattr(turnout, REA_INTENT_JSON_PROPERTY)
+        objects = tuple(self.doc.Objects)
+
+        def change_host(_folder, _road, verify_source):
+            self.settings.TemplateThickness = 2.5
+            verify_source()
+            self.fail("Changed host settings were not rejected")
+
+        with self.assertRaisesRegex(ValueError, "host or its settings changed"):
+            self.workflow.build_b8_reference_turnout(
+                self.doc, turnout, "/reviewed/B8", change_host,
+            )
+
+        self.assertEqual(getattr(turnout, REA_INTENT_JSON_PROPERTY), canonical)
+        self.assertEqual(tuple(self.doc.Objects), objects)
+        self.assertEqual(self.doc.commits, 1)
 
     def c925_intent(self):
         return self.intent(

@@ -197,6 +197,12 @@ def _launch_workflow_with_rea_editor(session, qualification):
             crossing_model=crossing_model, switch_model=switch_model,
         )
 
+    def build_b8_reference_turnout(folder, road, verify_source):
+        adapter = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_solid_preview"
+        )
+        return adapter.build_b8_reference_turnout(folder, road, verify_source)
+
     def create_c925_s1_preview(model_path, road, placement, verify_source):
         preview = importlib.import_module(
             "tracktemplate.adapters.freecad.c925_s1_preview"
@@ -238,6 +244,7 @@ def _launch_workflow_with_rea_editor(session, qualification):
                         create_b8_heel_and_closure_preview
                     ),
                     c925_s1_preview=create_c925_s1_preview,
+                    b8_reference_builder=build_b8_reference_turnout,
                 )
                 editor.attach_rea_trackwork_panel(
                     dialog, controller, module.QtWidgets,
@@ -255,6 +262,13 @@ def _launch_workflow_with_rea_editor(session, qualification):
                     ),
                     choose_c925_s1_model=lambda: choose_preview_model(
                         "Select the reviewed S1 chair model",
+                    ),
+                    choose_b8_reference_inputs=(
+                        lambda: (
+                            module.QtWidgets.QFileDialog.getExistingDirectory(
+                                dialog, "Select the reviewed B8 inputs folder", "",
+                            )
+                        )
                     ),
                 )
         return original(dialog)

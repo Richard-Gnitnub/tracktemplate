@@ -118,7 +118,8 @@ class CompositionTests(unittest.TestCase):
 
     def attach(self, dialog, controller, qt_widgets, *, minimum_radius_mm,
                choose_b8_heel_model, choose_b8_heel_closure_model,
-               choose_b8_closure_folder, choose_c925_s1_model):
+               choose_b8_closure_folder, choose_c925_s1_model,
+               choose_b8_reference_inputs):
         self.attachments.append((dialog, controller, qt_widgets,
                                  minimum_radius_mm))
         dialog._tracktemplate_rea_panel = types.SimpleNamespace(
@@ -127,6 +128,7 @@ class CompositionTests(unittest.TestCase):
             choose_b8_heel_closure_model=choose_b8_heel_closure_model,
             choose_b8_closure_folder=choose_b8_closure_folder,
             choose_c925_s1_model=choose_c925_s1_model,
+            choose_b8_reference_inputs=choose_b8_reference_inputs,
         )
 
     def invoke(self):
@@ -180,6 +182,24 @@ class CompositionTests(unittest.TestCase):
         self.assertTrue(callable(controller.b8_heel_closure_preview))
         self.assertTrue(callable(controller.b8_closure_batch_preview))
         self.assertTrue(callable(controller.b8_heel_and_closure_preview))
+        build_turnout = Mock()
+        self.modules["tracktemplate.adapters.freecad.b8_solid_preview"] = (
+            types.SimpleNamespace(build_b8_reference_turnout=build_turnout)
+        )
+        road, verify_source = object(), Mock()
+        with patch(
+            "importlib.import_module", side_effect=self.modules.__getitem__,
+        ):
+            result = controller.b8_reference_builder(
+                "/reviewed/B8", road, verify_source,
+            )
+        build_turnout.assert_called_once_with(
+            "/reviewed/B8", road, verify_source,
+        )
+        self.assertIs(result, build_turnout.return_value)
+        self.assertTrue(callable(
+            manager._tracktemplate_rea_panel.choose_b8_reference_inputs,
+        ))
         self.assertTrue(callable(
             manager._tracktemplate_rea_panel.choose_b8_heel_model,
         ))

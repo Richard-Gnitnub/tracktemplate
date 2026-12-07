@@ -1,18 +1,43 @@
-"""Add reviewed rail and timber solids to an owned copy of the 98-chair B8."""
+"""Build the reviewed 98-chair B8 on demand for a matching turnout."""
 
 from math import dist, hypot, isclose, isfinite
 
 import FreeCAD as App
 import Part
 
+from tracktemplate.adapters.freecad.b8_closure_batch_preview import (
+    _checkpoint_shapes,
+)
 from tracktemplate.adapters.freecad.b8_crossing_tail_preview import _paired_component
+from tracktemplate.adapters.freecad.b8_heel_preview import (
+    _guide,
+    _require_reviewed_road,
+    _verify_guide,
+)
+from tracktemplate.adapters.freecad.chair_catalogue_preview import (
+    _same_presented_shape,
+)
+from tracktemplate.adapters.freecad.chair_reference_preview import (
+    _materialise_preview,
+)
+from tracktemplate.application.b8_checkpoint_source import GUIDE_EDGES
 from tracktemplate.application.b8_solid_source import (
+    CHECKPOINT_CHAIR_COUNT,
     CHECKPOINT_OBJECT_COUNT,
+    CHECKPOINT_SHA256,
+    CHECKPOINT_SOLID_COUNT,
+    FIT_PLAN_SHA256,
+    read_b8_reference_inputs,
+    verify_b8_reference_inputs,
     verify_b8_solid_checkpoint,
 )
 
 
 LAYER_NAMES = ("B8ReferenceRailSolids", "B8ReferenceTimberSolids")
+_LAYER_SPECS = (
+    (LAYER_NAMES[0], "rails", (0.68, 0.69, 0.72)),
+    (LAYER_NAMES[1], "timbers", (0.49, 0.34, 0.23)),
+)
 _NUMERICAL_VOLUME_MM3 = 1e-7
 _CAP_POINT_TOLERANCE_MM = 1e-7
 _CAP_AREA_TOLERANCE_MM2 = 1e-7
@@ -138,6 +163,76 @@ def _timber_prism(row):
     return solid
 
 
+def _solid_layers(rails, timbers):
+    return (
+        Part.makeCompound([_rail_piece(item) for item in rails]),
+        Part.makeCompound([_timber_prism(item) for item in timbers]),
+    )
+
+
+def build_b8_reference_turnout(input_directory, road, verify_source):
+    """Build a detached solid model for the matching live Normal B8 road."""
+    if not callable(verify_source):
+        raise TypeError("B8 construction requires live source verification.")
+    _require_reviewed_road(road)
+    verify_source()
+    checkpoint, specs, plan = read_b8_reference_inputs(input_directory)
+    guides = dict(GUIDE_EDGES)
+    guide_indices = {
+        name: index for index, (name, _label, _colour) in enumerate(specs)
+        if name in guides
+    }
+    layer_specs = specs + _LAYER_SPECS
+    rails, timbers = plan
+    rail_count, timber_count = len(rails), len(timbers)
+    receipt = {
+        "coverage_summary": "Normal B8",
+        "checkpoint_sha256": CHECKPOINT_SHA256,
+        "fit_plan_sha256": FIT_PLAN_SHA256,
+    }
+
+    def prepare_layers():
+        original = _checkpoint_shapes(checkpoint, specs, CHECKPOINT_SOLID_COUNT)
+        for (name, _count), kind in zip(GUIDE_EDGES, ("rails", "timbers")):
+            _verify_guide(original[guide_indices[name]], _guide(road[kind]))
+        solid_layers = _solid_layers(rails, timbers)
+        actual_counts = tuple(len(shape.Solids) for shape in solid_layers)
+        if actual_counts != (rail_count, timber_count):
+            raise ValueError("The B8 rail or timber solid count changed.")
+        layers = original + solid_layers
+        verify_source()
+        result = {
+            "source_receipt": receipt,
+            "project_status": "reference-only",
+            "intended_uses": ["private-development"],
+            "production_geometry_authorized": False,
+            "chair_count": CHECKPOINT_CHAIR_COUNT,
+            "guide_count": len(guides),
+            "rail_piece_count": rail_count,
+            "timber_count": timber_count,
+            "solid_count": CHECKPOINT_SOLID_COUNT + rail_count + timber_count,
+            "layer_count": len(layers),
+        }
+
+        def verify_layers(stored):
+            if len(stored) != len(layers) or any(
+                not _same_presented_shape(actual, expected)
+                for actual, expected in zip(stored, layers, strict=True)
+            ):
+                raise ValueError("A B8 turnout shape or placement changed.")
+
+        return layers, result, verify_layers
+
+    def verify_inputs():
+        verify_b8_reference_inputs(input_directory)
+        verify_source()
+
+    return _materialise_preview(
+        "B8SolidTurnout", receipt, layer_specs, prepare_layers, verify_inputs,
+        title_suffix="solid reference turnout", label_prefix="B8",
+    )
+
+
 def add_b8_solid_context(document, plan):
     """Apply the already reviewed plan in one transaction on a copied file."""
     verify_b8_solid_checkpoint(document.FileName)
@@ -147,21 +242,18 @@ def add_b8_solid_context(document, plan):
             or any(document.getObject(name) is not None for name in LAYER_NAMES)):
         raise ValueError("Select the unchanged copied B8 reference document.")
     rails, timbers = plan
-    layers = (Part.makeCompound([_rail_piece(item) for item in rails]),
-              Part.makeCompound([_timber_prism(item) for item in timbers]))
+    layers = _solid_layers(rails, timbers)
     expected_counts = (len(rails), len(timbers))
     document.UndoMode = 1
     document.openTransaction("Fit B8 reference rails and timbers")
     try:
-        for name, label, colour, shape, count in zip(
-            LAYER_NAMES, ("B8 reference - rails", "B8 reference - timbers"),
-            ((0.68, 0.69, 0.72), (0.49, 0.34, 0.23)),
-            layers, expected_counts, strict=True,
+        for (name, label, colour), shape, count in zip(
+            _LAYER_SPECS, layers, expected_counts, strict=True,
         ):
             feature = document.addObject("Part::Feature", name)
             if feature.Name != name or document.getObject(name) is not feature:
                 raise ValueError("B8 solid layer ownership is unclear.")
-            feature.Label = label
+            feature.Label = f"B8 reference - {label}"
             feature.Shape = shape
             if App.GuiUp:
                 feature.ViewObject.ShapeColor = colour

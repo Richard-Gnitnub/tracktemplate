@@ -161,6 +161,57 @@ class B8HeelPreviewTests(unittest.TestCase):
                 read_donor.assert_called_once_with(MODEL)
                 materialise.assert_called_once()
 
+    def test_solid_build_rejects_changed_live_guides_before_construction(self):
+        obj = self.create()
+        intent = read_rea_trackwork_object(obj)
+        road = self.fixture.workflow._calculate(self.doc, intent)
+
+        def guide(end_x):
+            vertices = [
+                SimpleNamespace(Point=SimpleNamespace(x=x, y=0.0, z=0.0))
+                for x in (0.0, end_x)
+            ]
+            return SimpleNamespace(
+                Faces=(), Solids=(), isNull=lambda: False,
+                Edges=(SimpleNamespace(Vertexes=vertices),),
+            )
+
+        archived = (guide(1.0), guide(1.0))
+        specs = (
+            ("ReferenceRails", "rails", (0.0, 0.0, 0.0)),
+            ("ReferenceTimbers", "timbers", (0.0, 0.0, 0.0)),
+        )
+
+        def prepare_before_open(_family, _receipt, _specs, prepare, _verify,
+                                **_options):
+            prepare()
+            self.fail("Changed guide reached document construction")
+
+        modules = {name: ModuleType(name) for name in ("FreeCAD", "Part")}
+        with patch.dict(sys.modules, modules):
+            native = import_module(
+                "tracktemplate.adapters.freecad.b8_solid_preview",
+            )
+            for changed_index in (0, 1):
+                with self.subTest(guide=("rails", "timbers")[changed_index]):
+                    live = [guide(1.0), guide(1.0)]
+                    live[changed_index] = guide(1.01)
+                    with (
+                        patch.object(native, "read_b8_reference_inputs",
+                                     return_value=(b"", specs, ((), ()))),
+                        patch.object(native, "_checkpoint_shapes",
+                                     return_value=archived),
+                        patch.object(native, "_guide", side_effect=live),
+                        patch.object(native, "_solid_layers") as solid_layers,
+                        patch.object(native, "_materialise_preview",
+                                     side_effect=prepare_before_open),
+                    ):
+                        with self.assertRaisesRegex(ValueError, "guide position"):
+                            native.build_b8_reference_turnout(
+                                Path("synthetic-inputs"), road, Mock(),
+                            )
+                        solid_layers.assert_not_called()
+
     def test_replaced_host_refuses_before_renderer(self):
         obj = self.create()
         entity_id = read_rea_trackwork_object(obj).entity_id
@@ -245,7 +296,7 @@ if __name__ == "__main__":
     )
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     passed = (
-        result.wasSuccessful() and result.testsRun == 9 and not result.skipped
+        result.wasSuccessful() and result.testsRun == 10 and not result.skipped
     )
     if passed:
         print(SENTINEL)
