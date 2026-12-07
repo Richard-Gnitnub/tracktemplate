@@ -255,6 +255,28 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-6-acceptance-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-6-acceptance-panel"
+    },
+    {
+      "id": "D-P9-038",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "This assessment of Exit 9B-1 does not include direct export of REA B/C source records for production. D-P9-019 continues to apply to REA B/C modelling. Exit 9B-3 continues to apply to chairs and supports. Phase 9B stays Open at 4/6. Exits 9B-1 and 9B-3 stay Pending.",
+      "authority": "Cool, defer direct REA B/C export from 9B-1. Keep REA modelling and 9B-3 in scope. Record the decision, then use the existing evidence to pin the production S1 definition. No runs.",
+      "exclusions": "Use the evidence for Core Generate and Selected Export only for the stated conditions. Keep the source checks. Keep the conditions for the chair definition and its independent engineering evidence. Keep all risk states and control effectiveness. Keep the requirements for production and chair packages.\n\nThis decision does not authorize tests, Git publication or REA production export. It does not authorize output clearance, chair package clearance, a release or exit acceptance.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-1-rea-export-deferral-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-1-rea-export-deferral-panel"
+    },
+    {
+      "id": "D-P9-039",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "Richard accepts only Exit 9B-1 for the reviewed SET-001 Core Generate and legacy XO-001 Selected Export routes. Phase 9B is Open at 5/6. Exit 9B-3 stays Pending.",
+      "authority": "I approve closing 9B-1 on the reviewed SET-001 and XO-001 export routes. Keep production S1 under 9B-3 and direct REA B/C export deferred. Record the decision. And thats it, i wont here anymore of this until we measure real world chairs post release candidate",
+      "exclusions": "Keep the reviewed evidence and output controls for the four formats. Apply this acceptance only to the two reviewed routes. This acceptance does not include new procedural chair geometry.\n\nExit 9B-3 continues to apply to production S1. D-P9-005 continues to apply to its engineering evidence. Stop work on chair measurements until the project measures physical chairs after the release candidate.\n\nD-P9-038 continues to exclude direct export of REA B/C source records for production from the 9B-1 assessment. D-P9-019 continues to apply to REA B/C modelling.\n\nKeep all risks and the release conditions. This decision does not authorize new work, tests or publication. It gives no authority for production clearance, chair package clearance, a release or Phase 9B closure.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-1-acceptance-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-1-acceptance-panel"
     }
 
   ]
