@@ -5704,7 +5704,7 @@ checks for the regular square-on source case on the shared path.
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
 | 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) give the rail head positions at X1 and X11. They also give the new distance between the closure timbers. The [chair fit checks](#chair-fit-at-x1-and-x11) show that the rail feet touch the chair seats at X1 and X11. These checks also give the clearance of the fixings.<br><br>The [FreeCAD test](#freecad-test-at-x1-and-x11) gave PASS results for the chairs and fixings at X1 and X11. FreeCAD opened the B and C turnout files again. The checks gave PASS results. |
-| 1:15.125 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X12 and X13. Label X12 replaces X11. The [chair fit tests](#chair-fit-at-x12-and-x13-at-115125) gave a PASS result for the L1 chairs at X13. The tests gave a FAIL result for the C10 EF chair at X12. The [test of the TrackTemplate operation](#test-of-the-tracktemplate-operation-at-x12-and-x13) gave a PASS result for the EF chair at X12 and the L1 chairs at X13. |
+| 1:15.125 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X12 and X13. Label X12 replaces X11. The [chair fit tests](#chair-fit-at-x12-and-x13-at-115125) gave a PASS result for the L1 chairs at X13. The tests gave a FAIL result for the C10 EF chair at X12. The [test of the TrackTemplate operation](#test-of-the-tracktemplate-operation-at-x12-and-x13) gave a PASS result for the EF chair at X12 and the L1 chairs at X13.<br><br>The [FreeCAD test](#freecad-test-at-x12-and-x13) gave a PASS result for both turnouts. FreeCAD opened each file again. The test used the TrackTemplate `Rebuild` operation in each document. |
 
 Compare positions where check rail lengths or timber counts change at
 the other [source boundaries](#source-combinations-and-necessary-evidence).
@@ -6141,6 +6141,31 @@ test checked the rail and timber guides. The document and its data
 stayed the same.
 
 The test simulated the FreeCAD operations that make and put the parts
-in position. Tests in FreeCAD are necessary to check the chair shapes
-and to open each saved turnout file again. The independent review receipt has SHA-256
+in position. The FreeCAD test below checked the parts and the saved
+turnout files. The independent review receipt has SHA-256
 `9bc83de7024eaaeadc59ed72a87d4ae540a303c8a020f2df07776bc147c60d4a`.
+
+#### FreeCAD test at X12 and X13
+
+One local FreeCAD test gave a PASS result on commit `e773fb1`.
+The test used the same rail and timber guides and chair data as
+the fit tests for the B and C turnouts at 1:15.125. The limits for
+the FreeCAD process were 4 GiB of memory and five minutes.
+
+The test checked one EF chair at X12 and two L1 chairs at X13
+in each turnout. Each document contained 79 named chair parts.
+Of these parts, 48 solids in 12 groups attach the chairs to the
+timbers.
+
+The test added the parts to temporary documents. FreeCAD wrote each
+document to a file and closed the document. FreeCAD opened each file
+again. The test used the TrackTemplate `Rebuild` operation in each
+document. The test then checked the names, shapes and positions of
+the chair parts again. The rail and timber guides stayed the same.
+FreeCAD closed all test documents.
+
+An independent review gave a PASS result for both files and the
+copies on a different device. The review receipt has SHA-256
+`5581b5c2d2472e9d3a4d1f7827543108d3eb22b90392e6a0995a61179db493a3`.
+This result gives evidence for the specified X12 and X13 placements
+under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
