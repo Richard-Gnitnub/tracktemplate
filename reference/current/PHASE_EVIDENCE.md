@@ -6189,10 +6189,31 @@ each chair to its sleeper. The tests examined the clearance of all 96 solids
 in these groups.
 
 Both initial `Normal` rail ends in the Templot source are at the centre
-of E2. Separate fit evidence is necessary for these rail ends.
+of E2. See the [separate seat contact tests](#e2-seat-contact-at-the-source-normal-ends).
 
 An independent review gave a PASS result. The review receipt has
 SHA-256
 `b63bc872492a25558cff5aa6774e6c820b8cd31e86a4398a808ddc338a0ed329`.
 These results give evidence for the specified positions under
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+
+### E2 seat contact at the source Normal ends
+
+The tests with Python gave a PASS result for four S1 chairs at E2
+on the same C9.25 and C12 turnouts. The tests used the initial Normal
+end from the Templot source for the main-side stock rail and the
+vee point rail. Both ends were at the centre of E2.
+
+Each rail foot touched the chair seat over at least 1.181 mm².
+The chair bases, timbers and other rails used the geometry from the
+previous tests. The previous clearance limits still applied to the
+48 solids that attach the chairs to the timbers. Each test rejected
+a rail that ended before its chair seat.
+
+These results apply to the specified source rail ends under
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+The TrackTemplate Normal option applies to B8. This comparison used
+the C9.25 and C12 guides in a separate calculation with Python.
+An independent technical review gave a PASS result.
+The review receipt has SHA-256
+`5699a4d666270c751ddc21449c61f8c5f767f74ee16002ec8a8fe4aaebee1d59`.
