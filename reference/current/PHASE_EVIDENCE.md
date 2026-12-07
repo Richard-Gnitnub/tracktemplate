@@ -5700,7 +5700,7 @@ checks for the regular square-on source case on the shared path.
 
 | Ratio | Paired support or position to examine |
 | --- | --- |
-| 1:6.875 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X8 and X9. The [fit tests with Python](#chair-fit-at-x8-and-x9-at-16875) gave a PASS result for the eight chairs on the two vee rails. The [test of the TrackTemplate operation](#test-of-the-tracktemplate-operation-at-x8-and-x9) examined the chair positions. The test also examined the positions of the parts that attach the chairs to the timbers. Tests in FreeCAD are necessary. |
+| 1:6.875 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X8 and X9. The [fit tests with Python](#chair-fit-at-x8-and-x9-at-16875) gave a PASS result for the eight chairs on the two vee rails. The [test of the TrackTemplate operation](#test-of-the-tracktemplate-operation-at-x8-and-x9) examined the chair positions. The test also examined the positions of the parts that attach the chairs to the timbers.<br><br>The [FreeCAD test](#freecad-test-at-x8-and-x9) gave a PASS result for the chairs and the parts that attach the chairs to the timbers. FreeCAD opened each file again and rebuilt the turnout view. |
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
 | 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) give the rail head positions at X1 and X11. They also give the new distance between the closure timbers. The [chair fit checks](#chair-fit-at-x1-and-x11) show that the rail feet touch the chair seats at X1 and X11. These checks also give the clearance of the fixings.<br><br>The [FreeCAD test](#freecad-test-at-x1-and-x11) gave PASS results for the chairs and fixings at X1 and X11. FreeCAD opened the B and C turnout files again. The checks gave PASS results. |
@@ -6065,6 +6065,28 @@ An independent review gave a PASS result. The review receipt has SHA-256
 `9b03c4669b3ce9fc4ab2218faf38f8131febdb5d3ea600318a955319b1d5a2ff`.
 
 Python simulated the FreeCAD operations that import the parts and put
-the parts in position. FreeCAD tests are necessary to examine the
-shapes. The tests must also open each saved document again and examine
-the turnout.
+the parts in position. The next test examined the part shapes and
+checked both files in FreeCAD.
+
+#### FreeCAD test at X8 and X9
+
+One local FreeCAD test gave a PASS result on commit `f34e129`.
+The test used the same rail and timber guides and the same source files
+as the B and C fit tests at 1:6.875. The limits for the FreeCAD process
+were 4 GiB of memory and five minutes.
+
+The test checked four chairs in each turnout. Each turnout document
+contained 74 named chair parts with 84 solids. Of these, 52 solids
+were in the 13 groups of parts that attach the chairs to the timbers.
+
+The test added the parts to temporary documents and wrote each
+document to a file. FreeCAD opened each file again. The test rebuilt
+the turnout view in each document. The test checked the parts and
+their positions again. The rail and timber guides stayed the same.
+FreeCAD closed all test documents.
+
+An independent review gave a PASS result for both files and the
+copies on a different device. The review receipt has SHA-256
+`0d40ca4f2273121fd1453f0efa5f0545683316141c14a7cb9d13f361558ae95f`.
+This result gives evidence for the specified X8 and X9 placements
+under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
