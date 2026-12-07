@@ -405,9 +405,9 @@ EXPECTED_PHASE9B_EXITS = (
     ),
 )
 PHASE9B_CURRENT_STATUS = (
-    "Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037. "
-    "Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. "
-    "Exits 9B-1 and 9B-3 stay Pending."
+    "Phase 9B is Open at 5/6 under D-P9-012, D-P9-015, D-P9-017, D-P9-037 "
+    "and D-P9-039. Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are "
+    "Evidenced and owner-accepted. Exit 9B-3 stays Pending."
 )
 EXPECTED_RISK_IDS = {
     *{
@@ -1350,7 +1350,7 @@ def _validate_owner_view(plan: str) -> None:
             "project-plan owner view lost or contradicted: " + fragment,
         )
     expected_row_digests = (
-        '0f23c830648e7edb7a130dc786d6a959814d365f01b66ec0f5f7fa2bbb82927f',
+        'c58b9065a2f60bb63c5c2414ff48002347db287b6f216956e973bc1b93000b60',
         'e49cb6922d4b7dd11b4436420376dc29d3b5977f5272fde86db7d855e7657433',
         '2b0934f85362b3286b2822563086f615d070b7e86b1452543104362a6ecca755',
         '71030a1fdbdbc15423fa655c1c354faa3406debc84d376a611e73b98c2ccb688',
@@ -1376,6 +1376,8 @@ def _validate_owner_view(plan: str) -> None:
           "#phase-9b-exit-4-acceptance-panel"),
          ("D-P9-037", "current/PHASE_EVIDENCE.md"
           "#phase-9b-exit-6-acceptance-panel"),
+         ("D-P9-039", "current/PHASE_EVIDENCE.md"
+          "#phase-9b-exit-1-acceptance-panel"),
          ("D-P9-019", "current/PHASE_EVIDENCE.md#rea-bc-scope-panel"),
          ("D-P9-018", "current/PHASE_EVIDENCE.md"
           "#lms-chair-record-and-templot-development-panel")),
@@ -1446,6 +1448,10 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          '0707c03a29b4df12a0feb2cc0c028011a7b58b8703562acf0e9be7a469707c4c'),
         ('D-P9-037',
          'bcdf17ccc98c703746f6cd4d7827fe2d919faf9d1ffe8945843008ee382b3abc'),
+        ('D-P9-038',
+         'b96c94cd96624e9fd39df3847b89f7c39b1158fd47e15c65a3b34484b6cec1ea'),
+        ('D-P9-039',
+         '95f0cc7c5553fcf86300ee8ab97e1959e0839fccfd439fcb6581944f7260bfd9'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -1581,8 +1587,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         "Phase 9A must stay closed at four evidenced exits",
     )
     _require(
-        rows["9B"]["count"] == 4 and rows["9B"]["state"] == "Open",
-        "Phase 9B must stay Open at four evidenced exits",
+        rows["9B"]["count"] == 5 and rows["9B"]["state"] == "Open",
+        "Phase 9B must stay Open at five evidenced exits",
     )
     for phase in (10, 11):
         _require(
@@ -1604,7 +1610,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
 
 
 def _validate_phase9_exit_allocation(plan: str, evidence: str) -> None:
-    """Bind unchanged criteria and the four separately accepted exits."""
+    """Bind unchanged criteria and the separately accepted exits."""
     section = _section(plan, "Phase 9A and 9B exit conditions")
     table_lines = [
         line for line in section.splitlines() if line.startswith("| ")
@@ -1696,22 +1702,25 @@ def _validate_phase9_exit_allocation(plan: str, evidence: str) -> None:
         "D-P9-012 accepts only Exit 9B-2 on 2026-10-11",
         "D-P9-015 accepts only Exit 9B-5 on 2026-10-13",
         "D-P9-017 accepts only Exit 9B-4 on 2026-10-13",
+        "D-P9-039 accepts only Exit 9B-1 on the reviewed export routes",
         PHASE9B_CURRENT_STATUS,
     ):
         _require(
             clause in flat,
             "Phase 9 split boundary drifted: " + clause,
         )
-    exit6_targets = [
-        target for label, target in MARKDOWN_LINK_RE.findall(section)
-        if label == "D-P9-037"
-    ]
-    _require(
-        exit6_targets == [
-            "current/PHASE_EVIDENCE.md#phase-9b-exit-6-acceptance-panel",
-        ],
-        "Phase 9 split Exit 9B-6 acceptance route drifted",
-    )
+    for identity, exit_number in (("D-P9-037", 6), ("D-P9-039", 1)):
+        targets = [
+            target for label, target in MARKDOWN_LINK_RE.findall(section)
+            if label == identity
+        ]
+        _require(
+            targets == [
+                "current/PHASE_EVIDENCE.md"
+                f"#phase-9b-exit-{exit_number}-acceptance-panel",
+            ],
+            f"Phase 9 split Exit 9B-{exit_number} acceptance route drifted",
+        )
     _require(
         "regenerate" not in flat.lower()
         and "constituent" not in flat.lower(),
@@ -8212,6 +8221,44 @@ def _validate_dp9_037_exit6_acceptance(evidence: str, record: dict) -> None:
     )
 
 
+def _validate_phase9b_export_decision_panels(
+    evidence: str, records: list[dict],
+) -> None:
+    """Preserve the REA export deferral and bounded Exit 9B-1 acceptance."""
+    for index, heading, anchor_id, panel_digest in (
+        (
+            23, "D-P9-038 Direct REA export under Exit 9B-1",
+            "phase-9b-exit-1-rea-export-deferral-panel",
+            "e947048193ff18a4adfd8ef19e68ed84e2ec6fb38ad5068df0c01888c949b645",
+        ),
+        (
+            24, "D-P9-039 Phase 9B Exit 1 acceptance panel",
+            "phase-9b-exit-1-acceptance-panel",
+            "b94e13a7811528f79d53efca945046158d8c8003144c45a59aa5bb61fbb977c5",
+        ),
+    ):
+        record = records[index]
+        anchor = f'<a id="{anchor_id}"></a>'
+        panel = _section(evidence, heading)
+        _require(
+            heading.startswith(record["id"] + " ")
+            and record["evidence"] == record["panel_record"]
+            == f"reference/current/PHASE_EVIDENCE.md#{anchor_id}"
+            and evidence.count("## " + heading + "\n") == 1
+            and evidence.count(anchor) == 1
+            and f"{anchor}\n\n## {heading}\n" in evidence
+            and _blockquote_paragraphs(panel) == [record["authority"]],
+            record["id"] + " exact owner authority or panel route drifted",
+        )
+        _require(
+            hashlib.sha256(
+                _semantic_markdown(panel).encode("utf-8")
+            ).hexdigest()
+            == panel_digest,
+            record["id"] + " accepted evidence or bounded conditions drifted",
+        )
+
+
 def _validate_dp9_019_combinations(evidence: str, record: dict) -> None:
     """Keep the source menu, wider domain and exact owner quote distinct."""
     panel = _section(evidence, "D-P9-019 REA B and C turnout scope — 2026-11-01")
@@ -8295,7 +8342,7 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 23
+        and len(records) == 25
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8332,6 +8379,10 @@ def _validate_phase9b_decisions(document: dict[str, object]) -> None:
          '921ac9bd009ad3862b847c101313c2e5c8aa668501d1b8a9e6e0a6e548615b62'),
         (22, 'D-P9-037',
          '4d95fc8f337800bfbac73c1827bea8f8e4c591a20f4b076b6e1b3c76cf19602f'),
+        (23, 'D-P9-038',
+         '0dca8b19a68e47de68fde17d3d49053dc19e35f88dd41dd70187d90fe869044e'),
+        (24, 'D-P9-039',
+         '5dbc21f480316d7266e0d69378c324e48c5663f8bcaec63cf3fbcf5377d2603b'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8468,6 +8519,7 @@ def _validate_phase9b_holding(evidence: str) -> None:
         and "D-P9-015 accepts Exit 9B-5 on 2026-10-13." in flat
         and "D-P9-017 accepts Exit 9B-4 on 2026-10-13." in flat
         and "D-P9-037 accepts Exit 9B-6 on 2026-12-04." in flat
+        and "D-P9-039 accepts Exit 9B-1 on the reviewed export routes." in flat
         and PHASE9B_CURRENT_STATUS in flat
         and rows[:2] == [
             ["Phase 9B exit", "Original exit", "Exact criterion"],
@@ -8482,7 +8534,8 @@ def _validate_phase9b_holding(evidence: str) -> None:
         (("D-P9-012", "#phase-9b-exit-2-acceptance-panel"),
          ("D-P9-015", "#phase-9b-exit-5-acceptance-panel"),
          ("D-P9-017", "#phase-9b-exit-4-acceptance-panel"),
-         ("D-P9-037", "#phase-9b-exit-6-acceptance-panel")),
+         ("D-P9-037", "#phase-9b-exit-6-acceptance-panel"),
+         ("D-P9-039", "#phase-9b-exit-1-acceptance-panel")),
         "Phase 9B exit conditions acceptance route drifted",
     )
 
@@ -8528,6 +8581,7 @@ def _validate_dp9_012_admission(evidence: str) -> None:
          ("D-P9-015", "#phase-9b-exit-5-acceptance-panel"),
          ("D-P9-017", "#phase-9b-exit-4-acceptance-panel"),
          ("D-P9-037", "#phase-9b-exit-6-acceptance-panel"),
+         ("D-P9-039", "#phase-9b-exit-1-acceptance-panel"),
          ("D-P9-019", "#rea-bc-scope-panel"),
          ("D-P9-018", "#lms-chair-record-and-templot-development-panel")),
         "Phase 9B evidence owner-view route drifted",
@@ -9434,7 +9488,7 @@ def _validate_decisions(plan: str) -> None:
         in decision_section
         and "current decision register" in decision_flat
         and "contains the full text of D-P6-008. It also contains decisions "
-        "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033, D-P9-036 and D-P9-037. "
+        "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-039. "
         "It contains decisions D-GOV-024 to D-GOV-026."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
@@ -9456,7 +9510,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-005", "D-P9-006", "D-P9-007", "D-P9-008", "D-P9-009",
            "D-P9-010", "D-P9-011", "D-P9-012", "D-P9-013", "D-P9-014", "D-P9-015", "D-P9-016", "D-P9-017", "D-P9-018", "D-P9-019", "D-P9-020",
            "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-P9-032",
-           "D-P9-033", "D-P9-036", "D-P9-037",
+           "D-P9-033", "D-P9-036", "D-P9-037", "D-P9-038", "D-P9-039",
            "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
@@ -11265,6 +11319,10 @@ def main() -> None:
     _validate_dp9_037_exit6_acceptance(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][22],
+    )
+    _validate_phase9b_export_decision_panels(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"],
     )
     _validate_dgov024_panel(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_014_policy(

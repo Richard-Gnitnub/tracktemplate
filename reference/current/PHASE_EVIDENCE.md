@@ -1,7 +1,7 @@
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
-scope. Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037. Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending.**
+scope. Phase 9B is Open at 5/6 under D-P9-012, D-P9-015, D-P9-017, D-P9-037 and D-P9-039. Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exit 9B-3 stays Pending.**
 
 The [Phase 9A closeout](../history/phase-closeouts/PHASE9A_CLOSEOUT.md),
 [decisions](../history/phase-closeouts/PHASE9A_GATE_DECISIONS.json) and
@@ -512,7 +512,7 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). Phase 9B is Open at 4/6 under [D-P9-012](#phase-9b-exit-2-acceptance-panel), [D-P9-015](#phase-9b-exit-5-acceptance-panel), [D-P9-017](#phase-9b-exit-4-acceptance-panel) and [D-P9-037](#phase-9b-exit-6-acceptance-panel). Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). Phase 9B is Open at 5/6 under [D-P9-012](#phase-9b-exit-2-acceptance-panel), [D-P9-015](#phase-9b-exit-5-acceptance-panel), [D-P9-017](#phase-9b-exit-4-acceptance-panel), [D-P9-037](#phase-9b-exit-6-acceptance-panel) and [D-P9-039](#phase-9b-exit-1-acceptance-panel). Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exit 9B-3 stays Pending. |
 | What changed | [D-P9-019](#rea-bc-scope-panel) adds all REA B and C turnout sizes to Phase 9B for completion before Phase 10. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. |
 | What now works | The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
@@ -1318,12 +1318,12 @@ private-development and project status stays `unknown`.
 
 ## Phase 9B exit conditions
 
-All six criteria stay unchanged. Phase 9B is Open at 4/6 under D-P9-012, D-P9-015, D-P9-017 and D-P9-037.
-Only Exits 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exits 9B-1 and 9B-3 stay Pending.
+All six criteria stay unchanged. Phase 9B is Open at 5/6 under D-P9-012, D-P9-015, D-P9-017, D-P9-037 and D-P9-039. Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exit 9B-3 stays Pending.
 [D-P9-012](#phase-9b-exit-2-acceptance-panel) accepts Exit 9B-2 on 2026-10-11.
 [D-P9-015](#phase-9b-exit-5-acceptance-panel) accepts Exit 9B-5 on 2026-10-13.
 [D-P9-017](#phase-9b-exit-4-acceptance-panel) accepts Exit 9B-4 on 2026-10-13.
 [D-P9-037](#phase-9b-exit-6-acceptance-panel) accepts Exit 9B-6 on 2026-12-04.
+[D-P9-039](#phase-9b-exit-1-acceptance-panel) accepts Exit 9B-1 on the reviewed export routes.
 
 | Phase 9B exit | Original exit | Exact criterion |
 | --- | ---: | --- |
@@ -6221,3 +6221,105 @@ rail ends under
 An independent technical review gave a PASS result.
 The review receipt has SHA-256
 `5699a4d666270c751ddc21449c61f8c5f767f74ee16002ec8a8fe4aaebee1d59`.
+
+<a id="phase-9b-exit-1-rea-export-deferral-panel"></a>
+
+## D-P9-038 Direct REA export under Exit 9B-1
+
+This Exit 9B-1 assessment does not include direct export of REA B/C
+source records for production. [D-P9-019](#rea-bc-scope-panel) continues
+to apply to REA B/C modelling. Exit 9B-3 continues to apply to chairs and
+supports. Phase 9B is Open at 4/6. Exits 9B-1 and 9B-3 stay Pending.
+
+Richard made this decision on 2026-12-04.
+
+> Cool, defer direct REA B/C export from 9B-1. Keep REA modelling and 9B-3 in scope. Record the decision, then use the existing evidence to pin the production S1 definition. No runs.
+
+The panel used protected `main` at
+`aade14894c7378dc51584844c176de542f3ab2d5`. It examined the reviewed
+scope with SHA-256
+`a84a2afbc78c33f2272f7183b21697b6c6474fd31697644fb3eda0280c6836bc`.
+
+For Core Generate, the assessment uses curved plain line in `SET-001`.
+It uses one format for each operation. For Selected Export, the
+assessment uses the cutting and solid records of the legacy
+`XO-001` example. Both routes keep their checks that prevent direct
+export of REA source records for production.
+
+Richard is the project owner and panel chair. `/root` presented the
+decision. `/root/rea_deferral_risk_review` did the independent review
+of the decision and risks. The participants are members of the same
+team. The panel recommends **Proceed with bounded conditions**.
+All members of the panel agree. All conditions apply.
+The panel record has SHA-256
+`fca6fd7245e45172efe995887316ac46a14a91e5900d50c0a6a65df92989c80f`.
+
+| Risk | Condition, owner and deadline |
+| --- | --- |
+| PR-01 and QA-R03 | Before the Exit 9B-1 assessment, the export and phase owners apply this decision only to direct export from REA source records. |
+| PR-06, PR-07, PR-09 and PR-21 | Before a claim for production, the export and provenance owners keep the checks for REA source records and the output conditions. |
+| PR-02, PR-03 and PR-04 | The chair-definition owner keeps the reference and fit evidence. Before acceptance, the owner identifies the production definition and its independent engineering evidence. |
+| PR-22 | The project owner makes any later Level 3 decision on REA production export or exit acceptance. |
+
+The risk states and control effectiveness stay the same. This
+decision gives no authority for tests, publication, production
+output, chair package acceptance, a release or exit acceptance.
+
+<a id="phase-9b-exit-1-acceptance-panel"></a>
+
+## D-P9-039 Phase 9B Exit 1 acceptance panel
+
+Richard accepts Exit 9B-1 for the reviewed `SET-001` Core Generate
+and legacy `XO-001` Selected Export routes. Phase 9B is Open at 5/6.
+Exit 9B-3 stays Pending. Production S1 stays under Exit 9B-3.
+Direct REA B/C production export stays outside this acceptance
+under [D-P9-038](#phase-9b-exit-1-rea-export-deferral-panel).
+[D-P9-019](#rea-bc-scope-panel) continues to apply to REA B/C modelling.
+
+Richard made this decision on 2026-12-04.
+
+> I approve closing 9B-1 on the reviewed SET-001 and XO-001 export routes. Keep production S1 under 9B-3 and direct REA B/C export deferred. Record the decision. And thats it, i wont here anymore of this until we measure real world chairs post release candidate
+
+The panel used protected `main` at
+`aade14894c7378dc51584844c176de542f3ab2d5` and the reviewed scope
+with SHA-256
+`a84a2afbc78c33f2272f7183b21697b6c6474fd31697644fb3eda0280c6836bc`.
+
+The `SET-001` evidence includes tests with the same curved plain-line
+input and a comparison with B14/B15. The
+[export tests](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47294594134)
+use one format at a time and cover DXF, SVG, STL and STEP. After the
+final change to the format controls, the
+[DXF test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/47349183768)
+gave the same payload and geometry results.
+
+[PR #174](https://github.com/Richard-Gnitnub/tracktemplate/pull/174)
+records equivalent output from the previous and current Selected
+Export routes for the `XO-001` cutting and solid records. The tests
+use each format again with the same document state. The document
+keeps its data when the tests save it and open it again. The
+evidence for equivalent output applies only to the same document state.
+
+These inputs contain no new procedural chair geometry. The chair
+evidence condition in D-P9-005 continues to apply to production S1.
+Richard stops further work to measure chairs until the project measures
+chairs after the release candidate. The release conditions continue
+to apply.
+
+Richard is the project owner and panel chair. `/root` presented the
+decision. `/root/exit9b1_risk_panel` did the independent review of the
+evidence and risks. The participants are members of the same team.
+The panel recommends **Proceed with bounded conditions**. All members
+of the panel agree. The panel record has SHA-256
+`31641a7d2790914ddda9ad17b1aef7d89e08c83f545def06cd50690eb9e9c4f2`.
+
+| Risk | Condition, owner and deadline |
+| --- | --- |
+| PR-01 and QA-R03 | Before a broader claim, the export and phase owners keep the exact routes, inputs, formats and repeat limits. |
+| PR-09 and PR-17 | Before use, the export, provenance and workflow owners keep the source, manifest, publication, recovery and persistence controls. |
+| PR-02, PR-03, PR-04, PR-06, PR-07 and PR-21 | Before production acceptance, the chair and provenance owners keep the S1 engineering evidence and package duties under Exit 9B-3. |
+| PR-22 | Richard makes any later Level 3 decision. This acceptance applies only to the two reviewed routes. |
+
+Risk states and control effectiveness stay the same. This decision
+gives no authority for additional work, tests, production clearance,
+a release or Phase 9B closure.

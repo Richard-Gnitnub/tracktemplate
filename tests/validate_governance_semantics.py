@@ -5004,14 +5004,15 @@ def validate_phase9_closeout_opening_mutations() -> None:
         ("2/6", "1/6 evidenced"),
         ("stale-2/6", "2/6 evidenced"),
         ("stale-3/6", "3/6 evidenced"),
+        ("stale-4/6", "4/6 evidenced"),
         ("6/6", "6/6 evidenced"),
     ):
         changed = replace_once(plan, row,
-                               replace_once(row, "4/6 evidenced", count))
+                               replace_once(row, "5/6 evidenced", count))
         expect_rejected(
             "phase9-current/wrong-exit-count-" + identity,
             lambda value=changed: progress._validate_plan_shape(value),
-            "Phase 9B must stay Open at four evidenced exits",
+            "Phase 9B must stay Open at five evidenced exits",
         )
 
 
@@ -5125,8 +5126,8 @@ def validate_phase9b_exit5_admission_mutations() -> None:
     )
     exits = progress._section(current, "Phase 9B exit conditions")
     for name, before, after in (
-        ("wrong-second-exit", "Only Exits 9B-2, 9B-4, 9B-5 and 9B-6",
-         "Only Exits 9B-1, 9B-2, 9B-4 and 9B-6"),
+        ("wrong-second-exit", "Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6",
+         "Exits 9B-1, 9B-2, 9B-3, 9B-4 and 9B-6"),
         ("wrong-date", "accepts Exit 9B-5 on 2026-10-13",
          "accepts Exit 9B-5 on 2026-10-11"),
         ("wrong-decision", "[D-P9-015]", "[D-P9-014]"),
@@ -5346,11 +5347,11 @@ def validate_phase9b_exit2_admission_mutations() -> None:
     )
     exits = progress._section(current, "Phase 9B exit conditions")
     for name, before, after in (
-        ("wrong-exit", "Only Exits 9B-2, 9B-4, 9B-5 and 9B-6",
-         "Only Exits 9B-1, 9B-4, 9B-5 and 9B-6"),
+        ("wrong-exit", "Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6",
+         "Exits 9B-1, 9B-3, 9B-4, 9B-5 and 9B-6"),
         ("wrong-date", "2026-10-11", "2026-10-09"),
-        ("extra-exits", "Exits 9B-1 and 9B-3 stay Pending",
-         "Exits 9B-1 and 9B-3 are accepted"),
+        ("extra-exits", "Exit 9B-3 stays Pending",
+         "Exit 9B-3 is accepted"),
     ):
         changed = replace_once(current, exits,
                                replace_once(exits, before, after))
@@ -5361,8 +5362,8 @@ def validate_phase9b_exit2_admission_mutations() -> None:
         )
     view = progress._section(current, "Current owner view")
     changed = replace_once(current, view, replace_once(
-        view, "Exits 9B-1 and 9B-3 stay Pending",
-        "Exits 9B-1 and 9B-3 are accepted",
+        view, "Exit 9B-3 stays Pending",
+        "Exit 9B-3 is accepted",
     ))
     expect_rejected(
         "phase9b-exit2/evidence-owner-view-widened",
@@ -6756,9 +6757,9 @@ def validate_documentation_profile_mutations() -> None:
         ),
         (
             "phase9b-exits-accepted", "| Current state |",
-            "Exits 9B-1 and 9B-3 stay Pending",
-            "Exits 9B-1 and 9B-3 are accepted",
-            "Phase 9B is Open at 4/6",
+            "Exit 9B-3 stays Pending",
+            "Exit 9B-3 is accepted",
+            "Phase 9B is Open at 5/6",
         ),
         (
             "source-qualification-waived", "| Next action |",
