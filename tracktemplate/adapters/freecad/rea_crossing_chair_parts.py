@@ -10,10 +10,18 @@ from tracktemplate.adapters.freecad.b8_crossing_tail_preview import (
     _paired_component,
     _source_models,
 )
+from tracktemplate.adapters.freecad.chair_catalogue_placement_preview import (
+    _L1_SOURCE_NAMES,
+)
+from tracktemplate.adapters.freecad.chair_catalogue_preview import (
+    _import_component,
+)
 from tracktemplate.application.b8_closure_batch_source import (
     read_b8_closure_batch_models,
 )
+from tracktemplate.application.b8_l1_source import read_b8_l1_model
 from tracktemplate.application.chair_catalogue import _json, _read
+from tracktemplate.domain.chair_placement import PairedChairPlacement
 from tracktemplate.domain.single_rail_placement import SingleRailPlacement
 
 
@@ -40,6 +48,18 @@ _END_INPUT = (
 _END_INPUT_6875 = (
     "tail-positions-6875.json", 12850,
     "338d6de43bbd347977651298ad90035b0841531799a081660a43c75e90dbf1cc",
+)
+_END_INPUT_15125 = (
+    "tail-positions-15125.json", 11331,
+    "ac0dbe3e352266ce62f21247f4de2e091ca511e60f7ba865a6cb6fc99f736e7b",
+)
+_EF_INPUT_15125 = (
+    "x12-ef-15125.json", 2370886,
+    "3f43b134b47a65bc1ca430e7c6e786b6c8bcf1890964480d3479d4db971963e9",
+)
+_EF_FRAME = (
+    "x relative to X12 timber centre; y absolute toe-local gauge coordinate; "
+    "z from timber top"
 )
 _FRAME_FIELDS = ("origin_mm", "x_axis", "y_axis")
 _POSITION_MM = 1e-7
@@ -126,14 +146,106 @@ def _end_poses(positions, expected, count):
     return poses
 
 
+def _placed_end_donors(positions, poses, prototypes):
+    result = []
+    for position, pose in zip(positions, poses, strict=True):
+        components = prototypes[position.family]
+        parts = _donor_parts(components, pose, position.position_id)
+        names = (name for name, _shape in components)
+        result.append(dict(zip(names, parts, strict=True)))
+    return tuple(result)
+
+
+def _reviewed_ef_geometry(folder, switch, road, position, row):
+    geometry = _read_reviewed(folder, *_EF_INPUT_15125)
+    case = geometry["cases"][switch]
+    station = position.origin_mm[0]
+    expected_scope = {
+        "switch": switch, "ratio": 15.125, "timber": "X12",
+        "exit": road["exit_sleeper_profile"]["profile_id"],
+    }
+    indexed = case["indexed_fixing_origins"]
+    parts, roles = case["parts"], case["part_roles"]
+    fixing_roles = {
+        f"fixing_{index:02d}_{part}": {
+            "role": "source_fixing", "index": index, "part": part,
+        }
+        for index in range(1, 5)
+        for part in ("boss", "ferrule", "head", "pan")
+    }
+    if not (
+        geometry["status"] == "PASS_OFFLINE_EF_CANDIDATE"
+        and geometry["frame"] == _EF_FRAME
+        and case["input_scope"] == expected_scope
+        and _same_coordinates((station,), (case["world_timber_centre_x_mm"],))
+        and len(parts) == 33 and parts.keys() == roles.keys()
+        and roles.get("base_plinth") == {"role": "base"}
+        and {name: role for name, role in roles.items()
+             if role["role"] == "source_fixing"} == fixing_roles
+        and tuple(index for index, _ in indexed) == (1, 2, 3, 4)
+        and len(row["fixings"]) == 4
+        and all(_match_end_frame(
+            {"origin_mm": (station + x, y, z),
+             "x_axis": (1.0, 0.0), "y_axis": (0.0, 1.0)}, expected,
+        ) for (_, (x, y, z)), expected in zip(
+            indexed, row["fixings"], strict=True,
+        ))
+    ):
+        raise ValueError(
+            "The reviewed X12 EF geometry or indexed fixing frames differ."
+        )
+    return parts
+
+
+def _build_15125_parts(folder, switch, road, positions, expected):
+    if len(positions) != 3 or len(expected) != 3:
+        raise ValueError("The crossing ends require 3 reviewed positions.")
+    shared, *single = positions
+    row, *single_rows = expected
+    poses = _end_poses(single, single_rows, 2)
+    entity, _, _label = single[0].timber_id.rpartition(":timber:")
+    owner = "vee-point-rail"
+    if not (
+        type(shared) is PairedChairPlacement
+        and shared.position_id == f"{entity}:chair:x12:{owner}"
+        and shared.rail_id == f"{entity}:rail:{owner}"
+        and shared.timber_id == f"{entity}:timber:X12"
+        and row["timber"] == "X12" and row["rail"] == owner
+        and row["family"] == "EF" and row["companion_rail"] == "vee-splice-rail"
+        and _match_end_frame(_frame_data(shared), row["body"])
+    ):
+        raise ValueError("The reviewed shared X12 EF position differs.")
+    parts = _reviewed_ef_geometry(folder, switch, road, shared, row)
+    l1 = read_b8_l1_model(folder / "L1.FCStd")
+    if tuple(component.name for component in l1.components) != _L1_SOURCE_NAMES:
+        raise ValueError("The reviewed tail donor differs for L1.")
+    components = [(component.name, _import_component(component)[0])
+                  for component in l1.components]
+    station = shared.origin_mm[0]
+    # The neutral file already contains the reviewed directions and lateral
+    # positions. Shift its timber-centred X to the validated world station.
+    ef = {
+        name: _paired_component(
+            [[(station + x, y, z) for x, y, z in face] for face in faces],
+            f"{shared.position_id}/{name}", base=(name == "base_plinth"),
+        )
+        for name, faces in parts.items()
+    }
+    return (ef, *_placed_end_donors(single, poses, {"L1": components}))
+
+
 def _build_end_parts(folder, road, positions):
     source = road["source_specification"]
     switch = source["switch_size"]
     ratio = source["crossing_ratio"]
-    if switch not in ("B", "C") or ratio not in (6.875, 10.125):
-        raise ValueError("Select reviewed B or C 1:6.875 or 1:10.125 crossing ends.")
+    if switch not in ("B", "C") or ratio not in (6.875, 10.125, 15.125):
+        raise ValueError(
+            "Select reviewed B or C 1:6.875, 1:10.125 or 1:15.125 crossing ends."
+        )
     if ratio == 6.875:
         input_record, timber_ids, count = _END_INPUT_6875, ("X8", "X9"), 4
+    elif ratio == 15.125:
+        input_record, timber_ids, count = _END_INPUT_15125, ("X12", "X13"), 3
     else:
         input_record, timber_ids, count = _END_INPUT, _END_TIMBERS, 8
     folder = Path(folder).absolute()
@@ -145,16 +257,13 @@ def _build_end_parts(folder, road, positions):
         raise ValueError(
             "The rail and timber guides differ at the crossing ends."
         )
+    if ratio == 15.125:
+        return _build_15125_parts(
+            folder, switch, road, positions, case["positions"],
+        )
     poses = _end_poses(positions, case["positions"], count)
-
     prototypes = _source_models(read_b8_closure_batch_models(folder))
-    result = []
-    for position, pose in zip(positions, poses, strict=True):
-        components = prototypes[position.family]
-        parts = _donor_parts(components, pose, position.position_id)
-        names = (name for name, _shape in components)
-        result.append(dict(zip(names, parts, strict=True)))
-    return tuple(result)
+    return _placed_end_donors(positions, poses, prototypes)
 
 
 def _relieve_grip(original, plan, name):
@@ -191,10 +300,10 @@ def build_rea_crossing_chair_parts(folder, road, positions):
     external inputs. Construction does not open or modify a document.
     """
     positions = tuple(positions)
-    if positions and type(positions[0]) is SingleRailPlacement:
-        return _build_end_parts(folder, road, positions)
     source = road["source_specification"]
     ratio = source["crossing_ratio"]
+    if ratio == 15.125 or (positions and type(positions[0]) is SingleRailPlacement):
+        return _build_end_parts(folder, road, positions)
     if source["switch_size"] != "C" or ratio not in (10.01, 10.125):
         raise ValueError("Select a reviewed C crossing ratio of 1:10.01 or 1:10.125.")
     if ratio == 10.01:
