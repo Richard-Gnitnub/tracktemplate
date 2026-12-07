@@ -5669,7 +5669,7 @@ switch rows apply to both stock rails.
 | Paired crossing supports | X4-A AA, X5-B BB, X6-C DD, X7-D DD and X8 EF. | X5-A AA, X6-B AB, X8-D DD, X9 DD and X10 EF. The X7-C BC has proof. |
 | Main-side check rail | X1-Z CCL. X2-Y, X3-X and X4-A CC. X5-B CCR. | X2-Z CCL. X3-Y, X4-X, X5-A and X6-B CC. X7-C CCR. |
 | Turnout-side check rail | X1-Z CCR. X2-Y, X3-X and X4-A CC. X5-B CCL. | X2-Z CCR. X3-Y, X4-X, X5-A and X6-B CC. X7-C CCL. |
-| Exit sleepers | E1 and E2 S1 on the main-side stock rail and the vee point rail. The [fit tests with Python](#s1-chair-fit-on-e1-and-e2) gave a PASS result for all four positions. | Same sleeper labels, chair types and fit results. |
+| Exit sleepers | E1 and E2 S1 on the main-side stock rail and the vee point rail. The [fit tests with Python](#s1-chair-fit-on-e1-and-e2) gave a PASS result at all four positions with rail guides across the full width of both sleepers. | Same sleeper labels, chair types and fit results. |
 
 The table identifies 47 C9.25 placements and 49 C12 placements for comparison.
 The two check rail chairs at C12 X7-C need separate placement evidence.
@@ -6172,22 +6172,27 @@ under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
 
 ## S1 chair fit on E1 and E2
 
-The tests with Python checked eight S1 chair positions on straight
-left-hand facing C9.25 and C12 turnouts with the 32 mm exit profile.
-Each turnout has one position on the main-side stock rail and one
-on the vee point rail at each of E1 and E2.
+The tests with Python gave a PASS result for eight S1 chair positions
+with rail guides that extend across the full width of E1 and E2.
+The tests used straight left-hand facing C9.25 and C12 turnouts with
+the 32 mm full exit profile. On each turnout, the tests examined one
+position on the main-side stock rail and one on the vee point rail at
+each sleeper.
 
-The inherited rail guides extend across the full width of both
-sleepers. The rail feet touched the chair seats. The chair bases
-touched the sleepers. The tests used the fit results for the
-reviewed S1 geometry and checked the changed rail and timber
-positions. The tests checked three indexed fixing groups for each
-chair and verified the clearance of all 96 fixing solids.
+The previous S1 fit tests showed that the rail feet touch the chair seats.
+They also showed that the chair bases touch the sleepers. The tests at E1
+and E2 used these results and examined the changed rail and timber
+positions.
 
-The fit results apply to the inherited rail ends. The default Normal rail
-ends in the Templot source put the ends of the two rails at the
-centre of E2. These rail ends need separate fit evidence.
+The tests also examined the positions of three groups of parts that attach
+each chair to its sleeper. The tests examined the clearance of all 96 solids
+in these groups.
+
+Both initial `Normal` rail ends in the Templot source are at the centre
+of E2. Separate fit evidence is necessary for these rail ends.
 
 An independent review gave a PASS result. The review receipt has
-SHA-256 `b63bc872492a25558cff5aa6774e6c820b8cd31e86a4398a808ddc338a0ed329`. These results give evidence for the specified
-positions under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+SHA-256
+`b63bc872492a25558cff5aa6774e6c820b8cd31e86a4398a808ddc338a0ed329`.
+These results give evidence for the specified positions under
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
