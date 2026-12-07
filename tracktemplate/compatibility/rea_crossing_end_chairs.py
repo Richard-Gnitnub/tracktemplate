@@ -1,4 +1,4 @@
-"""Resolve chairs at the reviewed 1:6.875 and 1:10.125 crossings.
+"""Resolve chairs at the reviewed 1:6.875, 1:10.125 and 1:15.125 crossings.
 
 Source-informed assignments from Templot 556b math_unit.pas:22741–22838,
 29518–30140 and chairs_unit.pas:920–953, GPL-3.0-or-later. See NOTICE.md,
@@ -16,6 +16,7 @@ from tracktemplate.compatibility.rea_turnout import (
     _require_straight_rail_end_host,
 )
 from tracktemplate.domain.alignment import GEOMETRY_TOLERANCE
+from tracktemplate.domain.chair_placement import place_paired_chair
 from tracktemplate.domain.rea_turnout import (
     ReaExitSleeperProfile,
     ReaTurnoutSpecification,
@@ -54,10 +55,18 @@ _END_CASES = (
         ("X1", "crossing wing front", -120.0, 46.0, _FRONT_RAILS),
         ("X11", "crossing vee", 180.0, 56.0, _TAIL_RAILS),
     ))),
+    (15.125, (5, 8, (
+        ("X12", "crossing vee", 180.0, 54.0, (
+            (3, "vee-point-rail", "EF"),
+        )),
+        ("X13", "crossing vee", 210.0, 54.0, (
+            (2, "vee-splice-rail", "L1"), (3, "vee-point-rail", "L1"),
+        )),
+    ))),
 )
 CROSSING_END_SCOPE_ERROR = (
     "Select a reviewed straight left-hand facing B or C turnout at "
-    "1:6.875 or 1:10.125 with the full exit profile at 1500 mm."
+    "1:6.875, 1:10.125 or 1:15.125 with the full exit profile at 1500 mm."
 )
 
 
@@ -140,7 +149,7 @@ def _timber_anchor(module, road, host, label, section, station, length):
 
 
 def prepare_crossing_end_chair_positions(module, road, intent, host):
-    """Return reviewed body and indexed fixing frames in source order."""
+    """Return the reviewed paired and single-rail frames in source order."""
     dimensions, timbers = _reviewed_dimensions(module, road, intent, host)
     placements = []
     entity = intent.entity_id
@@ -150,12 +159,21 @@ def prepare_crossing_end_chair_positions(module, road, intent, host):
             module, road, host, label, section, station, length,
         )
         for code, rail, family in rails:
+            position_id = f"{entity}:chair:{label.lower()}:{rail}"
+            rail_id = f"{entity}:rail:{rail}"
+            timber_id = f"{entity}:timber:{label}"
+            if family == "EF":
+                # The reviewed EF geometry already binds both vee rails.
+                placements.append(place_paired_chair(
+                    position_id, rail_id, timber_id, point, heading, 0.0,
+                    dimensions["gauge"] / 2, 0.45,
+                ))
+                continue
             # Use the nominal source pose. Clearance is checked against
             # the separate finite gauge guide in the fit proof.
             angle, gauge_y, _ = _source_pose(module, dimensions, station, code)
             placements.append(_place_left_hand_single_rail(
-                f"{entity}:chair:{label.lower()}:{rail}",
-                f"{entity}:rail:{rail}", f"{entity}:timber:{label}",
+                position_id, rail_id, timber_id,
                 point, heading, 0.0, family=family, source_rail_code=code,
                 source_angle_rad=angle, source_gauge_y_mm=gauge_y,
             ))

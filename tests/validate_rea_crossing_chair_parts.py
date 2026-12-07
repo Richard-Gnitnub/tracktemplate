@@ -10,12 +10,14 @@ import math
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from validate_rea_trackwork_workflow import FIXTURE, FIXTURE_SHA256, WorkflowTests
+from tracktemplate.application.b8_l1_source import L1_MODEL_SHA256
 from tracktemplate.application.rea_turnout_state import REA_INTENT_JSON_PROPERTY
+from tracktemplate.domain.chair_placement import PairedChairPlacement
 from tracktemplate.domain.rea_turnout import ReaTurnoutSpecification
 from tracktemplate.domain.single_rail_placement import (
     SingleRailPlacement,
@@ -515,11 +517,192 @@ class Crossing6875EndPartsTests(CrossingEndPartsTests):
                 3: (0.0, 16.5)}
 
 
+class Crossing15125EndPartsTests(Crossing6875EndPartsTests):
+    ratio = 15.125
+    pin_attribute = "_END_INPUT_15125"
+    packet_name = "tail-positions-15125.json"
+    geometry_name = "x12-ef-15125.json"
+    end_rows = (("X13", (("vee-splice-rail", "L1"), ("vee-point-rail", "L1"))),)
+    fixing_centres = tuple(((-0.6 if i % 2 else 0.6), y, 149 / 60)
+                          for i, y in enumerate((7.06, 7.10, 13.69, 13.73), 1))
+
+    def expected_positions(self, switch):
+        source = self.source[switch]
+        x12, = (row for row in source["timbers"] if row["identifier"] == "X12")
+        entity = self.intent.entity_id
+        ef = PairedChairPlacement(
+            f"{entity}:chair:x12:vee-point-rail", f"{entity}:rail:vee-point-rail",
+            f"{entity}:timber:X12", (1500 + float(x12["x"]), 7.8, 0.0),
+            (-1.0, 0.0), (0.0, -1.0),
+        )
+        return (ef, *super().expected_positions(switch))
+
+    def inputs(self, switch, road, expected):
+        ef, *l1 = expected
+        packet = super().packet(switch, road, l1)
+        case = packet["switches"][switch]
+        case["guide_sha256"] = self.adapter._guide_digest(road, ("X12", "X13"))
+        station = ef.origin_mm[0]
+        case["positions"].insert(0, {
+            "timber": "X12", "rail": "vee-point-rail",
+            "companion_rail": "vee-splice-rail", "family": "EF",
+            "body": self.frame(ef),
+            "fixings": [{"origin_mm": [station + x, y, z],
+                         "x_axis": [1.0, 0.0], "y_axis": [0.0, 1.0]}
+                        for x, y, z in self.fixing_centres],
+        })
+        roles = {"base_plinth": {"role": "base"}}
+        for index, (rail, label) in enumerate((
+            (3, "WZ"), (3, "ZYSEAT"), (3, "WO"), (3, "KEY"),
+            (2, "VZ"), (2, "ZYSEAT"), (2, "VO"), (2, "KEY"),
+        )):
+            parts = {"WZ": ("bevel_negative", "bevel_positive", "body", "grip"),
+                     "VZ": ("bevel_negative", "bevel_positive", "body", "grip"),
+                     "WO": ("body", "stiffener"), "VO": ("body", "stiffener")}
+            for part in parts.get(label, (label,)):
+                roles[f"c{index:02d}_{label}_{part}"] = {
+                    "role": "separate_key" if label == "KEY" else "casting_constituent",
+                    "source_index": index, "rail_code": rail, "request_id": "test",
+                }
+        for index in range(1, 5):
+            for part in ("boss", "ferrule", "head", "pan"):
+                roles[f"fixing_{index:02d}_{part}"] = {
+                    "role": "source_fixing", "index": index, "part": part,
+                }
+        geometry = {"status": "PASS_OFFLINE_EF_CANDIDATE", "frame": (
+            "x relative to X12 timber centre; y absolute toe-local gauge coordinate; "
+            "z from timber top"
+        ), "cases": {switch: {
+            "world_timber_centre_x_mm": station,
+            "input_scope": {"switch": switch, "ratio": 15.125, "timber": "X12",
+                            "exit": self.intent.exit_sleeper_profile.profile_id},
+            "indexed_fixing_origins": list(enumerate(self.fixing_centres, 1)),
+            "part_roles": roles,
+            "parts": {name: [[[0.0, 8.0, 0.0], [1.0, 8.0, 0.0], [0.0, 9.0, 0.0]]]
+                      for name in roles},
+        }}}
+        return packet, geometry
+
+    def pin_geometry(self, geometry):
+        data = json.dumps(geometry).encode()
+        (self.folder / self.geometry_name).write_bytes(data)
+        return self.geometry_name, len(data), sha256(data).hexdigest()
+
+    def test_both_switches_route_all_chairs_and_indexed_fixings(self):
+        for switch in ("B", "C"):
+            with self.subTest(switch=switch):
+                self.intent = replace(
+                    self.intent, source_specification=ReaTurnoutSpecification(switch, self.ratio),
+                )
+                self.workflow.update(self.doc, self.turnout, self.intent)
+                expected = self.expected_positions(switch)
+                road, actual = self.build(lambda _folder, road, positions: (road, positions))
+                for position, wanted in zip(actual, expected, strict=True):
+                    self.assertIs(type(position), type(wanted))
+                    for field in ("position_id", "rail_id", "timber_id"):
+                        self.assertEqual(getattr(position, field), getattr(wanted, field))
+                    self.assert_frame(self.frame(position), self.frame(wanted))
+
+                packet, geometry = self.inputs(switch, road, expected)
+                ef_case = geometry["cases"][switch]
+                donor = SimpleNamespace(
+                    label="L1", model_sha256=L1_MODEL_SHA256,
+                    components=tuple(SimpleNamespace(name=name)
+                                     for name in self.adapter._L1_SOURCE_NAMES),
+                )
+                before = self.state()
+
+                def place_donor(rows, _pose, _identity):
+                    return [part for _, part in rows]
+
+                with (patch.object(self.adapter, self.pin_attribute, self.pin(packet)),
+                      patch.object(self.adapter, "_EF_INPUT_15125", self.pin_geometry(geometry)),
+                      patch.object(self.adapter, "read_b8_l1_model", return_value=donor) as read,
+                      patch.object(self.adapter, "_import_component",
+                                   side_effect=lambda row: (row, None)),
+                      patch.object(self.adapter, "_donor_parts", side_effect=place_donor) as l1,
+                      patch.object(self.adapter, "_paired_component", return_value=object()) as ef):
+                    result = self.build()
+
+                self.assertEqual(tuple(map(len, result)), (33, 23, 23))
+                self.assertEqual(result[0].keys(), ef_case["parts"].keys())
+                self.assertEqual(sum(name.startswith("fixing_") for name in result[0]), 16)
+                read.assert_called_once_with(self.folder / "L1.FCStd")
+                self.assertEqual(ef.call_count, 33)
+                self.assertEqual(sum(call.kwargs["base"] for call in ef.call_args_list), 1)
+                station = actual[0].origin_mm[0]
+                for call in ef.call_args_list:
+                    points, _ = call.args
+                    self.assertEqual(tuple(tuple(point) for point in points[0]), (
+                        (station, 8.0, 0.0), (station + 1, 8.0, 0.0),
+                        (station, 9.0, 0.0),
+                    ))
+                self.assertEqual(l1.call_count, 2)
+                for call, wanted in zip(l1.call_args_list, expected[1:], strict=True):
+                    _components, pose, identity = call.args
+                    self.assertEqual(identity, wanted.position_id)
+                    self.assert_frame(pose["body"], self.frame(wanted))
+                    for frame, target in zip(pose["fixings"], wanted.fixing_frames,
+                                             strict=True):
+                        self.assert_frame(frame, self.frame(target))
+                self.assertEqual(self.state(), before)
+
+    def test_rejects_modified_packet_guides_and_frames_before_reading_donors(self):
+        road, positions = self.build(lambda _folder, road, positions: (road, positions))
+        packet, geometry = self.inputs("B", road, self.expected_positions("B"))
+        pins, ef_pins = self.pin(packet), self.pin_geometry(geometry)
+        packet_path = self.folder / self.packet_name
+        original_packet = packet_path.read_bytes()
+        path = self.folder / self.geometry_name
+        ef, splice, point = positions
+        shifted = replace(ef, origin_mm=(ef.origin_mm[0] + 0.01, *ef.origin_mm[1:]))
+        wrong_owner = replace(ef, rail_id=splice.rail_id)
+        reversed_fixings = replace(splice, fixing_frames=splice.fixing_frames[::-1])
+        rails = list(road["rails"])
+        first, *rest = rails[0]["points"]
+        moved = type(first)(x=first.x + 0.01, y=first.y, z=first.z)
+        rails[0] = {**rails[0], "points": (moved, *rest)}
+
+        def build(rows=positions, current=road):
+            return self.adapter.build_rea_crossing_chair_parts(self.folder, current, rows)
+
+        before = self.state()
+        with (patch.object(self.adapter, self.pin_attribute, pins),
+              patch.object(self.adapter, "_EF_INPUT_15125", ef_pins),
+              patch.object(self.adapter, "read_b8_l1_model") as read,
+              patch.object(self.adapter, "_paired_component") as construct):
+            for wrong in (positions[:-1], (shifted, splice, point),
+                          (wrong_owner, splice, point),
+                          (ef, point, splice), (ef, reversed_fixings, point)):
+                with self.subTest(rows=tuple(row.position_id for row in wrong)):
+                    with self.assertRaises(ValueError):
+                        build(wrong)
+            with self.assertRaises(ValueError):
+                build(current={**road, "rails": rails})
+            path.write_bytes(path.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, self.geometry_name):
+                build()
+            self.pin_geometry(geometry)
+            packet["switches"]["B"]["positions"][0]["companion_rail"] = "vee-point-rail"
+            with (patch.object(self.adapter, self.pin_attribute, self.pin(packet)),
+                  self.assertRaises(ValueError)):
+                build()
+            packet_path.write_bytes(original_packet)
+            geometry["cases"]["B"]["indexed_fixing_origins"].reverse()
+            with (patch.object(self.adapter, "_EF_INPUT_15125", self.pin_geometry(geometry)),
+                  self.assertRaises(ValueError)):
+                build()
+            read.assert_not_called()
+            construct.assert_not_called()
+        self.assertEqual(self.state(), before)
+
+
 if __name__ == "__main__":
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(test)
                            for test in (CrossingPartsTests, Crossing10125PartsTests,
-                                        CrossingEndPartsTests, Crossing6875EndPartsTests)),
+                                        CrossingEndPartsTests, Crossing6875EndPartsTests,
+                                        Crossing15125EndPartsTests)),
     )
     if result.wasSuccessful():
         print("REA crossing chair parts offline checks passed")
