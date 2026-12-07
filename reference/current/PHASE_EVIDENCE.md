@@ -5704,7 +5704,7 @@ checks for the regular square-on source case on the shared path.
 | From 1:10 to below 1:10.01 | The calculated span of the wing rails increases above 1:10. The short wing rails still end before X6-C. Check BB at X5-B and CD at X6-C. Check that the placement operation rejects BC at X6-C. |
 | From 1:10.01 to below 1:10.125 | The longer wing rails change the chair type at X5-B to AB and at X6-C to BC. The [C 1:10.01 test](#rea-crossing-chair-change-at-11001) gives a PASS result for the fit and the positions of the fixings for these two chairs. Before you use this evidence at a different ratio, do the [placement comparison](#offline-chair-placement-coverage-for-exit-9b-3). The check rail at X5-B changes from a flare to a parallel section. X6-C has a new position for a flared check rail. |
 | 1:10.125 | The timber labels for A, B, C and D become X5-A, X6-B, X7-C and X8-D. The [crossing checks](#crossing-checks-at-110125) give the chair types and the positions of their fixings. The [tests with Python](#rail-heads-and-closure-timbers-at-110125) give the rail head positions at X1 and X11. They also give the new distance between the closure timbers. The [chair fit checks](#chair-fit-at-x1-and-x11) show that the rail feet touch the chair seats at X1 and X11. These checks also give the clearance of the fixings.<br><br>The [FreeCAD test](#freecad-test-at-x1-and-x11) gave PASS results for the chairs and fixings at X1 and X11. FreeCAD opened the B and C turnout files again. The checks gave PASS results. |
-| 1:15.125 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X12 and X13. Label X12 replaces X11. Chair fit needs more evidence. |
+| 1:15.125 | The [source and guide tests](#changes-to-the-crossing-tail-timbers) show the source chair types and the positions of the rail guides at X12 and X13. Label X12 replaces X11. The [chair fit tests](#chair-fit-at-x12-and-x13-at-115125) gave PASS results for L1 at X13. The existing EF chair gave a FAIL result at X12. |
 
 Compare positions where check rail lengths or timber counts change at
 the other [source boundaries](#source-combinations-and-necessary-evidence).
@@ -5998,9 +5998,8 @@ with the timber positions from the Templot 556b source.
 
 In all 20 comparisons, the guides for both vee rail heads are across
 the full width of the timber. The guides for both stock rail heads
-are also across the full width. The tests below examine chair fit at
-1:6.875 only. At 1:15.125, more evidence is necessary for the chair
-positions, chair fit and clearance of the fixings.
+are also across the full width. The chair fit tests below give results
+for 1:6.875 and 1:15.125.
 
 An independent review gave a PASS result for the source and guide tests.
 The review receipt has SHA-256
@@ -6090,3 +6089,28 @@ copies on a different device. The review receipt has SHA-256
 `0d40ca4f2273121fd1453f0efa5f0545683316141c14a7cb9d13f361558ae95f`.
 This result gives evidence for the specified X8 and X9 placements
 under [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+
+#### Chair fit at X12 and X13 at 1:15.125
+
+The tests with Python examined the B and C turnouts at 1:15.125.
+The tests used the rail and timber guides above and the existing
+EF and L1 models.
+
+The four L1 chairs at X13 gave PASS results. The rail feet touched
+the chair seats, and the chair bases touched the timbers. The
+timbers contained the outlines of all 64 fixing solids. Clearance
+from the fixing solids to the rails was more than 0.083 mm. The
+overlap depth for the chair parts and rails was less than 0.001 mm.
+
+The test of the existing C10 EF chair at X12 gave a FAIL result in
+each turnout. Both vee rail feet touched the seats of the shared
+chair. The key on the splice side went into the rail by at least
+0.078 mm. The overlap limit was 0.05 mm. A chair with geometry for
+the 1:15.125 crossing is necessary at X12.
+
+The project keeps the results of these offline tests. FreeCAD tests
+are pending for these placements. An independent review verified the
+results. The review receipt has SHA-256
+`ac15dec7ebb64130c45430c9f85c6e01092e101a2894b53d212760730bc5f66d`. These results give evidence for the specified placements
+under
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
