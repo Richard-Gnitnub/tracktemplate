@@ -47,7 +47,11 @@ SOURCE = {
 }
 GEOMETRY_TOOL = ROOT / "tools/c12_bc_hosted_inputs.py"
 GEOMETRY_LIMIT_BYTES = 10 * 1024**2
-SOURCE_CHECKPOINTS = {"archive", "compiler", "build", "complete"}
+# The first hosted result used "compiler" for all three compiler checks.
+SOURCE_CHECKPOINTS = {
+    "archive", "compiler", "compiler-record", "compiler-config",
+    "compiler-toolchain", "build", "complete",
+}
 PREFIX = b"TRACKTEMPLATE_C12_BC_X7C="
 SUCCESS = b"C12 BC X7-C hosted GUI validation passed"
 CHECKS = {
@@ -185,7 +189,9 @@ python3 -B -c 'from pathlib import Path; import sys; from tools.hosted_to_zy_gen
 '''
     return script.removesuffix(staging).replace(
         packages,
-        packages + " fp-compiler-3.2.2=3.2.2+dfsg-32 fp-units-rtl-3.2.2=3.2.2+dfsg-32",
+        packages + " fp-compiler-3.2.2=3.2.2+dfsg-32"
+        " fp-units-rtl-3.2.2=3.2.2+dfsg-32"
+        " fp-units-fcl-3.2.2=3.2.2+dfsg-32",
     ) + setup
 
 
@@ -253,10 +259,12 @@ def _acquire(work, product):
             SOURCE, work / "private/source.tar", maximum_bytes=SOURCE["bytes"],
             token=token,
         )
-        report["checkpoint"] = "compiler"
-        raw_record = compiler_evidence.fetch_compiler_record(token)
+        report["checkpoint"] = "compiler-record"
+        record = json.loads(compiler_evidence.fetch_compiler_record(token))
+        report["checkpoint"] = "compiler-config"
         compiler.verify_compiler_config(work / "private/compiler")
-        verified = compiler.validate_compiler(json.loads(raw_record))
+        report["checkpoint"] = "compiler-toolchain"
+        verified = compiler.validate_compiler(record)
         report["checkpoint"] = "build"
         require(time.monotonic() + 8 < deadline, "Source deadline cannot cover cleanup")
         geometry_sha256 = _source_process(work, product, verified, report)

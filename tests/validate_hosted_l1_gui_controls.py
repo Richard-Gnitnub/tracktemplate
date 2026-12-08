@@ -2112,6 +2112,50 @@ class StraightGuiControls(unittest.TestCase):
         self.assertNotIn("'rea-bc-straight'", c12)
 
 
+class C12AcquisitionControls(unittest.TestCase):
+    def test_installer_pins_the_fixture_library(self):
+        from tools import hosted_c12_bc_validation as c12
+
+        self.assertIn("fp-units-fcl-3.2.2=3.2.2+dfsg-32", c12._install_script())
+
+    def test_compiler_refusals_record_only_the_failing_check(self):
+        from tools import hosted_c12_bc_validation as c12
+
+        stages = ("compiler-record", "compiler-config", "compiler-toolchain")
+        for index, checkpoint in enumerate(stages):
+            with (
+                self.subTest(checkpoint=checkpoint),
+                tempfile.TemporaryDirectory() as scratch,
+                patch.dict(os.environ, {"GITHUB_TOKEN": "fixture-token"}),
+                patch.object(c12.native, "download_asset"),
+                patch.object(c12.compiler_evidence, "fetch_compiler_record",
+                             return_value=b"{}") as fetch,
+                patch.object(c12.compiler, "verify_compiler_config") as config,
+                patch.object(c12.compiler, "validate_compiler") as toolchain,
+                patch.object(c12, "_source_process") as reconstruct,
+            ):
+                work = Path(scratch).resolve()
+                (work / "private").mkdir()
+                evidence = work / "evidence"
+                evidence.mkdir()
+                c12._record(evidence / "installer-result.json",
+                            {"status": "PASS", "cleanup": True})
+                probes = (fetch, config, toolchain)
+                probes[index].side_effect = ValueError("Private failure detail")
+
+                with self.assertRaises(ValueError):
+                    c12._acquire(work, ROOT)
+
+                report = json.loads((evidence / "acquire-result.json").read_bytes())
+                self.assertEqual(report, {
+                    "status": "FAIL", "checkpoint": checkpoint, "cleanup": True,
+                })
+                self.assertEqual(c12._acquire_receipt(report), report)
+                for later_probe in probes[index + 1:]:
+                    later_probe.assert_not_called()
+                reconstruct.assert_not_called()
+
+
 class B8RailEndGuiControls(unittest.TestCase):
     """Bind the rail-end case to its reviewed public checkout and readiness."""
 
