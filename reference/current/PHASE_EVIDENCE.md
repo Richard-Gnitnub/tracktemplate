@@ -50,6 +50,31 @@ The five criteria below are from the
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Pending |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
 
+## Workbench selection in FreeCAD
+
+The test compared the Addon file identities with the identities from Git commit
+`a259cb506cd168f821deacaca15bc1b13138262a`.
+The test used a different compatibility input for the installation.
+The project owner gave approval to use the host profile for this test only.
+
+The test used a new directory for FreeCAD user data. FreeCAD started
+`TrackTemplate (Development)` after one Workbench selection. The test compared
+144 installed Addon files with the data in `development-addon-manifest.json`.
+The test examined the paths of the Python files that FreeCAD used for the Addon.
+The test results `documents_before`, `documents_after`, and `document_events`
+were empty.
+
+The previous test stopped when FreeCAD wrote Python bytecode files in the
+Addon directory. For this test, the file modes let FreeCAD only read the
+Addon files. The test showed the same file data and file modes after FreeCAD
+stopped.
+
+The independent review included the result, cleanup, and off-device
+preservation. The review receipt has SHA-256
+`9224025089e4386661cf41fef3a7d155ed65c746549c6c745ca1345d00b64745`.
+This result gives evidence of the Workbench start for
+[phase exits 10-2 and 10-3](#phase-10-exit-conditions).
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
