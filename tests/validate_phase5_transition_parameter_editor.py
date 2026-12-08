@@ -231,7 +231,12 @@ def _validate_ui_and_dependency_boundary():
         encoding="utf-8"
     )
     assert "edit_transition_length_mm" not in launcher_source
-    assert "TransitionParameterEditorDialog" in launcher_source
+    assert "from tracktemplate.freecad_composition import" in launcher_source
+    composition_source = (
+        ROOT / "tracktemplate" / "freecad_composition.py"
+    ).read_text(encoding="utf-8")
+    assert "TransitionParameterEditorDialog" in composition_source
+    assert "edit_transition_length_mm" not in composition_source
     assert launcher_source.count("activate_transition_editing(") == 1
 
     validation = (ROOT / "reference" / "VALIDATION.md").read_text(

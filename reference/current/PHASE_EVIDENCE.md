@@ -75,6 +75,25 @@ preservation. The review receipt has SHA-256
 This result gives evidence of the Workbench start for
 [phase exits 10-2 and 10-3](#phase-10-exit-conditions).
 
+## `Edit Transition` in the Workbench
+
+The Addon has an `Edit Transition` command for `Entry` and `Exit` transitions
+in `FreeCAD.ActiveDocument`. The command and the FCMacro use the same software
+to start the `TrackTemplate transition editor`. The Addon starts the
+`TrackTemplate transition editor` only with the `Edit Transition` command.
+
+In standalone Python, the test simulated FreeCAD and the result of
+`activate_transition_editing`. The test gave a PASS result for Addon operations
+with `addCommand`, `show_editor`, and `deactivate`. The
+[Phase 5 evidence](../history/phase-closeouts/PHASE5_CLOSEOUT.md#phase-5-coin-renderer-and-editing-acceptance-panel)
+includes results from `saveAs` and `openDocument` for the previous route.
+
+The FreeCAD test for the Addon command has no result. The test will change
+one transition length, use `saveAs` and `openDocument`, and examine cleanup.
+A host profile with approval for this workflow is necessary for the test.
+The standalone Python result gives evidence for the command in
+[phase exit 10-3](#phase-10-exit-conditions).
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
