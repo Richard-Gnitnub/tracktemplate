@@ -1,3 +1,55 @@
+# Phase 10 Opening Record
+
+Status: **Phase 10 is Open at 0/5 under D-P10-001. All five exits are Pending.**
+
+The [project plan](../PROJECT_PLAN.md) gives the current phase status.
+The [Phase 9B closeout](../history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel)
+and the Phase 9B records below give the accepted results and their limits.
+
+<a id="phase-10-opening-panel"></a>
+
+## D-P10-001 Phase 10 opening panel
+
+Richard starts Phase 10 at 0/5 on 2026-12-04.
+Phase 11 stays `Not started`.
+
+> $tracktemplate-continue open phase 10
+
+The panel used protected `main` at
+`1a65cc1756d2df584ee32957b832e0a68ae69ed4` and the six Phase 9B exit decisions.
+Richard is the project owner and panel chair. `/root` presented the decision.
+`/root/phase10_opening_panel` did the independent review of the evidence and
+risks. The panel recommends **Proceed with bounded conditions**.
+All panel members agree.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Keep the six Phase 9B acceptance limits and all 24 live risk duties. | The owners in the [live risk register](risks.json), at the deadlines in that register. |
+| D-P6-008 stays Deferred — unmet. Supply the improvement evidence and obtain independent review before beta acceptance. | Richard is the owner of D-P6-008 and must accept the result. Richard keeps the delivery task until he gives that task to a named Phase 10 integration owner. |
+| Keep the output, rights, licence and legacy retirement requirements. | The applicable risk and acceptance owners, before each claim or change. |
+
+The panel recommends one internal Workbench startup check as the first task.
+The check uses an isolated FreeCAD profile and a modular package from a specified Git revision.
+The check shows if TrackTemplate starts from the Workbench selector.
+It also shows if TrackTemplate uses only the modular package and makes no changes to documents.
+Before implementation, the work needs a scope and evidence requirements.
+The opening decision gives authority for this record.
+The applicable authority controls product changes, test execution, beta
+packaging, production clearance, publication, legacy removal and release.
+
+## Phase 10 exit conditions
+
+The five criteria below are from the
+[accepted plan](https://github.com/Richard-Gnitnub/tracktemplate/blob/d5a3db45ab68a192e3d37f9fad5deb9f66f7de81/reference/PROJECT_PLAN.md#L1054-L1061).
+
+| Exit | Criterion from the accepted plan | Status |
+| --- | --- | --- |
+| 10-1 | All agreed release-candidate capabilities run through modular source; no unowned production path depends on historical monkey patches. | Pending |
+| 10-2 | The Workbench loads the authoritative package; any retained launcher contains composition/startup only, and the Addon artifact cannot drift from source. | Pending |
+| 10-3 | Clean install, first run, normal workflow, save/reopen, and upgrade paths pass. | Pending |
+| 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Pending |
+| 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
@@ -514,12 +566,12 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. |
-| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Open at 0/5 under D-P10-001. All five exits are Pending. |
+| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. |
 | What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
 | Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. |
-| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. The panel recommends a Workbench startup check with the modular package as the first task. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 

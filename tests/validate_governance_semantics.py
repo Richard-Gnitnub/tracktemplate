@@ -1968,7 +1968,7 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
                 row, "| Complete — accepted 2026-10-03 |", "| Open |",
             ),
         )),
-        "No phase may be open after Phase 9B closeout",
+        "Only Phase 10 may be open under D-P10-001",
     )
     phase9 = table_row_containing(plan, "| 9B | Core RC chair")
     expect_rejected(
@@ -1977,7 +1977,7 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
             plan, phase9,
             replace_once(phase9, "Complete — accepted 2026-12-04", "Open"),
         )),
-        "No phase may be open after Phase 9B closeout",
+        "Only Phase 10 may be open under D-P10-001",
     )
 
 
@@ -4860,15 +4860,15 @@ def validate_phase9_closeout_opening_mutations() -> None:
         changed["decisions"].pop(index)
         expect_rejected(
             "phase9-current/decision-removed-" + str(index),
-            lambda value=changed: progress._validate_phase9b_decisions(value),
-            "Phase 9B current decision chain incomplete or widened",
+            lambda value=changed: progress._validate_current_decision_register(value),
+            "current decision chain incomplete or widened",
         )
     changed = copy.deepcopy(document)
     changed["decisions"][0]["status"] = "Complete"
     expect_rejected(
         "phase9-current/deferred-duty-erased",
-        lambda: progress._validate_phase9b_decisions(changed),
-        "Phase 9B current decision chain incomplete or widened",
+        lambda: progress._validate_current_decision_register(changed),
+        "current decision chain incomplete or widened",
     )
     for text, heading, checker, decision_id in (
         (archive, progress.DP9_010_HEADING,
@@ -5015,14 +5015,14 @@ def validate_phase9_closeout_opening_mutations() -> None:
             "Phase 9B must be closed at six evidenced exits",
         )
 
-    phase10 = table_row_containing(plan, "| 10 | Workbench integration")
+    phase11 = table_row_containing(plan, "| 11 | Stabilisation")
     opened = replace_once(
-        plan, phase10, replace_once(phase10, "| Not started |", "| Open |"),
+        plan, phase11, replace_once(phase11, "| Not started |", "| Open |"),
     )
     expect_rejected(
-        "phase9b-closeout/phase-10-opened-without-authority",
+        "phase10-opening/phase-11-opened-without-authority",
         lambda: progress._validate_plan_shape(opened),
-        "No phase may be open after Phase 9B closeout",
+        "Only Phase 10 may be open under D-P10-001",
     )
     closeout = read("reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md")
     register = json.loads(read("reference/current/gate-decisions.json"))
@@ -5038,6 +5038,30 @@ def validate_phase9_closeout_opening_mutations() -> None:
         "D-P9-041 exact owner authority or panel route drifted",
     )
 
+    opening_record = next(
+        record for record in register["decisions"] if record["id"] == "D-P10-001"
+    )
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    changed_authority = replace_once(
+        evidence, f'> {opening_record["authority"]}', "> Open and accept beta.",
+    )
+    expect_rejected(
+        "phase10-opening/owner-authority-widened",
+        lambda: progress._validate_phase10_opening(
+            changed_authority, opening_record,
+        ),
+        "D-P10-001 exact owner authority or panel route drifted",
+    )
+    gate = table_row_containing(evidence, "| 10-1 |")
+    accepted = replace_once(
+        evidence, gate, replace_once(gate, "| Pending |", "| Evidenced |"),
+    )
+    expect_rejected(
+        "phase10-opening/exit-prematurely-evidenced",
+        lambda: progress._validate_phase10_opening(accepted, opening_record),
+        "Phase 10 criteria or pending exit conditions drifted",
+    )
+
 
 def validate_core_dependency_policy_mutations():
     """Reject changes to the bounded dependency policy or its authority."""
@@ -5048,8 +5072,8 @@ def validate_core_dependency_policy_mutations():
     missing["decisions"].pop(8)
     expect_rejected(
         "core-dependency/decision-missing",
-        lambda: progress._validate_phase9b_decisions(missing),
-        "Phase 9B current decision chain incomplete or widened",
+        lambda: progress._validate_current_decision_register(missing),
+        "current decision chain incomplete or widened",
     )
     for field, value in (
         ("id", "D-P9-017"), ("status", "Proposed"),
@@ -5083,8 +5107,8 @@ def validate_phase9b_exit5_admission_mutations() -> None:
     changed["decisions"].pop(7)
     expect_rejected(
         "phase9b-exit5/decision-missing",
-        lambda: progress._validate_phase9b_decisions(changed),
-        "Phase 9B current decision chain incomplete or widened",
+        lambda: progress._validate_current_decision_register(changed),
+        "current decision chain incomplete or widened",
     )
     for field, value, diagnostic in (
         ("id", "D-P9-016", "identity, status or panel routing"),
@@ -5174,8 +5198,8 @@ def validate_phase9b_exit4_admission_mutations() -> None:
     changed["decisions"].pop(9)
     expect_rejected(
         "phase9b-exit4/decision-missing",
-        lambda: progress._validate_phase9b_decisions(changed),
-        "Phase 9B current decision chain incomplete or widened",
+        lambda: progress._validate_current_decision_register(changed),
+        "current decision chain incomplete or widened",
     )
     for field, value, diagnostic in (
         ("id", "D-P9-016", "identity, status or panel routing"),
@@ -5664,7 +5688,7 @@ def validate_phase9_exit3_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit3/accepted-closeout-reopened",
         lambda: progress._validate_plan_shape(closed),
-        "No phase may be open after Phase 9B closeout",
+        "Only Phase 10 may be open under D-P10-001",
     )
     validation = read("reference/VALIDATION.md")
     paragraph = paragraph_containing(
@@ -6007,7 +6031,7 @@ def validate_phase9_exit1_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit1/phase9b-reopened",
         lambda: progress._validate_plan_shape(opened),
-        "No phase may be open after Phase 9B closeout",
+        "Only Phase 10 may be open under D-P10-001",
     )
     document = json.loads(read(
         "reference/history/phase-closeouts/PHASE9A_GATE_DECISIONS.json"
@@ -6306,7 +6330,7 @@ def validate_project_plan_mutations() -> None:
                 "| Open |",
             ),
         )),
-        "No phase may be open after Phase 9B closeout",
+        "Only Phase 10 may be open under D-P10-001",
     )
 
     exit2_row = table_row_containing(
@@ -9121,8 +9145,8 @@ def validate_delegated_retirement_decision_mutations() -> None:
         transform(changed["decisions"])
         expect_rejected(
             "delegated-retirement/decision-" + name,
-            lambda value=changed: progress._validate_phase9b_decisions(value),
-            "Phase 9B current decision chain incomplete or widened",
+            lambda value=changed: progress._validate_current_decision_register(value),
+            "current decision chain incomplete or widened",
         )
     for field, value, diagnostic in (
         ("id", "D-GOV-025", "identity, status or panel routing drifted"),
@@ -9153,7 +9177,7 @@ def validate_delegated_retirement_decision_mutations() -> None:
         changed["decisions"][5][field] = value
         expect_rejected(
             "delegated-retirement/record-" + field,
-            lambda value=changed: progress._validate_phase9b_decisions(value),
+            lambda value=changed: progress._validate_current_decision_register(value),
             "D-GOV-024 " + diagnostic,
         )
     for field, name, old, new in (
@@ -9174,7 +9198,7 @@ def validate_delegated_retirement_decision_mutations() -> None:
         record[field] = replace_once(record[field], old, new)
         expect_rejected(
             "delegated-retirement/record-" + name,
-            lambda value=changed: progress._validate_phase9b_decisions(value),
+            lambda value=changed: progress._validate_current_decision_register(value),
             "D-GOV-024 " + field + " boundary drifted:",
         )
     evidence = read("reference/current/PHASE_EVIDENCE.md")
@@ -9225,8 +9249,8 @@ def validate_selected_set_policy_mutations() -> None:
     changed["decisions"].pop(6)
     expect_rejected(
         "selected-set-policy/decision-missing",
-        lambda: progress._validate_phase9b_decisions(changed),
-        "Phase 9B current decision chain incomplete or widened",
+        lambda: progress._validate_current_decision_register(changed),
+        "current decision chain incomplete or widened",
     )
     for field, value, diagnostic in (
         ("id", "D-P9-015", "identity, status or panel routing drifted"),
@@ -9697,7 +9721,7 @@ def validate_hosted_policy_acceptance_mutations() -> None:
 def validate_to_research_publication_mutations() -> None:
     """Keep the exact research approval separate from production clearance."""
     document = json.loads(read("reference/current/gate-decisions.json"))
-    progress._validate_phase9b_decisions(document)
+    progress._validate_current_decision_register(document)
     record = document["decisions"][14]
     evidence = read("reference/current/PHASE_EVIDENCE.md")
     progress._validate_dp9_020_publication(evidence, record)
@@ -9727,7 +9751,7 @@ def validate_to_research_publication_mutations() -> None:
         changed["decisions"][14][field] = value
         expect_rejected(
             "to-research-publication/" + name,
-            lambda item=changed: progress._validate_phase9b_decisions(item),
+            lambda item=changed: progress._validate_current_decision_register(item),
             "D-P9-020",
         )
     for name, changed in (
@@ -9739,14 +9763,14 @@ def validate_to_research_publication_mutations() -> None:
         altered["decisions"] = changed
         expect_rejected(
             "to-research-publication/" + name,
-            lambda item=altered: progress._validate_phase9b_decisions(item),
+            lambda item=altered: progress._validate_current_decision_register(item),
             "decision chain incomplete or widened",
         )
     altered = copy.deepcopy(document)
     altered["decisions"][13]["decision"] = "All B/C inputs are qualified."
     expect_rejected(
         "to-research-publication/prior-bc-authority",
-        lambda: progress._validate_phase9b_decisions(altered),
+        lambda: progress._validate_current_decision_register(altered),
         "D-P9-019",
     )
     changed_evidence = evidence.replace(
@@ -9766,7 +9790,7 @@ def validate_to_research_publication_mutations() -> None:
 def validate_to_crossing_qualification_mutations() -> None:
     """Reject widened handling and qualification of the four assemblies."""
     document = json.loads(read("reference/current/gate-decisions.json"))
-    progress._validate_phase9b_decisions(document)
+    progress._validate_current_decision_register(document)
     record = document["decisions"][15]
     evidence = read("reference/current/PHASE_EVIDENCE.md")
     progress._validate_dp9_021_qualification(evidence, record)
@@ -9814,7 +9838,7 @@ def validate_to_crossing_qualification_mutations() -> None:
         altered["decisions"][15][field] = value
         expect_rejected(
             "to-crossing-qualification/" + name,
-            lambda item=altered: progress._validate_phase9b_decisions(item),
+            lambda item=altered: progress._validate_current_decision_register(item),
             "D-P9-021",
         )
     for name, records in (
@@ -9826,7 +9850,7 @@ def validate_to_crossing_qualification_mutations() -> None:
         altered["decisions"] = records
         expect_rejected(
             "to-crossing-qualification/" + name,
-            lambda item=altered: progress._validate_phase9b_decisions(item),
+            lambda item=altered: progress._validate_current_decision_register(item),
             "decision chain incomplete or widened",
         )
     plan = read("reference/PROJECT_PLAN.md")
@@ -9877,7 +9901,7 @@ def validate_to_crossing_qualification_mutations() -> None:
 def validate_to_zy_handling_mutations() -> None:
     """Reject broader ZY handling or invented construction acceptance."""
     document = json.loads(read("reference/current/gate-decisions.json"))
-    progress._validate_phase9b_decisions(document)
+    progress._validate_current_decision_register(document)
     record = document["decisions"][16]
     evidence = read("reference/current/PHASE_EVIDENCE.md")
     progress._validate_dp9_022_handling(evidence, record)
@@ -9921,7 +9945,7 @@ def validate_to_zy_handling_mutations() -> None:
         altered["decisions"][16][field] = value
         expect_rejected(
             "to-zy-handling/" + name,
-            lambda item=altered: progress._validate_phase9b_decisions(item),
+            lambda item=altered: progress._validate_current_decision_register(item),
             "D-P9-022",
         )
     for name, records in (
@@ -9932,7 +9956,7 @@ def validate_to_zy_handling_mutations() -> None:
         altered["decisions"] = records
         expect_rejected(
             "to-zy-handling/" + name,
-            lambda item=altered: progress._validate_phase9b_decisions(item),
+            lambda item=altered: progress._validate_current_decision_register(item),
             "decision chain incomplete or widened",
         )
     plan = read("reference/PROJECT_PLAN.md")
@@ -9986,7 +10010,7 @@ def validate_to_zy_handling_mutations() -> None:
 def validate_to_zy_runtime_readiness_mutations() -> None:
     """Reject broader replacement runtime use and premature ZY execution."""
     document = json.loads(read("reference/current/gate-decisions.json"))
-    progress._validate_phase9b_decisions(document)
+    progress._validate_current_decision_register(document)
     record = document["decisions"][17]
     for name, field, old, new in (
         ("wider-runtime-authority", "decision", "for ZY on GitHub only",
@@ -10000,7 +10024,7 @@ def validate_to_zy_runtime_readiness_mutations() -> None:
         altered["decisions"][17][field] = replace_once(record[field], old, new)
         expect_rejected(
             "to-zy-runtime-readiness/" + name,
-            lambda item=altered: progress._validate_phase9b_decisions(item),
+            lambda item=altered: progress._validate_current_decision_register(item),
             "D-P9-030",
         )
     evidence = read("reference/current/PHASE_EVIDENCE.md")
@@ -10034,7 +10058,7 @@ def validate_to_zy_runtime_readiness_mutations() -> None:
 def validate_to_zy_construction_mutations() -> None:
     """Reject drift in the one-run ZY construction authority."""
     document = json.loads(read("reference/current/gate-decisions.json"))
-    progress._validate_phase9b_decisions(document)
+    progress._validate_current_decision_register(document)
     record = document["decisions"][18]
     altered = copy.deepcopy(document)
     altered["decisions"][18]["decision"] = replace_once(
@@ -10042,7 +10066,7 @@ def validate_to_zy_construction_mutations() -> None:
     )
     expect_rejected(
         "to-zy-construction/different-readiness-run",
-        lambda: progress._validate_phase9b_decisions(altered),
+        lambda: progress._validate_current_decision_register(altered),
         "D-P9-031",
     )
     evidence = read("reference/current/PHASE_EVIDENCE.md")
