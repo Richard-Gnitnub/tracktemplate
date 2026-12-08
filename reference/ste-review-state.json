@@ -121,12 +121,12 @@
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
-      "accepted_blob": "sha1:6e49dde63c91b3251a835f317caf7e429bd6b6be",
-      "accepted_sha256": "sha256:0b9f00f8f98f23769d298f190dd1fe8c97e35c76e7a683346038c980096bbbfe",
+      "accepted_blob": "sha1:f92010b3d8cc40e9efc5191baf526d106c2f33cb",
+      "accepted_sha256": "sha256:75243ac6001b6aa75ef3413c5db8246a6e1d173eb54466ca95d3bb9c85c8a183",
       "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
       "lifecycle_status": "locked",
       "path": "reference/PROJECT_PLAN.md",
-      "review_receipt": "sha256:d629a7afb82355f50edc6007e8aad29ad335b78d794e751cdd51cf0ede560cd6",
+      "review_receipt": "sha256:2731a156d38ca742ab7a11e28ec38ae9d8ff3ab154f2c1002e0039c5c288c516",
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
@@ -517,21 +517,21 @@
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
-      "accepted_blob": "sha1:3055f0a132f8834baef29087f2e19b78b5fbdaea",
-      "accepted_sha256": "sha256:ae68b956e2eb33f389de16be22d1999ecd048571ca28cb080304031a6225c06b",
+      "accepted_blob": "sha1:6b0d2bff28899c1cca64049dc4ff3f0458361bdf",
+      "accepted_sha256": "sha256:ab610175db2560886020509d1add9da3c523e4bff16ea2f3fe9f8d4771ca560d",
       "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
       "lifecycle_status": "locked",
       "path": "reference/current/PHASE_EVIDENCE.md",
-      "review_receipt": "sha256:d629a7afb82355f50edc6007e8aad29ad335b78d794e751cdd51cf0ede560cd6",
+      "review_receipt": "sha256:2731a156d38ca742ab7a11e28ec38ae9d8ff3ab154f2c1002e0039c5c288c516",
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
-      "accepted_blob": "sha1:591eb156f7b7a65438aba727a6861afb2d8eb62a",
-      "accepted_sha256": "sha256:67317771868baa903d195cf87f088e42540b6c7048ae899ecbbf786f1f5b4a40",
+      "accepted_blob": "sha1:e394791b0ed9ed2e5c81519a30041bc6e830043a",
+      "accepted_sha256": "sha256:50f07ee7a3db73ad5e002ef71b6718484ea0c019509f5b4f3345e81d0381673c",
       "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
       "lifecycle_status": "locked",
       "path": "reference/current/gate-decisions.json",
-      "review_receipt": "sha256:d629a7afb82355f50edc6007e8aad29ad335b78d794e751cdd51cf0ede560cd6",
+      "review_receipt": "sha256:2731a156d38ca742ab7a11e28ec38ae9d8ff3ab154f2c1002e0039c5c288c516",
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
