@@ -26,6 +26,7 @@ COMPOSITION_MODULE = "tracktemplate.freecad_composition"
 COMPOSITION_PATH = "tracktemplate/freecad_composition.py"
 EDITOR_TITLE = "TrackTemplate transition editor"
 SENTINEL = "TRACKTEMPLATE_DEVELOPMENT_TRANSITION_EDITOR_PASSED"
+ACTION_REFRESH_LIMIT_SECONDS = 1
 
 
 def _menu_action(window):
@@ -37,6 +38,55 @@ def _menu_action(window):
                if action.text().replace("&", "") == "Edit Transition"]
     _require(len(actions) == 1, "Edit Transition is missing or ambiguous")
     return actions[0]
+
+
+def _menu_state(app, gui, window, document, workbench):
+    action = _menu_action(window)
+    app_document = app.ActiveDocument
+    gui_app_document = getattr(gui.activeDocument(), "Document", None)
+    active_workbench = gui.activeWorkbench()
+    return action, {
+        "app_document": getattr(app_document, "Name", None),
+        "app_document_matches": app_document is document,
+        "gui_document": getattr(gui_app_document, "Name", None),
+        "gui_document_matches": gui_app_document is document,
+        "workbench": type(active_workbench).__name__,
+        "workbench_matches": active_workbench is workbench,
+        "command_active": gui.Command.get(COMMAND_NAME).isActive(),
+        "menu_enabled": action.isEnabled(),
+        "menu_visible": action.isVisible(),
+    }
+
+
+def _wait_for_menu_action(app, gui, qt_test, window, document, workbench,
+                          result):
+    """Observe FreeCAD's normal action refresh before using the menu."""
+    started = monotonic()
+    deadline = started + ACTION_REFRESH_LIMIT_SECONDS
+    action, state = _menu_state(app, gui, window, document, workbench)
+    refresh = {
+        "target_document": document.Name,
+        "target_workbench": WORKBENCH_NAME,
+        "before": state,
+    }
+    result["menu_action_refresh"] = refresh
+    while not state["menu_enabled"]:
+        remaining_ms = int((deadline - monotonic()) * 1000)
+        if remaining_ms <= 0:
+            break
+        qt_test.QTest.qWait(min(50, remaining_ms))
+        action, state = _menu_state(app, gui, window, document, workbench)
+
+    elapsed = monotonic() - started
+    refresh.update(after=state, elapsed_seconds=elapsed)
+    _require(state["app_document_matches"] and state["gui_document_matches"]
+             and state["workbench_matches"],
+             "Edit Transition target document or Workbench is not active")
+    _require(state["menu_enabled"] and state["menu_visible"]
+             and state["command_active"]
+             and elapsed <= ACTION_REFRESH_LIMIT_SECONDS,
+             "Edit Transition did not become available within one second")
+    return action
 
 
 def _editors(window, qt_widgets):
@@ -67,8 +117,8 @@ def _read_only_modes(root):
     return modes
 
 
-def _exercise_edit(app, gui, qt_core, qt_widgets, action, qualification,
-                   output, result):
+def _exercise_edit(app, gui, qt_core, qt_test, qt_widgets, workbench,
+                   qualification, output, result):
     from phase5_transition_representative_workload import (
         EDITED_EXIT_TRANSITION_LENGTH_MM,
         EXIT_TRANSITION_LENGTH_MM,
@@ -95,7 +145,9 @@ def _exercise_edit(app, gui, qt_core, qt_widgets, action, qualification,
         baseline_children = int(switch.getNumChildren())
         baseline_child = switch.whichChild.getValue()
         gui.updateGui()
-        _require(action.isEnabled(), "Edit Transition is disabled")
+        action = _wait_for_menu_action(
+            app, gui, qt_test, window, document, workbench, result,
+        )
         action.trigger()
         gui.updateGui()
         dialogs = _editors(window, qt_widgets)
@@ -269,8 +321,9 @@ def start(addon_root, source_commit, manifest_sha256, profile_id, result_path):
                      "Workbench started with a different runtime profile")
             result["qualification"] = qualification
             _module_evidence(addon_root, files)
+            _menu_action(window)
             _exercise_edit(
-                app, gui, QtCore, QtWidgets, _menu_action(window), qualification,
+                app, gui, QtCore, QtTest, QtWidgets, workbench, qualification,
                 result_path.with_name("edited-transition.FCStd"), result,
             )
             result["documents_after"] = _document_names(app)
