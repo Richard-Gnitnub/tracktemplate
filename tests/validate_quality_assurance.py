@@ -209,7 +209,7 @@ def validate_frozen_records() -> None:
         "frozen-record status changed",
     )
     require(
-        document["updated_on"] == "2026-10-15",
+        document["updated_on"] == "2026-12-04",
         "frozen-record manifest update date drifted",
     )
     records = document["records"]
@@ -587,9 +587,8 @@ def validate_documentation_profile(
     require(
         all(fragment in " ".join(owner_view.split()) for fragment in (
             'Phase 9A stays closed at 4/4 under [D-P9-010]',
-            'Phase 9B is Open at 5/6',
-            'Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted',
-            'Exit 9B-3 stays Pending',
+            'D-P9-041 completes Phase 9B at 6/6',
+            'All six exits are Evidenced and owner-accepted within their recorded limits',
             'records the completed LMS chair development model as the owner\'s "prototype"',
             'More LMS chair development is paused until after Phase 11',
             'The LMS chair that the project keeps has three parts: a complete casting, a key and a rail',
@@ -602,15 +601,15 @@ def validate_documentation_profile(
             'D-P6-008 stays Deferred — unmet',
             'TERM-R04 stays open',
             'Output stays private-development. Project status stays `unknown`',
-            'Make all chairs in the Templot source for private modelling and TrackTemplate development',
+            'The remaining checks and production package clearance can occur after Exit 9B-3',
             'Keep the source geometry and provenance',
-            'This direction accepts no phase exit and gives no public distribution authority',
-            'Make and validate the Templot chairs through the TrackTemplate path that the project uses',
-            'Record source coverage and unresolved geometry accurately',
+            'accepts Exit 9B-3 for the turnout software in the test conditions',
+            'If work on the software shows that a check is necessary for a new condition, add a test',
+            'Keep the record of the remaining checks under [D-P9-019]',
             'Preserve the LMS model and its evidence with a FAIL result',
-            'all REA B and C turnout sizes to Phase 9B for completion before Phase 10',
-            'Extend one shared turnout/crossover engine before the remaining chair coverage',
-            'Keep each new B/C combination Pending until the necessary evidence has PASS results',
+            'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
+            'The B8 assembly and the checks on B and C',
+            'Keep the C10 baseline and the TO-001 and XO-001 regression tests',
         )),
         "PROJECT_PLAN owner view contradicts current authority",
     )

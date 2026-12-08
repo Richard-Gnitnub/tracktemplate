@@ -1,12 +1,14 @@
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
-scope. Phase 9B is Open at 5/6 under D-P9-012, D-P9-015, D-P9-017, D-P9-037 and D-P9-039. Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exit 9B-3 stays Pending.**
+scope. D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits.**
 
 The [Phase 9A closeout](../history/phase-closeouts/PHASE9A_CLOSEOUT.md),
 [decisions](../history/phase-closeouts/PHASE9A_GATE_DECISIONS.json) and
 [risk snapshot](../history/phase-closeouts/PHASE9A_RISKS.json) preserve its history.
 The [project plan](../PROJECT_PLAN.md) owns current phase and exit status.
+The [Phase 9B closeout](../history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel) records the decision.
+Each decision record gives the phase status on the date of that decision.
 
 <a id="hosted-validation-policy-panel"></a>
 
@@ -512,12 +514,12 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). Phase 9B is Open at 5/6 under [D-P9-012](#phase-9b-exit-2-acceptance-panel), [D-P9-015](#phase-9b-exit-5-acceptance-panel), [D-P9-017](#phase-9b-exit-4-acceptance-panel), [D-P9-037](#phase-9b-exit-6-acceptance-panel) and [D-P9-039](#phase-9b-exit-1-acceptance-panel). Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exit 9B-3 stays Pending. |
-| What changed | [D-P9-019](#rea-bc-scope-panel) adds all REA B and C turnout sizes to Phase 9B for completion before Phase 10. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. |
-| What now works | The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. |
+| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. |
+| What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
-| Owner decision | D-P9-019 makes the shared turnout/crossover engine necessary before the remaining chair coverage. Make all chairs in the Templot source for private modelling and TrackTemplate development. Keep the source geometry and provenance. This direction accepts no phase exit and gives no public distribution authority. |
-| Next action | Preserve the corrected C10 baseline and the fixed TO-001/XO-001 regression tests. Extend one shared turnout/crossover engine before the remaining chair coverage. Make and validate the Templot chairs through the TrackTemplate path that the project uses. Record source coverage and unresolved geometry accurately. Preserve the LMS model and its evidence with a FAIL result. Keep each new B/C combination Pending until the necessary evidence has PASS results. |
+| Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 
@@ -1318,12 +1320,14 @@ private-development and project status stays `unknown`.
 
 ## Phase 9B exit conditions
 
-All six criteria stay unchanged. Phase 9B is Open at 5/6 under D-P9-012, D-P9-015, D-P9-017, D-P9-037 and D-P9-039. Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6 are Evidenced and owner-accepted. Exit 9B-3 stays Pending.
+All six criteria stay unchanged. D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits.
 [D-P9-012](#phase-9b-exit-2-acceptance-panel) accepts Exit 9B-2 on 2026-10-11.
 [D-P9-015](#phase-9b-exit-5-acceptance-panel) accepts Exit 9B-5 on 2026-10-13.
 [D-P9-017](#phase-9b-exit-4-acceptance-panel) accepts Exit 9B-4 on 2026-10-13.
 [D-P9-037](#phase-9b-exit-6-acceptance-panel) accepts Exit 9B-6 on 2026-12-04.
 [D-P9-039](#phase-9b-exit-1-acceptance-panel) accepts Exit 9B-1 on the reviewed export routes.
+[D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions.
+[D-P9-041](../history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel) completes Phase 9B.
 
 | Phase 9B exit | Original exit | Exact criterion |
 | --- | ---: | --- |
@@ -6352,3 +6356,37 @@ Python. The review receipt has SHA-256
 The FreeCAD test of the action is pending. It will build, save and
 open the new document again. This work supplies evidence for
 [Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
+
+<a id="phase-9b-exit-3-acceptance-panel"></a>
+
+## D-P9-040 Phase 9B Exit 3 acceptance panel
+
+Richard accepts Exit 9B-3 for the turnout software in the test conditions. Phase 9B is Open at 6/6. To close Phase 9B, the owner must give a separate decision.
+Richard made this decision on 2026-12-04.
+
+> Cool, well I'm, I'm, I can accept some risk  because sometimes you need to, to keep the project moving. So in this instance I've seen enough evidence that the engine works and as we go through the development cycle, if we identify more areas that require more coverage to define and control edge cases, then of course we will create more tests. But right now I'm fine and happy with the tests that we've created and all the coverage. And there is enough evidence to now close this exit
+
+The panel used protected `main` at
+`16cc156730c25813312e0e2228186f1336f68c5e`.
+The [coverage map](#offline-chair-placement-coverage-for-exit-9b-3) records
+the tests and their limits. The [B8](#b8-rail-and-timber-solids) and
+C10 TO-001 assemblies give evidence for the turnout software.
+The B and C checks give evidence for changes in chair position or type
+at 1:6.875, 1:10.125 and 1:15.125. The calculation tests examine the
+32 combinations in the menu. The assembly checks apply to their test
+conditions only.
+
+Richard is the project owner and panel chair. `/root` presented the decision.
+`/root/exit3_risk_review` did the independent review of the evidence and risks.
+The panel recommends **Proceed with bounded conditions**. All panel members agree.
+
+| Risk | Condition, owner and deadline |
+| --- | --- |
+| PR-01 and QA-R03 | The railway and validation owners keep the records for C9.25, C12 and XO-001. Before they make a claim for more conditions, they must get evidence for those conditions. If work on the software shows that a check is necessary for a new condition, add a test. |
+| PR-02, PR-03, PR-04, PR-06, PR-07, PR-08 and PR-21 | The chair and provenance owners complete the applicable engineering evidence and package clearance before production or publication. D-P9-005, D-P9-020 and D-P9-038 keep their limits. |
+| PR-22 | To close Phase 9B, Richard must give a separate decision. |
+
+This decision changes the sequence in [D-P9-019](#rea-bc-scope-panel).
+The remaining REA B/C work continues.
+The package clearance requirements apply before production or publication.
+All risk states and controls stay in effect.

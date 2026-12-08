@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "accepted-frozen-records",
-  "updated_on": "2026-10-15",
+  "updated_on": "2026-12-04",
   "records": [
     {"category": "phase-closeout", "path": "reference/phase-evidence/BASELINE.md", "sha256": "ebbf117a0459ad85501544a0ebf993edbe528af69c9f6fb4d358f1042c871e1b"},
     {"category": "phase-closeout", "path": "reference/phase-evidence/PHASE1_CLOSEOUT.md", "sha256": "b2be49068364853691ccf9e4e0ce611e7081b1c8b1a0a8b361a263da1da03a73"},
@@ -66,6 +66,7 @@
     {"category": "benchmark", "path": "reference/benchmarks/2026-10-13-phase9b-core-generate-baseline.md", "sha256": "09b85441b94892d87f38c934ddfac718f1c37342725561cfb2583ac40c1a7aa0"},
     {"category": "phase-closeout", "path": "reference/history/phase-closeouts/PHASE9A_CLOSEOUT.md", "sha256": "195ca91237470f84d20d99f41bab307b233cf0c9cfaeff3ad9e392f644837272"},
     {"category": "phase-closeout", "path": "reference/history/phase-closeouts/PHASE9A_GATE_DECISIONS.json", "sha256": "8f9353efde23756134239b539aef74cf1f13afb86ab548a7c7416b82356950a0"},
-    {"category": "phase-closeout", "path": "reference/history/phase-closeouts/PHASE9A_RISKS.json", "sha256": "7cf2cd877b93a42d9ffdb936870d52617af87c6f6781dd2ad00a86c7d4a8e76c"}
+    {"category": "phase-closeout", "path": "reference/history/phase-closeouts/PHASE9A_RISKS.json", "sha256": "7cf2cd877b93a42d9ffdb936870d52617af87c6f6781dd2ad00a86c7d4a8e76c"},
+    {"category": "phase-closeout", "path": "reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md", "sha256": "52f6a02e6314c989f5737d43175841a58e0f9d46b5c5146fd7fb853c0a154b1f"}
   ]
 }
