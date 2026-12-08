@@ -33,7 +33,8 @@ class ReaTrackworkEditorController:
     def __init__(self, document, workflow, *, read_records, read_hosts,
                  active_document, new_entity_id, b8_heel_preview=None,
                  b8_heel_closure_preview=None, b8_closure_batch_preview=None,
-                 b8_heel_and_closure_preview=None, c925_s1_preview=None):
+                 b8_heel_and_closure_preview=None, c925_s1_preview=None,
+                 b8_reference_builder=None):
         if not all(callable(port) for port in (
             read_records, read_hosts, active_document, new_entity_id,
         )) or not all(callable(getattr(workflow, name, None))
@@ -52,6 +53,9 @@ class ReaTrackworkEditorController:
             raise TypeError("The combined B8 preview port must be callable.")
         if c925_s1_preview is not None and not callable(c925_s1_preview):
             raise TypeError("The C9.25 S1 preview port must be callable.")
+        if (b8_reference_builder is not None
+                and not callable(b8_reference_builder)):
+            raise TypeError("The B8 reference builder must be callable.")
         self.document = document
         self.workflow = workflow
         self._read_records = read_records
@@ -63,6 +67,7 @@ class ReaTrackworkEditorController:
         self._b8_closure_batch_preview = b8_closure_batch_preview
         self._b8_heel_and_closure_preview = b8_heel_and_closure_preview
         self._c925_s1_preview = c925_s1_preview
+        self._b8_reference_builder = b8_reference_builder
         self.records = ()
         self.hosts = ()
         self.cancel_edit()
@@ -197,6 +202,27 @@ class ReaTrackworkEditorController:
         self._selected_hosts(intent.host_names)
         return self.workflow.rebuild(self.document, obj)
 
+    def can_build_b8_reference_turnout(self, entity_id):
+        """Enable the explicit build for an eligible saved turnout."""
+        return (
+            self._b8_reference_builder is not None
+            and self.editing_intent is None
+            and self._can_preview(
+                entity_id, self.workflow.can_build_b8_reference_turnout,
+            )
+        )
+
+    def build_b8_reference_turnout(self, entity_id, folder):
+        """Build the selected turnout in a separate reference document."""
+        obj = self._preview_record(
+            entity_id, self.can_build_b8_reference_turnout,
+            message="Select the reviewed left-hand facing Normal B8 "
+                    "turnout at 1500 mm and finish any open edit.",
+        )
+        return self.workflow.build_b8_reference_turnout(
+            self.document, obj, folder, self._b8_reference_builder,
+        )
+
     def can_preview_b8_heel_chairs(self, entity_id):
         if self._b8_heel_preview is None:
             return False
@@ -295,7 +321,8 @@ class ReaTrackworkEditorPanel:
     def __init__(self, controller, qt_widgets, parent=None, *,
                  minimum_radius_mm, choose_b8_heel_model=None,
                  choose_b8_heel_closure_model=None,
-                 choose_b8_closure_folder=None, choose_c925_s1_model=None):
+                 choose_b8_closure_folder=None, choose_c925_s1_model=None,
+                 choose_b8_reference_inputs=None):
         self.controller = controller
         self.last_result = None
         self.last_error = None
@@ -303,6 +330,7 @@ class ReaTrackworkEditorPanel:
         self._choose_b8_heel_closure_model = choose_b8_heel_closure_model
         self._choose_b8_closure_folder = choose_b8_closure_folder
         self._choose_c925_s1_model = choose_c925_s1_model
+        self._choose_b8_reference_inputs = choose_b8_reference_inputs
         self._available = False
         self._loaded_numbers = {}
         self.widget = qt_widgets.QWidget(parent)
@@ -394,6 +422,18 @@ class ReaTrackworkEditorPanel:
             button.clicked.connect(callback)
             setattr(self, name + "_button", button)
             buttons.addWidget(button)
+        self.build_b8_reference_button = None
+        if choose_b8_reference_inputs is not None:
+            self.build_b8_reference_button = qt_widgets.QPushButton(
+                "Build B8 reference turnout",
+            )
+            self.build_b8_reference_button.setObjectName(
+                "TrackTemplateReaBuildB8Reference",
+            )
+            self.build_b8_reference_button.clicked.connect(
+                self._on_build_b8_reference,
+            )
+            layout.addWidget(self.build_b8_reference_button)
         self.preview_b8_heel_button = None
         if choose_b8_heel_model is not None:
             self.preview_b8_heel_button = qt_widgets.QPushButton(
@@ -502,6 +542,12 @@ class ReaTrackworkEditorPanel:
     def _update_preview_actions(self, _index=None):
         available = self._available and self.controller.editing_intent is None
         entity_id = self.records_combo.currentData()
+        if self.build_b8_reference_button is not None:
+            self.build_b8_reference_button.setEnabled(
+                available and self.controller.can_build_b8_reference_turnout(
+                    entity_id,
+                ),
+            )
         if self.preview_b8_heel_button is not None:
             self.preview_b8_heel_button.setEnabled(
                 available and self.controller.can_preview_b8_heel_chairs(entity_id),
@@ -720,6 +766,13 @@ class ReaTrackworkEditorPanel:
         except (TypeError, ValueError, RuntimeError) as error:
             self._report_error(error)
 
+    def _on_build_b8_reference(self, _checked=False):
+        self._run_preview(
+            self._choose_b8_reference_inputs,
+            self.controller.build_b8_reference_turnout,
+            "Built the B8 reference turnout in a separate document.",
+        )
+
     def _on_preview_b8_heel(self, _checked=False):
         self._run_preview(
             self._choose_b8_heel_model, self.controller.preview_b8_heel_chairs,
@@ -762,7 +815,8 @@ def attach_rea_trackwork_panel(dialog, controller, qt_widgets, *,
                               minimum_radius_mm, choose_b8_heel_model=None,
                               choose_b8_heel_closure_model=None,
                               choose_b8_closure_folder=None,
-                              choose_c925_s1_model=None):
+                              choose_c925_s1_model=None,
+                              choose_b8_reference_inputs=None):
     """Append one source QWidget tab without replacing inherited callbacks."""
     if dialog.doc is not controller.document:
         raise ValueError("The REA panel and manager must use one document.")
@@ -777,6 +831,7 @@ def attach_rea_trackwork_panel(dialog, controller, qt_widgets, *,
         choose_b8_heel_closure_model=choose_b8_heel_closure_model,
         choose_b8_closure_folder=choose_b8_closure_folder,
         choose_c925_s1_model=choose_c925_s1_model,
+        choose_b8_reference_inputs=choose_b8_reference_inputs,
     )
     dialog.mode_tabs.addTab(panel.scroll_area, "REA B/C")
     dialog._tracktemplate_rea_panel = panel

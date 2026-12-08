@@ -10,6 +10,7 @@ import json
 import math
 
 from tracktemplate.application.b8_heel_source import REVIEWED_TOE_CHAINAGE_MM
+from tracktemplate.application.b8_solid_source import B8_SOLID_TIMBER_DEPTH_MM
 from tracktemplate.application.rea_turnout_state import (
     ReaTrackworkIntent,
     REA_INTENT_JSON_PROPERTY,
@@ -575,6 +576,37 @@ class ReaTrackworkWorkflow:
             and intent.orientation == self.module.TURNOUT_ORIENTATION_FACING
             and intent.exit_sleeper_profile is None
         )
+
+    def can_build_b8_reference_turnout(self, intent):
+        """Identify the reviewed Normal B8 source for the solid build."""
+        return (
+            self.can_preview_b8_heel_chairs(intent)
+            and intent.source_specification == ReaTurnoutSpecification(
+                "B", 8.0,
+            )
+        )
+
+    def build_b8_reference_turnout(self, document, obj, folder, builder):
+        """Pass verified current turnout guides to the detached builder."""
+        road, _intent, host, verify_source = self._prepare_chair_preview(
+            document, obj, self.can_build_b8_reference_turnout,
+            "select the reviewed left-hand facing Normal B8 turnout at 1500 mm",
+            preview_name="B8 reference turnout",
+        )
+
+        def verify_build_source():
+            verify_source()
+            _, thickness = self.module.turnout_host_template_dimensions(
+                document, host,
+            )
+            _require(
+                thickness == B8_SOLID_TIMBER_DEPTH_MM,
+                "B8 reference turnout requires the reviewed timber depth "
+                f"of {B8_SOLID_TIMBER_DEPTH_MM:g} mm",
+            )
+
+        verify_build_source()
+        return builder(folder, road, verify_build_source)
 
     def preview_b8_heel_chairs(self, document, obj, model_path, renderer):
         """Prepare current guide geometry for an explicit derived preview."""

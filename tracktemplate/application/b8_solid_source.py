@@ -1,9 +1,14 @@
-"""Read a reviewed rail and timber plan for the saved 98-chair B8."""
+"""Read the reviewed checkpoint and solid fit plan for the Normal B8."""
 
 from hashlib import sha256
 from math import cos, dist, isfinite, radians, sin
 from pathlib import Path
 
+from tracktemplate.application import (
+    b8_checkpoint_source,
+    b8_crossing_tail_source,
+    b8_switch_front_source,
+)
 from tracktemplate.application.b8_heel_source import _read_reviewed_model_bytes
 from tracktemplate.application.chair_catalogue import _json, _read
 
@@ -14,6 +19,17 @@ CHECKPOINT_SHA256 = (
 )
 CHECKPOINT_OBJECT_COUNT = 136
 CHECKPOINT_CHAIR_COUNT = 98
+CHECKPOINT_SOLID_COUNT = (
+    b8_checkpoint_source.THROUGH_X9_SOLID_COUNT
+    + b8_switch_front_source.SOLID_COUNT
+)
+B8_SOLID_TIMBER_DEPTH_MM = 2.0
+FIT_PLAN_BYTES = 568_948
+FIT_PLAN_SHA256 = (
+    "7e27f7a7b497e7790fb42ae03fe4ecc9ccba3b313a78f46ef38fc866fe5e975a"
+)
+_CHECKPOINT_NAME = "B8-J2-X9-98-chairs.FCStd"
+_FIT_PLAN_NAME = "solid-fit-plan.json"
 _RAIL_ROLES = (
     "main-side stock rail", "turnout-side stock rail",
     "straight switch and closure rail", "curved switch and closure rail",
@@ -24,11 +40,47 @@ _RAIL_ROLES = (
 _SECTION_MATCH_MM = 1e-8
 
 
-def verify_b8_solid_checkpoint(path):
-    """Require the exact independently verified model before editing a copy."""
-    _read_reviewed_model_bytes(
+def _read_solid_checkpoint(path):
+    return _read_reviewed_model_bytes(
         path, CHECKPOINT_BYTES, CHECKPOINT_SHA256, "98-chair B8 checkpoint",
     )
+
+
+def verify_b8_solid_checkpoint(path):
+    """Require the exact independently verified model before editing a copy."""
+    _read_solid_checkpoint(path)
+
+
+def _read_reference_files(input_directory):
+    directory = Path(input_directory).absolute()
+    return (
+        _read_solid_checkpoint(directory / "models" / _CHECKPOINT_NAME),
+        _read_reviewed_model_bytes(
+            directory / "fit" / _FIT_PLAN_NAME,
+            FIT_PLAN_BYTES, FIT_PLAN_SHA256, "B8 solid fit plan",
+        ),
+    )
+
+
+def read_b8_reference_inputs(input_directory):
+    """Read the exact checkpoint and plan from the reviewed inputs folder."""
+    checkpoint, plan = _read_reference_files(input_directory)
+    extra_layers = (
+        *b8_crossing_tail_source.chair_layers(),
+        *b8_switch_front_source.CHAIR_LAYERS,
+    )
+    names = tuple(name for name, _label, _count in extra_layers)
+    data, specs = b8_checkpoint_source._read_checkpoint_metadata(
+        checkpoint, names,
+    )
+    if len(specs) != CHECKPOINT_OBJECT_COUNT:
+        raise ValueError("The 98-chair B8 checkpoint inventory changed.")
+    return data, specs, _decode_b8_solid_plan(plan)
+
+
+def verify_b8_reference_inputs(input_directory):
+    """Recheck both pinned inputs before making the new document available."""
+    _read_reference_files(input_directory)
 
 
 def _finite(value):
@@ -118,7 +170,8 @@ def _check_timber(timber):
             or not all(_point(point, 2) for point in points)
             or points[0] != points[-1]
             or len({tuple(point) for point in points[:-1]}) != 18
-            or timber["top_z_mm"] != 0 or timber["bottom_z_mm"] != -2
+            or timber["top_z_mm"] != 0
+            or timber["bottom_z_mm"] != -B8_SOLID_TIMBER_DEPTH_MM
             or not _finite(volume) or volume <= 0):
         raise ValueError(f"Invalid B8 timber outline at {timber['timber_id']}.")
 
@@ -128,6 +181,10 @@ def read_b8_solid_plan(path, reviewed_sha256):
     data = _read(Path(path).absolute())
     if sha256(data).hexdigest() != reviewed_sha256:
         raise ValueError("The reviewed B8 solid fit plan has changed.")
+    return _decode_b8_solid_plan(data)
+
+
+def _decode_b8_solid_plan(data):
     plan = _json(data)
     if (plan["status"] != "PASS_OFFLINE_B8_SOLID_FIT"
             or plan["checkpoint_sha256"] != CHECKPOINT_SHA256):

@@ -21,6 +21,7 @@ from tracktemplate.application.rea_turnout_state import (
     REA_INTENT_JSON_PROPERTY,
     rea_trackwork_intent_to_json,
 )
+from tracktemplate.domain.rea_turnout import B8_NORMAL_RAIL_END_PROFILE
 from tracktemplate.ui import rea_trackwork_editor as editor
 from validate_rea_trackwork_workflow import WorkflowTests
 
@@ -322,6 +323,65 @@ class EditorTests(unittest.TestCase):
         intent = read_rea_trackwork_objects(self.doc)[0][1]
         self.assertEqual(intent.source_specification.crossing_ratio, 9.25)
         self.assertEqual(self.doc.commits, 2)
+
+    def test_b8_solid_build_is_explicit_and_uses_current_saved_guides(self):
+        folder = "/reviewed/B8"
+        chooser = Mock(side_effect=("", folder))
+        built = object()
+
+        def verify_build(selected_folder, road, verify_source):
+            self.assertEqual(selected_folder, folder)
+            self.assertEqual(road["toe_chainage"], 1500.0)
+            self.assertEqual(road["host_identity"]["object_name"], "HostA")
+            self.assertEqual(
+                road["rail_end_profile"]["profile_id"],
+                B8_NORMAL_RAIL_END_PROFILE,
+            )
+            self.assertEqual(len(road["timbers"]), 32)
+            verify_source()
+            return built
+
+        builder = Mock(side_effect=verify_build)
+        controller = editor.ReaTrackworkEditorController(
+            self.doc, self.fixture.workflow,
+            read_records=read_rea_trackwork_objects,
+            read_hosts=self.host_choices, active_document=lambda: self.active,
+            new_entity_id=self.allocate_id, b8_reference_builder=builder,
+        )
+        controller.refresh()
+        turnout = controller.create(**self.values())
+        panel = editor.ReaTrackworkEditorPanel(
+            controller, qt_widgets(), minimum_radius_mm=600.0,
+            choose_b8_reference_inputs=chooser,
+        )
+        button = panel.build_b8_reference_button
+        self.assertFalse(button.enabled)
+        controller.begin_edit("Research-UI-1")
+        controller.apply_changes(**self.changes(
+            rail_end_profile=B8_NORMAL_RAIL_END_PROFILE,
+        ))
+        panel.refresh()
+        self.assertTrue(button.enabled)
+        panel.edit_button.clicked.emit(False)
+        self.assertFalse(button.enabled)
+        panel.cancel_button.clicked.emit(False)
+        self.assertTrue(button.enabled)
+        panel.rebuild_button.clicked.emit(False)
+        builder.assert_not_called()
+
+        objects = tuple(self.doc.Objects)
+        canonical = getattr(turnout, REA_INTENT_JSON_PROPERTY)
+        transactions = self.doc.opens
+        button.clicked.emit(False)
+        builder.assert_not_called()
+        button.clicked.emit(False)
+        builder.assert_called_once()
+        self.assertIs(panel.last_result, built)
+        self.assertIsNone(panel.last_error)
+        self.assertIn("B8 reference turnout", panel.status_label.text())
+        self.assertEqual(tuple(self.doc.Objects), objects)
+        self.assertEqual(getattr(turnout, REA_INTENT_JSON_PROPERTY), canonical)
+        self.assertEqual(self.doc.opens, transactions)
 
     def test_c925_s1_preview_routes_the_selected_record_without_writes(self):
         renderer = Mock()

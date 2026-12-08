@@ -6323,3 +6323,32 @@ of the panel agree. The panel record has SHA-256
 Risk states and control effectiveness stay the same. This decision
 gives no authority for additional work, tests, production clearance,
 a release or Phase 9B closure.
+
+## B8 reference turnout from the Workbench
+
+The `Build B8 reference turnout` action uses the selected Normal B8.
+The reviewed turnout is straight, left-hand and facing. The toe is
+at a chainage of 1500 mm from the start of the host centreline.
+The operator selects the directory with the verified chair file
+and fit plan.
+
+The action checks the rail and timber positions and the timber
+depth of 2 mm. TrackTemplate uses the 98 chairs and the reviewed
+rail and timber data to make a separate reference document.
+The [previous FreeCAD result](#b8-rail-and-timber-solids) used
+the same data for 16 rail parts and 32 timbers.
+
+The tests with Python gave PASS results for the action, selection
+of the input and the source checks. The positions of 3765 rail
+segments and 576 timber segments agree with the reviewed file.
+The tests reject changes to those positions or to the timber depth.
+The tests also check what occurs when the operator cancels input
+selection or the source turnout changes. Create, Edit and Rebuild
+continue to show the rail and timber lines.
+
+An independent reviewer gave a PASS result for the tests with
+Python. The review receipt has SHA-256
+`a6710a7e09d1694e77459457e2e5a4c5c2141d333cdfc1d4bdb1607d1c3f4a84`.
+The FreeCAD test of the action is pending. It will build, save and
+open the new document again. This work supplies evidence for
+[Exit 9B-3](../PROJECT_PLAN.md#phase-9a-and-9b-exit-conditions).
