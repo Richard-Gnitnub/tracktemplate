@@ -16,14 +16,74 @@ sys.path.insert(0, str(ROOT))
 from tracktemplate import bootstrap, freecad_composition  # noqa: E402
 
 
-class Workbench:
-    """Record menu construction at the Addon boundary."""
+class _NativeWorkbench:
+    """Distinguish configured menus from the last rendered menus."""
 
     def __init__(self):
         self.menus = []
+        self.visible_menus = []
+        self.reload_count = 0
 
     def appendMenu(self, name, commands):
         self.menus.append((name, tuple(commands)))
+
+    def activate(self):
+        self.visible_menus = self.menus.copy()
+
+    def reloadActive(self):
+        self.reload_count += 1
+        self.activate()
+
+
+class Workbench:
+    """Delegate menu operations only after the native object is bound."""
+
+    def appendMenu(self, name, commands):
+        self.__Workbench__.appendMenu(name, commands)
+
+    def reloadActive(self):
+        self.__Workbench__.reloadActive()
+
+
+def _activate_workbench(workbench, native):
+    """Match FreeCAD 1.1.4 Application::activateWorkbench binding order."""
+    if not hasattr(workbench, "__Workbench__"):
+        native_type = workbench.GetClassName()
+        if native_type == "Gui::PythonWorkbench":
+            workbench.__Workbench__ = native
+        workbench.Initialize()
+        if not native_type:
+            native_type = workbench.GetClassName()
+        assert native_type == "Gui::PythonWorkbench"
+
+    native.activate()
+    workbench.__Workbench__ = native
+    workbench.Activated()
+
+
+def _validate_menu_setup_failures(workbench, native, gui, activate):
+    for method in ("appendMenu", "reloadActive"):
+        message = f"injected {method} failure"
+        with patch.object(native, method, side_effect=RuntimeError(message)):
+            try:
+                _activate_workbench(workbench, native)
+            except RuntimeError as error:
+                assert str(error) == message
+            else:
+                raise AssertionError(f"Expected {method} failure")
+        command = gui.addCommand.call_args.args[1]
+        assert not command.IsActive()
+        command.Activated()
+        activate.assert_not_called()
+        assert not native.visible_menus
+        workbench.Deactivated()
+
+    _activate_workbench(workbench, native)
+    gui.addCommand.assert_called_once()
+    assert native.menus == [("TrackTemplate", (COMMAND,))]
+    assert native.visible_menus == native.menus
+    assert native.reload_count == 1
+    assert command.IsActive()
 
 
 def validate():
@@ -67,35 +127,38 @@ def validate():
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
         workbench, = gui.addWorkbench.call_args.args
+        native = _NativeWorkbench()
         gui.addCommand.assert_not_called()
-        assert not workbench.menus
+        assert not hasattr(workbench, "__Workbench__")
         assert not workbench.GetClassName()
 
         qualify.side_effect = RuntimeError("runtime not qualified")
         try:
-            workbench.Initialize()
+            _activate_workbench(workbench, native)
         except RuntimeError as error:
             assert str(error) == "runtime not qualified"
         else:
             raise AssertionError("The Workbench accepted an unqualified runtime")
         gui.addCommand.assert_not_called()
-        assert not workbench.menus
+        assert not native.menus
+        assert not hasattr(workbench, "__Workbench__")
         assert not workbench.GetClassName()
 
         qualify.side_effect = None
         qualify.return_value = qualification
-        workbench.Initialize()
+        _activate_workbench(workbench, native)
         gui.addCommand.assert_called_once()
         name, command = gui.addCommand.call_args.args
         assert name == COMMAND
         assert command.GetResources()["MenuText"] == "Edit Transition"
-        assert workbench.menus == [("TrackTemplate", (COMMAND,))]
+        assert native.menus == [("TrackTemplate", (COMMAND,))]
+        assert native.visible_menus == native.menus
+        assert native.reload_count == 1
         assert workbench.GetClassName() == "Gui::PythonWorkbench"
         assert workbench.qualification is qualification
         assert app.ActiveDocument is None
         assert not command.IsActive()
 
-        workbench.Activated()
         activate.assert_not_called()
         assert not command.IsActive()
         document = SimpleNamespace(Name="EntryExit")
@@ -132,7 +195,11 @@ def validate():
         assert not command.IsActive()
         app.Console.PrintError.assert_not_called()
 
-        workbench.Activated()
+        _activate_workbench(workbench, native)
+        assert native.menus == [("TrackTemplate", (COMMAND,))]
+        assert native.visible_menus == native.menus
+        assert native.reload_count == 1
+        gui.addCommand.assert_called_once()
         activate.side_effect = RuntimeError("No canonical transitions")
         command.Activated()
         app.Console.PrintError.assert_called_once_with(
@@ -140,6 +207,12 @@ def validate():
         )
         status_bar = gui.getMainWindow.return_value.statusBar.return_value
         status_bar.showMessage.assert_called_once()
+
+        gui.addCommand.reset_mock()
+        activate.reset_mock()
+        _validate_menu_setup_failures(
+            type(workbench)(), _NativeWorkbench(), gui, activate,
+        )
 
     print("Development Workbench command boundary checks passed")
 

@@ -103,6 +103,8 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
     MenuText = "TrackTemplate (Development)"
     ToolTip = "Use the TrackTemplate development tools."
     qualification = None
+    _menu_appended = False
+    _menu_ready = False
 
     def Initialize(self):
         """Check installed module origins and qualify the runtime."""
@@ -128,11 +130,19 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
             FreeCAD, qualification
         )
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
-        self.appendMenu("TrackTemplate", [_EDIT_TRANSITION_COMMAND])
         self.qualification = qualification
 
     def Activated(self):
-        """Enable the command when this Workbench becomes active."""
+        """Set up the native menu before enabling the edit command."""
+        if self.qualification is None:
+            return
+        if not self._menu_ready:
+            # FreeCAD binds the native Workbench after Initialize.
+            if not self._menu_appended:
+                self.appendMenu("TrackTemplate", [_EDIT_TRANSITION_COMMAND])
+                self._menu_appended = True
+            self.reloadActive()
+            self._menu_ready = True
         self._transition_editor.enabled = True
 
     def Deactivated(self):
