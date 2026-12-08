@@ -277,6 +277,28 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-1-acceptance-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-1-acceptance-panel"
+    },
+    {
+      "id": "D-P9-040",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "Richard accepts Exit 9B-3 for the turnout software in the test conditions. Phase 9B is Open at 6/6. To close Phase 9B, the owner must give a separate decision.",
+      "authority": "Cool, well I'm, I'm, I can accept some risk  because sometimes you need to, to keep the project moving. So in this instance I've seen enough evidence that the engine works and as we go through the development cycle, if we identify more areas that require more coverage to define and control edge cases, then of course we will create more tests. But right now I'm fine and happy with the tests that we've created and all the coverage. And there is enough evidence to now close this exit",
+      "exclusions": "The remaining checks and production package clearance can occur after Exit 9B-3. Keep the records of the source and the remaining checks. D-P9-019 continues to apply to REA B/C development. If work on the software shows that a check is necessary for a new condition, add a test.\n\nKeep the existing production evidence, licence and provenance requirements, including D-P9-005 for S1. Keep the limits of D-P9-020 and D-P9-038. Keep all risk states and controls. This acceptance applies only to the test conditions. Follow the applicable authority for production clearance, publication, release and Phase 10 opening.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-3-acceptance-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-9b-exit-3-acceptance-panel"
+    },
+    {
+      "id": "D-P9-041",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "Richard completes Phase 9B at 6/6 within the limits of its accepted exits. Phase 10 stays Not started.",
+      "authority": "Okay, let's go for phase 9B closeout",
+      "exclusions": "Keep the limits of all six accepted exits. Keep the records of the remaining REA B/C checks. Keep the production package clearance requirements. Keep all live risk duties and the licence, provenance and release requirements. D-P6-008 stays Deferred — unmet. The owner must give a separate decision to open Phase 10. Follow the applicable authority for production clearance, publication and release.",
+      "evidence": "reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel"
     }
 
   ]

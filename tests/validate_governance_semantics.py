@@ -1968,16 +1968,16 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
                 row, "| Complete — accepted 2026-10-03 |", "| Open |",
             ),
         )),
-        "Only Phase 9B may be open after Phase 9A closeout",
+        "No phase may be open after Phase 9B closeout",
     )
     phase9 = table_row_containing(plan, "| 9B | Core RC chair")
     expect_rejected(
-        "phase8-exit2/phase-9b-reclosed-without-authority",
+        "phase8-exit2/phase-9b-reopened-without-authority",
         lambda: progress._validate_plan_shape(replace_once(
             plan, phase9,
-            replace_once(phase9, "| Open |", "| Not started |"),
+            replace_once(phase9, "Complete — accepted 2026-12-04", "Open"),
         )),
-        "Only Phase 9B may be open after Phase 9A closeout",
+        "No phase may be open after Phase 9B closeout",
     )
 
 
@@ -5005,15 +5005,38 @@ def validate_phase9_closeout_opening_mutations() -> None:
         ("stale-2/6", "2/6 evidenced"),
         ("stale-3/6", "3/6 evidenced"),
         ("stale-4/6", "4/6 evidenced"),
-        ("6/6", "6/6 evidenced"),
+        ("stale-5/6", "5/6 evidenced"),
     ):
         changed = replace_once(plan, row,
-                               replace_once(row, "5/6 evidenced", count))
+                               replace_once(row, "6/6 evidenced", count))
         expect_rejected(
             "phase9-current/wrong-exit-count-" + identity,
             lambda value=changed: progress._validate_plan_shape(value),
-            "Phase 9B must stay Open at five evidenced exits",
+            "Phase 9B must be closed at six evidenced exits",
         )
+
+    phase10 = table_row_containing(plan, "| 10 | Workbench integration")
+    opened = replace_once(
+        plan, phase10, replace_once(phase10, "| Not started |", "| Open |"),
+    )
+    expect_rejected(
+        "phase9b-closeout/phase-10-opened-without-authority",
+        lambda: progress._validate_plan_shape(opened),
+        "No phase may be open after Phase 9B closeout",
+    )
+    closeout = read("reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md")
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    decision = next(
+        record for record in register["decisions"] if record["id"] == "D-P9-041"
+    )
+    changed_authority = replace_once(
+        closeout, f'> {decision["authority"]}', "> Open Phase 10.",
+    )
+    expect_rejected(
+        "phase9b-closeout/owner-authority-widened",
+        lambda: progress._validate_phase9b_closeout(changed_authority, decision),
+        "D-P9-041 exact owner authority or panel route drifted",
+    )
 
 
 def validate_core_dependency_policy_mutations():
@@ -5126,7 +5149,7 @@ def validate_phase9b_exit5_admission_mutations() -> None:
     )
     exits = progress._section(current, "Phase 9B exit conditions")
     for name, before, after in (
-        ("wrong-second-exit", "Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6",
+        ("wrong-second-exit", "All six exits are Evidenced and owner-accepted within their recorded limits",
          "Exits 9B-1, 9B-2, 9B-3, 9B-4 and 9B-6"),
         ("wrong-date", "accepts Exit 9B-5 on 2026-10-13",
          "accepts Exit 9B-5 on 2026-10-11"),
@@ -5347,11 +5370,11 @@ def validate_phase9b_exit2_admission_mutations() -> None:
     )
     exits = progress._section(current, "Phase 9B exit conditions")
     for name, before, after in (
-        ("wrong-exit", "Exits 9B-1, 9B-2, 9B-4, 9B-5 and 9B-6",
+        ("wrong-exit", "All six exits are Evidenced and owner-accepted within their recorded limits",
          "Exits 9B-1, 9B-3, 9B-4, 9B-5 and 9B-6"),
         ("wrong-date", "2026-10-11", "2026-10-09"),
-        ("extra-exits", "Exit 9B-3 stays Pending",
-         "Exit 9B-3 is accepted"),
+        ("unbounded-closeout", "owner-accepted within their recorded limits",
+         "owner-accepted for all production"),
     ):
         changed = replace_once(current, exits,
                                replace_once(exits, before, after))
@@ -5362,8 +5385,8 @@ def validate_phase9b_exit2_admission_mutations() -> None:
         )
     view = progress._section(current, "Current owner view")
     changed = replace_once(current, view, replace_once(
-        view, "Exit 9B-3 stays Pending",
-        "Exit 9B-3 is accepted",
+        view, "owner-accepted within their recorded limits",
+        "owner-accepted for all production",
     ))
     expect_rejected(
         "phase9b-exit2/evidence-owner-view-widened",
@@ -5641,7 +5664,7 @@ def validate_phase9_exit3_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit3/accepted-closeout-reopened",
         lambda: progress._validate_plan_shape(closed),
-        "Only Phase 9B may be open after Phase 9A closeout",
+        "No phase may be open after Phase 9B closeout",
     )
     validation = read("reference/VALIDATION.md")
     paragraph = paragraph_containing(
@@ -5978,12 +6001,13 @@ def validate_phase9_exit1_admission_mutations() -> None:
     )
     phase9b = table_row_containing(plan, "| 9B | Core RC chair")
     opened = replace_once(
-        plan, phase9b, replace_once(phase9b, "Open", "Not started"),
+        plan, phase9b,
+        replace_once(phase9b, "Complete — accepted 2026-12-04", "Open"),
     )
     expect_rejected(
-        "phase9-exit1/phase9b-reclosed",
+        "phase9-exit1/phase9b-reopened",
         lambda: progress._validate_plan_shape(opened),
-        "Only Phase 9B may be open after Phase 9A closeout",
+        "No phase may be open after Phase 9B closeout",
     )
     document = json.loads(read(
         "reference/history/phase-closeouts/PHASE9A_GATE_DECISIONS.json"
@@ -6282,7 +6306,7 @@ def validate_project_plan_mutations() -> None:
                 "| Open |",
             ),
         )),
-        "Only Phase 9B may be open after Phase 9A closeout",
+        "No phase may be open after Phase 9B closeout",
     )
 
     exit2_row = table_row_containing(
@@ -6756,26 +6780,23 @@ def validate_documentation_profile_mutations() -> None:
             "Physical fit, production and rights clearance are not accepted",
         ),
         (
-            "phase9b-exits-accepted", "| Current state |",
-            "Exit 9B-3 stays Pending",
-            "Exit 9B-3 is accepted",
-            "Phase 9B is Open at 5/6",
+            "phase9b-exits-widened", "| Current state |",
+            "owner-accepted within their recorded limits",
+            "owner-accepted for all production",
+            progress.PHASE9B_CURRENT_STATUS,
         ),
         (
             "source-qualification-waived", "| Next action |",
-            "Keep each new B/C combination Pending until the necessary evidence "
-            "has PASS results",
+            "Keep the record of the remaining checks under [D-P9-019](current/PHASE_EVIDENCE.md"
+            "#rea-bc-scope-panel)",
             "Treat every new B/C combination as qualified without evidence",
-            "Keep each new B/C combination Pending until the necessary evidence "
-            "has PASS results",
+            "Keep the record of the remaining checks under D-P9-019",
         ),
         (
             "stop-boundary-waived", "| Next action |",
-            "Make and validate the Templot chairs through the TrackTemplate "
-            "path that the project uses",
+            "If work on the software shows that a check is necessary for a new condition, add a test",
             "Begin another outcome without owner authority",
-            "Make and validate the Templot chairs through the TrackTemplate "
-            "path that the project uses",
+            "If work on the software shows that a check is necessary for a new condition, add a test",
         ),
     )
     for name, field, original, replacement, diagnostic in closeout_cases:
