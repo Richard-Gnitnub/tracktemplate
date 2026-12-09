@@ -1,4 +1,4 @@
-"""Check that internal Addon staging uses only the pinned Git tree."""
+"""Check Addon staging and metadata against the pinned Git tree."""
 
 from hashlib import sha256
 import json
@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +38,51 @@ def reject(repository, commit, target, error_type):
     raise AssertionError(f"Build unexpectedly succeeded for {target}")
 
 
+def validate_package(repository, commit, root, development_manifest):
+    """Check versioned payload scope, layout, and compatibility metadata."""
+    destination = root / "package"
+    manifest = builder.build_addon(repository, commit, destination, package=True)
+    actual_sources = {name: entry["source"] for name, entry in manifest["files"].items()}
+    expected_sources = {
+        **{name: entry["source"] for name, entry in development_manifest["files"].items()},
+        **{name: source for source, name in builder.PACKAGE_FILES.items()},
+    }
+    assert actual_sources == expected_sources
+    for name, entry in development_manifest["files"].items():
+        assert manifest["files"][name] == entry
+    for source, name in builder.PACKAGE_FILES.items():
+        payload = (ROOT / source).read_bytes()
+        assert (destination / name).read_bytes() == payload
+        assert manifest["files"][name]["sha256"] == sha256(payload).hexdigest()
+
+    namespace = {"": "https://wiki.freecad.org/Package_Metadata"}
+    metadata = ElementTree.parse(destination / "package.xml").getroot()
+    assert metadata.tag == f"{{{namespace['']}}}package"
+    assert metadata.attrib == {"format": "1"}
+    for tag in ("name", "version", "date", "description", "maintainer"):
+        assert metadata.findtext(tag, namespaces=namespace).strip()
+    assert metadata.findtext("license", namespaces=namespace) == "GPL-3.0-or-later"
+    assert metadata.find("license", namespace).get("file") == "LICENSE"
+    icon_name = metadata.findtext("icon", namespaces=namespace)
+    assert (destination / icon_name).is_file()
+    assert metadata.findtext("content/workbench/icon", namespaces=namespace) == icon_name
+
+    contract_source = ROOT / "reference/contracts/phase1-compatibility.json"
+    profiles = json.loads(contract_source.read_text())["runtime_baseline"]["qualified_profiles"]
+    target = next(profile for profile in profiles if profile["profile_id"] == (
+        "linux-x86_64-flatpak-freecad-1.1.4-py3.13.15-qt6.11.2-coin4.0.10"
+    ))["exact_match"]
+    assert metadata.findtext("freecadmin", namespaces=namespace) == ".".join(
+        map(str, target["freecad.version_info"])
+    ) == metadata.findtext("freecadmax", namespaces=namespace)
+    assert metadata.findtext("pythonmin", namespaces=namespace) == ".".join(
+        map(str, target["python.version_info"][:2])
+    )
+    loader = ROOT / builder.ENTRY_ROOT / "freecad/tracktemplate_dev/init_gui.py"
+    class_name = metadata.findtext("content/workbench/classname", namespaces=namespace)
+    assert f"FreeCADGui.addWorkbench({class_name}())" in loader.read_text()
+
+
 def validate():
     """Check copied bytes, manifest scope and fail-closed staging."""
     with TemporaryDirectory() as workspace:
@@ -46,6 +92,7 @@ def validate():
         git(repository, "init", "-q", "--template=", "--object-format=sha1")
         payloads = {
             **{path: path.encode() for path in builder.REQUIRED_FILES},
+            **{path: (ROOT / path).read_bytes() for path in builder.PACKAGE_FILES},
             "tracktemplate/__init__.py": b'"""Fixture package."""\n',
             "tracktemplate/bootstrap.py": b"VERSION = 1\n",
             "test-only.FCMacro": b"outside the Addon",
@@ -85,6 +132,7 @@ def validate():
                 "bytes": len(payload),
                 "sha256": sha256(payload).hexdigest(),
             }
+        validate_package(repository, commit, root, manifest)
         reject(repository, commit, target, FileExistsError)
         staged_bootstrap = target / "tracktemplate/bootstrap.py"
         assert staged_bootstrap.read_bytes() == b"VERSION = 1\n"
@@ -117,7 +165,7 @@ def validate():
         link_commit = git(repository, "rev-parse", "HEAD").decode().strip()
         reject(repository, link_commit, absent, ValueError)
         assert not absent.exists()
-    print("Internal Addon exact Git source and staging checks passed")
+    print("Addon exact Git source, staging and package metadata checks passed")
 
 
 if __name__ == "__main__":

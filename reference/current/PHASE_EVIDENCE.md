@@ -178,6 +178,33 @@ For [phase exit 10-3](#phase-10-exit-conditions), this result gives evidence
 of one FreeCAD start with the replacement Addon and one `openDocument`
 operation.
 
+## Addon files for installation
+
+With `--package`, the tool adds `package.xml`, `TrackTemplate.svg`, and
+`NOTICE.md` to the development Addon files. The tool uses the file data
+from one Git commit. The test in standalone Python compared the two sets
+of Addon files. The test compared the values of `freecadmin`, `freecadmax`,
+and `pythonmin` with the [runtime contract](../contracts/phase1-compatibility.json).
+
+The two tests in FreeCAD will use different directories for FreeCAD user
+data. The first test will put the Addon in `Mod/tracktemplate_dev`.
+The second test will use [`AddonInstaller.run`](https://github.com/FreeCAD/AddonManager/blob/937b6877239dc78ef59eeefe8099e5f14243eda1/addonmanager_installer.py)
+from Addon Manager with `InstallationMethod.GIT` and a local Git repository.
+
+Each test will start with a test Addon. Its version number will be less
+than the version number of the replacement. Each test will select the
+Workbench before and after it installs the replacement. After installation,
+each test will use `openDocument` with a file that has the same data as
+`edited-transition.FCStd`. Each test will compare the transition identity
+and length with the [`Edit Transition` result](#edit-transition-in-the-workbench)
+for the 360 mm transition.
+
+The tests in FreeCAD must use the qualified host profile
+`linux-x86_64-flatpak-freecad-1.1.4-py3.13.15-qt6.11.2-coin4.0.10`.
+FreeCAD for this profile was not available on the test host. The two
+FreeCAD tests have no result. [Phase exit 10-3](#phase-10-exit-conditions)
+is `Pending`.
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only

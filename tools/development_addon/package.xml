@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>TrackTemplate</name>
+  <version>0.1.0</version>
+  <date>2026-12-04</date>
+  <description>Parametric model railway track templates in FreeCAD.</description>
+  <maintainer email="190372854+Richard-Gnitnub@users.noreply.github.com">Richard-Gnitnub</maintainer>
+  <license file="LICENSE">GPL-3.0-or-later</license>
+  <url type="website">https://github.com/Richard-Gnitnub/tracktemplate</url>
+  <url type="bugtracker">https://github.com/Richard-Gnitnub/tracktemplate/issues</url>
+  <icon>TrackTemplate.svg</icon>
+  <freecadmin>1.1.4</freecadmin>
+  <freecadmax>1.1.4</freecadmax>
+  <pythonmin>3.13</pythonmin>
+  <content>
+    <workbench>
+      <name>TrackTemplate (Development)</name>
+      <classname>TrackTemplateDevelopmentWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <icon>TrackTemplate.svg</icon>
+    </workbench>
+  </content>
+</package>
