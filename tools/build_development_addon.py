@@ -1,4 +1,4 @@
-"""Stage the internal startup Addon from one exact local Git commit."""
+"""Stage the TrackTemplate Addon from one exact local Git commit."""
 
 import argparse
 from contextlib import ExitStack
@@ -22,6 +22,11 @@ REQUIRED_FILES = {
         "reference/contracts/phase1-compatibility.json",
     **{f"{ENTRY_ROOT}/{name}": name for name in ENTRY_FILES},
 }
+PACKAGE_FILES = {
+    f"{ENTRY_ROOT}/package.xml": "package.xml",
+    f"{ENTRY_ROOT}/TrackTemplate.svg": "TrackTemplate.svg",
+    "NOTICE.md": "NOTICE.md",
+}
 MANIFEST_NAME = "development-addon-manifest.json"
 
 
@@ -34,7 +39,7 @@ def _git(repository, *arguments):
     ).stdout
 
 
-def _source_files(repository, commit):
+def _source_files(repository, commit, required_files):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Use the full lowercase Git commit ID.")
     if _git(repository, "cat-file", "-t", commit) != b"commit\n":
@@ -42,7 +47,7 @@ def _source_files(repository, commit):
     entries = _git(
         repository,
         "ls-tree", "--full-tree", "-r", "-z", commit, "--",
-        "tracktemplate", *REQUIRED_FILES,
+        "tracktemplate", *required_files,
     )
     selected = {}
     for entry in entries.split(b"\0"):
@@ -62,14 +67,14 @@ def _source_files(repository, commit):
             or "\\" in source
         ):
             raise ValueError(f"The Addon source path is invalid: {source}")
-        if source in REQUIRED_FILES:
-            name = REQUIRED_FILES[source]
+        if source in required_files:
+            name = required_files[source]
         elif path.parts[0] == "tracktemplate" and path.suffix == ".py":
             name = source
         else:
             raise ValueError(f"Source path is outside Addon scope: {source}")
         selected[name] = (source, object_id)
-    required = {*REQUIRED_FILES.values(), "tracktemplate/__init__.py",
+    required = {*required_files.values(), "tracktemplate/__init__.py",
                 "tracktemplate/bootstrap.py"}
     missing = sorted(required - selected.keys())
     if missing:
@@ -83,12 +88,13 @@ def _write_new(path, payload, rollback):
         stream.write(payload)
 
 
-def build_addon(repository, commit, destination):
+def build_addon(repository, commit, destination, *, package=False):
     """Create a new Addon directory and return its file manifest."""
     destination = Path(destination).absolute()
     if destination.parent.resolve(strict=True) != destination.parent:
         raise ValueError("Use an existing Addon parent without symlinks.")
-    selected = _source_files(repository, commit)
+    required_files = {**REQUIRED_FILES, **PACKAGE_FILES} if package else REQUIRED_FILES
+    selected = _source_files(repository, commit, required_files)
     payloads = {}
     manifest = {"schema_version": 1, "source_commit": commit, "files": {}}
     directories = set()
@@ -126,9 +132,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commit")
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--package", action="store_true",
+                        help="include versioned FreeCAD metadata and notices")
     args = parser.parse_args()
     try:
-        build_addon(ROOT, args.commit, args.destination)
+        build_addon(ROOT, args.commit, args.destination, package=args.package)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     print(args.destination / MANIFEST_NAME)
