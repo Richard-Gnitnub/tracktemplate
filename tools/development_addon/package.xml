@@ -10,7 +10,6 @@
   <url type="bugtracker">https://github.com/Richard-Gnitnub/tracktemplate/issues</url>
   <icon>TrackTemplate.svg</icon>
   <freecadmin>1.1.4</freecadmin>
-  <freecadmax>1.1.4</freecadmax>
   <pythonmin>3.13</pythonmin>
   <content>
     <workbench>
