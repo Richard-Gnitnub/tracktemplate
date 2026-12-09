@@ -6,6 +6,9 @@ from pathlib import Path
 import FreeCADGui
 
 
+_EDIT_TRANSITION_COMMAND = "TrackTemplate_EditTransition"
+
+
 def _require_installed_module(name, expected):
     spec = find_spec(name)
     origin = spec.origin if spec else None
@@ -16,12 +19,92 @@ def _require_installed_module(name, expected):
         )
 
 
+class _EditTransitionCommand:
+    """Open one transient editor for the active transition document."""
+
+    def __init__(self, app, qualification):
+        self._app = app
+        self._qualification = qualification
+        self._lifecycle = None
+        self._document_name = None
+        self.enabled = False
+
+    def GetResources(self):
+        """Label the explicit edit action in the Workbench menu."""
+        return {
+            "MenuText": "Edit Transition",
+            "ToolTip": "Edit an Entry or Exit transition in the active document.",
+            "CmdType": "AlterDoc",
+        }
+
+    def IsActive(self):
+        """Require this Workbench and an active document."""
+        return self.enabled and self._app.ActiveDocument is not None
+
+    def Activated(self):
+        """Show the existing editor or attach it on first use."""
+        if not self.IsActive():
+            return
+        from PySide6.QtCore import Qt
+
+        from tracktemplate.freecad_composition import activate_transition_editing
+
+        document = self._app.ActiveDocument
+        document_name = str(document.Name)
+        try:
+            if (
+                self._lifecycle is not None
+                and self._lifecycle.active
+                and self._document_name == document_name
+            ):
+                self._lifecycle.show_editor()
+                return
+            self._deactivate()
+            self._document_name = document_name
+            self._lifecycle = activate_transition_editing(
+                self._qualification, document, follow_gui=True
+            )
+            editor = self._lifecycle.show_editor()
+            editor.dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            editor.dialog.finished.connect(self._dialog_finished)
+        except (RuntimeError, TypeError, ValueError) as error:
+            self._report(error)
+            if self._lifecycle is None:
+                self._lifecycle = getattr(error, "recovery_lifecycle", None)
+            elif self._lifecycle.active:
+                self.retire()
+
+    def _dialog_finished(self, _result):
+        if self._lifecycle is not None and self._lifecycle.active:
+            self.retire()
+
+    def _deactivate(self):
+        if self._lifecycle is not None:
+            self._lifecycle.deactivate()
+            self._lifecycle = None
+            self._document_name = None
+
+    def retire(self):
+        """Release the editor or retain its recovery state on failure."""
+        try:
+            self._deactivate()
+        except RuntimeError as error:
+            self._report(error)
+
+    def _report(self, error):
+        message = f"TrackTemplate Edit Transition: {error}"
+        self._app.Console.PrintError(message + "\n")
+        FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
+
+
 class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
-    """Qualify the installed modular package when FreeCAD selects it."""
+    """Expose the installed modular package through the Workbench."""
 
     MenuText = "TrackTemplate (Development)"
-    ToolTip = "Check TrackTemplate development startup."
+    ToolTip = "Use the TrackTemplate development tools."
     qualification = None
+    _menu_appended = False
+    _menu_ready = False
 
     def Initialize(self):
         """Check installed module origins and qualify the runtime."""
@@ -32,10 +115,40 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         _require_installed_module(
             "tracktemplate.bootstrap", package / "bootstrap.py",
         )
+        _require_installed_module(
+            "tracktemplate.freecad_composition",
+            package / "freecad_composition.py",
+        )
         from tracktemplate.bootstrap import require_qualified_runtime
 
         contract = addon_root / "reference/contracts/phase1-compatibility.json"
-        self.qualification = require_qualified_runtime(contract)
+        qualification = require_qualified_runtime(contract)
+
+        import FreeCAD
+
+        self._transition_editor = _EditTransitionCommand(
+            FreeCAD, qualification
+        )
+        FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
+        self.qualification = qualification
+
+    def Activated(self):
+        """Set up the native menu before enabling the edit command."""
+        if self.qualification is None:
+            return
+        if not self._menu_ready:
+            # FreeCAD binds the native Workbench after Initialize.
+            if not self._menu_appended:
+                self.appendMenu("TrackTemplate", [_EDIT_TRANSITION_COMMAND])
+                self._menu_appended = True
+            self.reloadActive()
+            self._menu_ready = True
+        self._transition_editor.enabled = True
+
+    def Deactivated(self):
+        """Disable the command and retire its transient editor."""
+        self._transition_editor.enabled = False
+        self._transition_editor.retire()
 
     def GetClassName(self):
         """Expose the FreeCAD Workbench type after runtime qualification."""

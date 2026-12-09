@@ -5,6 +5,7 @@ import ast
 import pathlib
 import sys
 import types
+from unittest.mock import patch
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -20,6 +21,7 @@ from tests.validate_phase5_transition_coin_viewprovider import (  # noqa: E402
 from tracktemplate.presentation import (  # noqa: E402
     transition_coin_viewprovider as viewprovider,
 )
+from tracktemplate import freecad_composition  # noqa: E402
 from tracktemplate.ui import transition_editing_lifecycle as lifecycle  # noqa: E402
 
 
@@ -105,25 +107,11 @@ class _ObserverSelection:
         self.clear_calls.append(tuple(args))
 
 
-def _macro_activation_fixture(
+def _activation_fixture(
     *,
     add_failure=False,
     remove_failures=0,
 ):
-    macro_path = ROOT / "TrackTemplate.FCMacro"
-    tree = ast.parse(
-        macro_path.read_text(encoding="utf-8"),
-        filename=str(macro_path),
-    )
-    activation_node = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "activate_transition_editing"
-    )
-    isolated_tree = ast.Module(body=[activation_node], type_ignores=[])
-    ast.fix_missing_locations(isolated_tree)
-
     document = types.SimpleNamespace(Name="LifecycleTarget")
     intent = types.SimpleNamespace(
         transition_id=TRANSITION_IDS[0],
@@ -136,15 +124,12 @@ def _macro_activation_fixture(
         add_failure=add_failure,
         remove_failures=remove_failures,
     )
+    gui_observer = _ObserverApp(document)
     gui = types.SimpleNamespace(
         Selection=selection,
         getMainWindow=lambda: None,
-    )
-    api = types.SimpleNamespace(
-        TransitionPreviewSpecification=lambda **_kwargs: object(),
-    )
-    bootstrap = types.SimpleNamespace(
-        require_qualified_runtime=lambda _path: object(),
+        addDocumentObserver=gui_observer.addDocumentObserver,
+        removeDocumentObserver=gui_observer.removeDocumentObserver,
     )
     adapter = types.SimpleNamespace(
         FREECAD_STATE_JSON_PROPERTY="TransitionStateJson",
@@ -170,8 +155,8 @@ def _macro_activation_fixture(
     modules = {
         "FreeCAD": app,
         "FreeCADGui": gui,
-        "pivy.coin": object(),
-        "PySide6.QtWidgets": object(),
+        "pivy": types.SimpleNamespace(coin=object()),
+        "PySide6": types.SimpleNamespace(QtWidgets=object()),
         "tracktemplate.adapters.freecad.transition_state": adapter,
         "tracktemplate.presentation.transition_coin_attachment": (
             attachment_module
@@ -180,20 +165,14 @@ def _macro_activation_fixture(
         "tracktemplate.ui.transition_parameter_editor": editor,
         "tracktemplate.ui.transition_editing_lifecycle": lifecycle,
     }
-    namespace = {
-        "_launcher_root": lambda: ROOT,
-        "_load_foundation": lambda _root: (api, bootstrap),
-        "importlib": types.SimpleNamespace(
-            import_module=lambda name: modules[name]
-        ),
-    }
-    exec(compile(isolated_tree, str(macro_path), "exec"), namespace)
-    return (
-        namespace["activate_transition_editing"],
-        document,
-        app,
-        selection,
-    )
+
+    def activate(target, **kwargs):
+        with patch.dict(sys.modules, modules):
+            return freecad_composition.activate_transition_editing(
+                object(), target, **kwargs
+            )
+
+    return activate, document, app, selection, gui_observer
 
 
 def _expect_lifecycle_error(action, code):
@@ -370,8 +349,8 @@ def _validate_cleanup_retry_and_failed_activation():
     assert unavailable.state == "retired"
 
 
-def _validate_macro_observer_cleanup_boundaries():
-    activate, document, app, selection = _macro_activation_fixture(
+def _validate_observer_cleanup_boundaries():
+    activate, document, app, selection, _gui = _activation_fixture(
         remove_failures=1,
     )
     active = activate(document)
@@ -390,7 +369,7 @@ def _validate_macro_observer_cleanup_boundaries():
     assert app.remove_calls == [observer, observer]
     assert selection.clear_calls == [(document.Name,)]
 
-    activate, document, app, selection = _macro_activation_fixture()
+    activate, document, app, selection, _gui = _activation_fixture()
     sibling = types.SimpleNamespace(Name="LifecycleSibling")
     selection_by_document = {
         document.Name: ["target-selection"],
@@ -410,7 +389,7 @@ def _validate_macro_observer_cleanup_boundaries():
     assert selection_by_document[document.Name] == []
     assert selection_by_document[sibling.Name] == ["sibling-selection"]
 
-    activate, document, app, _selection = _macro_activation_fixture(
+    activate, document, app, _selection, _gui = _activation_fixture(
         add_failure=True,
         remove_failures=1,
     )
@@ -434,6 +413,31 @@ def _validate_macro_observer_cleanup_boundaries():
     assert recovery.state == "retired"
     assert app.remove_calls == [observer, observer]
     assert app.observers == []
+
+
+def _validate_addon_observer_cleanup():
+    activate, document, app, selection, gui = _activation_fixture()
+    target_view = types.SimpleNamespace(Document=document)
+    sibling_view = types.SimpleNamespace(
+        Document=types.SimpleNamespace(Name="LifecycleSibling")
+    )
+    active = activate(document, follow_gui=True)
+    observer = gui.observers[0]
+    observer.slotActivateDocument(target_view)
+    observer.slotDeletedDocument(sibling_view)
+    app.observers[0].slotStartSaveDocument(sibling_view.Document, "other.FCStd")
+    assert active.active
+    observer.slotActivateDocument(sibling_view)
+    assert active.state == "retired"
+    assert not gui.observers
+    assert not app.observers
+
+    active = activate(document, follow_gui=True)
+    gui.observers[0].slotDeletedDocument(target_view)
+    assert active.state == "retired"
+    assert not gui.observers
+    assert not app.observers
+    assert selection.clear_calls == [(document.Name,), (document.Name,)]
 
 
 def _validate_residual_node_confinement():
@@ -485,6 +489,9 @@ def _validate_structure_and_explicit_route():
     assert module["imports"] == [
         "tracktemplate.ui.transition_parameter_editor",
     ]
+    assert modules["tracktemplate.freecad_composition"]["layer"] == (
+        "composition"
+    )
     assert lifecycle.TRANSITION_EDITING_LIFECYCLE_ID.endswith(".v1")
 
     macro_path = ROOT / "TrackTemplate.FCMacro"
@@ -496,15 +503,19 @@ def _validate_structure_and_explicit_route():
         if isinstance(node, ast.FunctionDef)
     }
     assert "activate_transition_editing" in functions
-    assert "tracktemplate.ui.transition_editing_lifecycle" in macro_source
+    assert "from tracktemplate.freecad_composition import" in macro_source
+    composition_source = pathlib.Path(freecad_composition.__file__).read_text(
+        encoding="utf-8",
+    )
+    assert "tracktemplate.ui.transition_editing_lifecycle" in composition_source
     assert "tracktemplate.presentation.transition_coin_attachment" in (
-        macro_source
+        composition_source
     )
     assert macro_source.rstrip().endswith("FOUNDATION_RESULT = run_macro()")
     assert macro_source.count("activate_transition_editing(") == 1
-    assert "slotStartSaveDocument" in macro_source
-    assert "addDocumentObserver" in macro_source
-    assert "removeDocumentObserver" in macro_source
+    assert "slotStartSaveDocument" in composition_source
+    assert "addDocumentObserver" in composition_source
+    assert "removeDocumentObserver" in composition_source
 
     api_source = (ROOT / "tracktemplate" / "api.py").read_text(
         encoding="utf-8"
@@ -548,7 +559,8 @@ def _validate_structure_and_explicit_route():
 def validate():
     _validate_explicit_once_only_lifecycle()
     _validate_cleanup_retry_and_failed_activation()
-    _validate_macro_observer_cleanup_boundaries()
+    _validate_observer_cleanup_boundaries()
+    _validate_addon_observer_cleanup()
     _validate_residual_node_confinement()
     _validate_structure_and_explicit_route()
     print("Phase 5 transition-editing lifecycle validation passed")

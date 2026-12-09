@@ -961,8 +961,12 @@ def _validate_structure_and_controls():
     launcher_source = (ROOT / "TrackTemplate.FCMacro").read_text(
         encoding="utf-8"
     )
+    assert "from tracktemplate.freecad_composition import" in launcher_source
+    composition_source = (
+        ROOT / "tracktemplate" / "freecad_composition.py"
+    ).read_text(encoding="utf-8")
     assert "tracktemplate.presentation.transition_coin_attachment" in (
-        launcher_source
+        composition_source
     )
     assert launcher_source.count("activate_transition_editing(") == 1
     for relative, expected in SOURCE_HASHES.items():

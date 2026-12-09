@@ -403,7 +403,13 @@ def _validate_structure_and_disabled_route():
     launcher_source = (ROOT / "TrackTemplate.FCMacro").read_text(
         encoding="utf-8"
     )
-    assert "tracktemplate.presentation.transition_coin" in launcher_source
+    assert "from tracktemplate.freecad_composition import" in launcher_source
+    composition_source = (
+        ROOT / "tracktemplate" / "freecad_composition.py"
+    ).read_text(encoding="utf-8")
+    assert "from tracktemplate.presentation.transition_coin import" in (
+        composition_source
+    )
     assert launcher_source.count("activate_transition_editing(") == 1
     assert launcher_source.rstrip().endswith("FOUNDATION_RESULT = run_macro()")
 

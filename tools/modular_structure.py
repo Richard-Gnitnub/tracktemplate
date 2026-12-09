@@ -36,6 +36,8 @@ def _layer(module):
         return "api"
     if module == PACKAGE_NAME + ".bootstrap":
         return "bootstrap"
+    if module == PACKAGE_NAME + ".freecad_composition":
+        return "composition"
     if module.startswith(PACKAGE_NAME + ".adapters"):
         return "adapter"
     if module.startswith(PACKAGE_NAME + ".application"):
@@ -187,6 +189,7 @@ def _edge_allowed(source_layer, target_layer):
         "ui": {"ui", "application", "domain"},
         "api": {"package", "application", "domain", "presentation"},
         "bootstrap": {"package", "api"},
+        "composition": {"adapter", "presentation", "ui"},
         "compatibility": {
             "package",
             "api",
