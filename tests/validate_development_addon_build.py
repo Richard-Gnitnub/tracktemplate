@@ -74,7 +74,9 @@ def validate_package(repository, commit, root, development_manifest):
     ))["exact_match"]
     assert metadata.findtext("freecadmin", namespaces=namespace) == ".".join(
         map(str, target["freecad.version_info"])
-    ) == metadata.findtext("freecadmax", namespaces=namespace)
+    )
+    # FreeCAD compares its build revision as well as the release number.
+    assert metadata.find("freecadmax", namespace) is None
     assert metadata.findtext("pythonmin", namespaces=namespace) == ".".join(
         map(str, target["python.version_info"][:2])
     )

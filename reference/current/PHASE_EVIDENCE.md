@@ -205,6 +205,30 @@ FreeCAD for this profile was not available on the test host. The two
 FreeCAD tests have no result. [Phase exit 10-3](#phase-10-exit-conditions)
 is `Pending`.
 
+## Addon version check in FreeCAD
+
+The first start in the local installation test gave a FAIL result. The
+project owner gave approval for one test sequence with the installed FreeCAD 1.1.4.
+FreeCAD compared the maximum version `1.1.4` in `package.xml` with its version
+`1.1.4 R45039`. The Workbench was not available because the FreeCAD version
+was more than the maximum value. The test sequence stopped after the first
+start.
+
+The independent review included cleanup and the SHA-256 hashes of the two
+`edited-transition.FCStd` files. Each file had the same hash before and after
+the test. The review included off-device preservation. The review receipt
+has SHA-256
+`459076c39729609c8387f2dc26d97c264a5be0a295bb535682bb65086ae6ab69`.
+
+The change removes `freecadmax` from `package.xml`. The `freecadmin` value is
+`1.1.4`. The Workbench compares the host profile data with the data in the
+[runtime contract](../contracts/phase1-compatibility.json).
+
+The tests used the FreeCAD and Addon Manager version checks without a
+FreeCAD start. The two checks accepted the new `package.xml`
+for `1.1.4 R45039`. The FreeCAD installation tests for the changed Addon
+have no result. [Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
