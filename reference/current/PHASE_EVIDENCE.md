@@ -113,6 +113,33 @@ preservation. The review receipt has SHA-256
 For [phase exit 10-3](#phase-10-exit-conditions), this result gives evidence
 of one `Edit Transition` workflow with `saveAs` and `openDocument`.
 
+## Addon file test in standalone Python
+
+The test used standalone Python and a new directory for FreeCAD user data.
+The first Addon had 144 files from Git commit
+`a259cb506cd168f821deacaca15bc1b13138262a`. The second Addon had 145 files
+from Git commit `040e29f22c85a0339de18d85910c1ef1ceace74d`.
+The 145 files had the same data as the Git files for the
+[`Edit Transition` test](#edit-transition-in-the-workbench).
+
+The test put the first Addon in the `Mod` directory. The test replaced
+the first Addon with the second Addon. Then the test put the first Addon
+in `Mod` again. The test compared the file data with data from Git at each
+of these steps. The project keeps the two Addons.
+
+The test used two files with the same data as their sources. The sources
+were the local `user.cfg` for the Workbench selection test and
+`edited-transition.FCStd` from the `Edit Transition` test.
+The `edited-transition.FCStd` file contains the 360 mm transition.
+The test compared the SHA-256 hashes of the two files at the three steps.
+The hash of each file was the same at all three steps.
+
+The independent review gave a PASS result for the file operations
+and included off-device preservation. The review receipt has SHA-256
+`246f365192b2866e3ebffef2abb406611042c08e78cafdb57d533a39d3860a30`.
+A FreeCAD test of the replacement Addon is necessary for
+[phase exit 10-3](#phase-10-exit-conditions).
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
