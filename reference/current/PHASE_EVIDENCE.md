@@ -229,6 +229,34 @@ FreeCAD start. The two checks accepted the new `package.xml`
 for `1.1.4 R45039`. The FreeCAD installation tests for the changed Addon
 have no result. [Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
 
+## First start after the Addon version repair
+
+The project owner gave approval for one test sequence on FreeCAD
+`1.1.4 R45039` with one FreeCAD process at a time. The memory limit was
+4 GiB. The time limit for the sequence was 5 min. The test used the Addon
+files from Git commit `e597a7f50d30cd09b207883e412293f6a3531ab2`.
+The Addon version for the first start was `0.0.1`.
+
+The first FreeCAD start gave a PASS result. The test started in the
+`Part Design` Workbench and selected `TrackTemplate (Development)` one time.
+The test found the `Edit Transition` command and examined the paths of
+the Python files in use. The values of `AutoloadModule` and `LastModule`
+agreed with the initial values.
+
+The sequence gave a FAIL result before the second start. The test tried
+to move the Addon to the `rollback` directory. The file mode of the Addon
+directory prevented the move. The test result included `PermissionError`.
+A test without a FreeCAD start gave the same result with the same file modes.
+The sequence stopped before the Addon update, the Addon Manager tests,
+and the `openDocument` operations.
+
+The independent review included cleanup and the SHA-256 hashes of the
+two `edited-transition.FCStd` files for the 360 mm transition. Each file
+had the same hash before and after the test. The review included
+off-device preservation of 23 files. The review receipt has SHA-256
+`5b73fea6ef4d16cdb48915dc0944f083d69744815b6120e7b57a6cbaae53ab75`.
+[Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
