@@ -140,6 +140,44 @@ and included off-device preservation. The review receipt has SHA-256
 A FreeCAD test of the replacement Addon is necessary for
 [phase exit 10-3](#phase-10-exit-conditions).
 
+## Test of the replacement Addon in FreeCAD
+
+One local FreeCAD test gave a PASS result after the test replaced the
+Addon in the `Mod` directory. The test used the two Git commits from the
+[standalone Python test](#addon-file-test-in-standalone-python).
+The replacement Addon used files from Git commit
+`040e29f22c85a0339de18d85910c1ef1ceace74d`.
+
+The test used a different compatibility input for the installation.
+The project owner gave approval to use the host profile for this test only.
+The memory limit was 4 GiB. The time limit was 5 min.
+
+FreeCAD started in `PartDesignWorkbench`. The initial `user.cfg` used the
+same data as the file for the Workbench selection test. The values of
+`AutoloadModule` and `LastModule` agreed with the initial values before
+selection, after `closeDocument`, and after FreeCAD stopped. The data in
+`user.cfg` changed when FreeCAD stopped.
+
+The test selected `TrackTemplate (Development)`. The test compared
+145 installed Addon files with the data in `development-addon-manifest.json`.
+The test examined the paths of the Python files that FreeCAD used for the
+Addon. The test found the `Edit Transition` command.
+
+The test used `openDocument` one time with a new `edited-transition.FCStd`
+file. This file had the same data as the file from the
+[`Edit Transition` test](#edit-transition-in-the-workbench).
+The `Exit` transition had the same identity and a length of 360 mm.
+The test used `closeDocument`. The SHA-256 of the file stayed the same.
+The test kept the first Addon from the standalone Python test in a
+different directory from `Mod`.
+
+The independent review included the result, cleanup, and off-device
+preservation. The review receipt has SHA-256
+`ac717b34353c345949f580c44331ffe96702999e29f0722a154bf8def9df98bc`.
+For [phase exit 10-3](#phase-10-exit-conditions), this result gives evidence
+of one FreeCAD start with the replacement Addon and one `openDocument`
+operation.
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
