@@ -88,11 +88,30 @@ with `addCommand`, `show_editor`, and `deactivate`. The
 [Phase 5 evidence](../history/phase-closeouts/PHASE5_CLOSEOUT.md#phase-5-coin-renderer-and-editing-acceptance-panel)
 includes results from `saveAs` and `openDocument` for the previous route.
 
-The FreeCAD test for the Addon command has no result. The test will change
-one transition length, use `saveAs` and `openDocument`, and examine cleanup.
-A host profile with approval for this workflow is necessary for the test.
-The standalone Python result gives evidence for the command in
-[phase exit 10-3](#phase-10-exit-conditions).
+The test of the `Edit Transition` command in FreeCAD gave a PASS result.
+The test used the Addon from Git commit
+`4f884ae2c2eee52044936f7b71ec908f70edf822` in [PR #340](https://github.com/Richard-Gnitnub/tracktemplate/pull/340).
+The project owner gave approval to use the host profile for this test only.
+The memory limit was 4 GiB. The time limit was 5 min.
+
+The test selected the installed Workbench and used `Edit Transition`.
+The command changed the length of one `Exit` transition from 420 mm to 360 mm.
+The value of `undo_transactions` was 1. After `saveAs` and `openDocument`,
+the transition had the same identity and a length of 360 mm.
+The test gave a PASS result for cleanup after `saveAs` and after `closeDocument`.
+
+The project keeps the two previous FAIL results. The first test stopped with
+an error for `__Workbench__` in `appendMenu`. The second test stopped with
+`RuntimeError: Edit Transition is disabled`. The command was active in the
+initial check of the test with the PASS result. The cause of the second
+FAIL result is unknown. The command output from the test with the
+PASS result includes two `unknown-coin-view-mode` diagnostics.
+
+The independent review included the result, cleanup, and off-device
+preservation. The review receipt has SHA-256
+`c9873b2d83f3ac084a7829f8282016b058bb67ae48a8c9c3409659c4dd568cad`.
+For [phase exit 10-3](#phase-10-exit-conditions), this result gives evidence
+of one `Edit Transition` workflow with `saveAs` and `openDocument`.
 
 # Phase 9B Opening Record
 
