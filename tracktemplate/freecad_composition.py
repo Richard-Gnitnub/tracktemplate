@@ -3,6 +3,40 @@
 import importlib
 
 
+def create_transition_interactively(
+    qualification, document, *, command_enabled
+):
+    """Create one canonical transition in the original active document."""
+    import FreeCAD as app
+
+    if (
+        document is None
+        or app.ActiveDocument is not document
+        or not command_enabled()
+    ):
+        raise RuntimeError(
+            "Create Transition requires the active document and Workbench."
+        )
+
+    import FreeCADGui as gui
+    from PySide6 import QtWidgets as qt_widgets
+
+    from tracktemplate.adapters.freecad.transition_state import (
+        FreeCADTransitionStore,
+    )
+    from tracktemplate.ui.transition_creation import prompt_transition_state
+
+    state = prompt_transition_state(qt_widgets, gui.getMainWindow())
+    if state is None:
+        return None
+    if app.ActiveDocument is not document or not command_enabled():
+        raise RuntimeError(
+            "The active document or Workbench changed during "
+            "transition creation."
+        )
+    return FreeCADTransitionStore(qualification).create(document, state)
+
+
 def activate_transition_editing(
     qualification, document=None, *, follow_gui=False
 ):
