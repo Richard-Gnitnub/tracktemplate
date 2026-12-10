@@ -589,7 +589,8 @@ def validate_documentation_profile(
             'Phase 9A stays closed at 4/4 under [D-P9-010]',
             'D-P9-041 completes Phase 9B at 6/6',
             'All six exits are Evidenced and owner-accepted within their recorded limits',
-            'Phase 10 is Open at 0/5 under D-P10-001. All five exits are Pending.',
+            'Phase 10 is Open at 2/5. D-P10-002 accepts Exit 10-3. '
+            'D-P10-003 accepts Exit 10-2. Three exits are Pending.',
             'records the completed LMS chair development model as the owner\'s "prototype"',
             'More LMS chair development is paused until after Phase 11',
             'The LMS chair that the project keeps has three parts: a complete casting, a key and a rail',
@@ -607,8 +608,7 @@ def validate_documentation_profile(
             'accepts Exit 9B-3 for the turnout software in the test conditions',
             'If work on the software shows that a check is necessary for a new condition, add a test',
             'Keep the record of the remaining checks under [D-P9-019]',
-            'The panel recommends a Workbench startup check with the modular '
-            'package as the first task',
+            'For Exit 10-1, review each agreed capability in the modular package',
             'Preserve the LMS model and its evidence with a FAIL result',
             'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
             'The B8 assembly and the checks on B and C',

@@ -310,6 +310,28 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-opening-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-opening-panel"
+    },
+    {
+      "id": "D-P10-002",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "Richard accepts Exit 10-3 in the test conditions. Phase 10 is Open at 1/5.",
+      "authority": "I approve closing Exit 10-3 on the reviewed evidence and scope.",
+      "exclusions": "This decision applies only to the host profile and Addon files that the panel examined. It applies to installation in `Mod`, the local Git route in Addon Manager, and the `Edit Transition` workflow with `saveAs` and `openDocument`. Exits 10-1, 10-2, 10-4, and 10-5 are Pending.\n\nUse the applicable decisions to qualify a host profile. Use the applicable decisions for migration of legacy files, installation from the FreeCAD Addon Index, beta and release acceptance, and removal of legacy routes. Keep each condition in the live risk register. D-P6-008 stays Deferred — unmet. Its evidence is necessary before beta acceptance.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-exit-3-acceptance-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-exit-3-acceptance-panel"
+    },
+    {
+      "id": "D-P10-003",
+      "decided_on": "2026-12-04",
+      "status": "Accepted",
+      "decision": "Richard accepts Exit 10-2 in the bounded scope. Phase 10 is Open at 2/5.",
+      "authority": "I accept exit 10-2",
+      "exclusions": "This decision applies to the Workbench start in the test conditions and to the start operation of `TrackTemplate.FCMacro`. It also applies to the same data in the Addon and source files. The evidence for `TrackTemplate.FCMacro` at this commit is from standalone tests. D-P6-008 stays Deferred \u2014 unmet. The applicable decisions control other exits, runtime qualification, migration, output and release.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-exit-2-acceptance-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-exit-2-acceptance-panel"
     }
 
   ]

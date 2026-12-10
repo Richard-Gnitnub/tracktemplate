@@ -1,6 +1,6 @@
 # Phase 10 Opening Record
 
-Status: **Phase 10 is Open at 0/5 under D-P10-001. All five exits are Pending.**
+Status: **Phase 10 is Open at 2/5. D-P10-002 accepts Exit 10-3. D-P10-003 accepts Exit 10-2. Three exits are Pending.**
 
 The [project plan](../PROJECT_PLAN.md) gives the current phase status.
 The [Phase 9B closeout](../history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel)
@@ -45,8 +45,8 @@ The five criteria below are from the
 | Exit | Criterion from the accepted plan | Status |
 | --- | --- | --- |
 | 10-1 | All agreed release-candidate capabilities run through modular source; no unowned production path depends on historical monkey patches. | Pending |
-| 10-2 | The Workbench loads the authoritative package; any retained launcher contains composition/startup only, and the Addon artifact cannot drift from source. | Pending |
-| 10-3 | Clean install, first run, normal workflow, save/reopen, and upgrade paths pass. | Pending |
+| 10-2 | The Workbench loads the authoritative package; any retained launcher contains composition/startup only, and the Addon artifact cannot drift from source. | Evidenced — owner-accepted 2026-12-04 under [D-P10-003](#phase-10-exit-2-acceptance-panel) |
+| 10-3 | Clean install, first run, normal workflow, save/reopen, and upgrade paths pass. | Evidenced — owner-accepted 2026-12-04 |
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Pending |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
 
@@ -295,7 +295,7 @@ Git repository in `Mod` and kept its installation record. The review
 included cleanup and off-device preservation of 54 result files.
 The review receipt has SHA-256
 `93ee861fa68396bab4ba87607ee51652cf4bb9f87e6647aea047f3c198c45851`.
-[Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
+The [acceptance panel](#phase-10-exit-3-acceptance-panel) used this result.
 
 ## REA workflow in `freecad_composition.py`
 
@@ -315,7 +315,101 @@ inputs for `b8_reference_builder` and `c925_s1_preview` and the value of
 
 For [phase exit 10-2](#phase-10-exit-conditions), these results give evidence
 that `TrackTemplate.FCMacro` starts the REA workflow with
-`tracktemplate/freecad_composition.py`. The exit is `Pending`.
+`tracktemplate/freecad_composition.py`. The [acceptance panel](#phase-10-exit-2-acceptance-panel)
+records the decision.
+
+<a id="phase-10-exit-2-acceptance-panel"></a>
+
+## D-P10-003 Phase 10 Exit 2 acceptance panel
+
+Richard accepts Exit 10-2 on 2026-12-04. Phase 10 is Open at 2/5.
+
+> I accept exit 10-2
+
+Richard is the project owner and panel chair. `/root` gave the panel the
+evidence for the decision. `/root/phase10_exit2_panel` did the independent
+review of the evidence and risks. The panel recommendation is **Proceed
+with bounded conditions**.
+
+The panel used protected `main` at
+`2fddba1f8d971928e8249d879b23061530d78c79` after
+[PR #348](https://github.com/Richard-Gnitnub/tracktemplate/pull/348).
+The merge has the same files as the reviewed commit
+`662e9a1c5c6bb66eebbb305abf8545aba403ffbd`.
+[The required check](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48596336845)
+gave a PASS result for that commit.
+
+The [Workbench selection test](#workbench-selection-in-freecad) gives
+evidence that FreeCAD loads the modular package. The
+[installation tests](#two-routes-for-addon-installation) gave four PASS
+results for Workbench start. In the [REA workflow checks](#rea-workflow-in-freecad_compositionpy),
+eight standalone tests gave PASS results. The tests examined how
+`TrackTemplate.FCMacro` starts the REA workflow through the package.
+The independent reviewer found the same operation for the moved function
+and its callers.
+
+The Addon build uses files from one Git commit. The panel compared all 148
+files in the new Addon with the files in the reviewed commit. One file is
+different from its file in the Addon for the installation tests. This file
+is `tracktemplate/freecad_composition.py`. The manifest has SHA-256
+`aa04bc84aa2c18cd457498e4e9b6eda2ed8878ebc29d170311075c41e4414f1d`.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Apply the decision to the Workbench start in the test conditions and to the start operation of `TrackTemplate.FCMacro`. The decision also applies to the same data in the Addon and source files. The evidence for `TrackTemplate.FCMacro` at this commit is from standalone tests. | Richard and the Phase 10 integration owner, before they accept a different scope. |
+| Keep the Addon, manifest and test results. PR-19 stays Open. Compare two Phase 11 builds. | The packaging and build owner keeps the Phase 10 evidence. The Phase 11 release owner compares the two builds before release. |
+| Keep each condition in the [live risk register](risks.json). D-P6-008 stays Deferred — unmet. | The risk owners, at the deadlines in the register. Richard owns D-P6-008 before beta acceptance. |
+
+This decision accepts Exit 10-2 in the bounded scope. The applicable
+decisions control other exits, runtime qualification, migration, output
+and release.
+
+<a id="phase-10-exit-3-acceptance-panel"></a>
+
+## D-P10-002 Phase 10 Exit 3 acceptance panel
+
+Richard accepts Exit 10-3 on 2026-12-04. Phase 10 is Open at 1/5.
+
+> I approve closing Exit 10-3 on the reviewed evidence and scope.
+
+Richard is the project owner and panel chair. `/root` gave the panel the
+evidence for the decision. `/root/exit103_panel` did the independent review
+of the evidence and risks. The panel recommendation is **Proceed with bounded
+conditions**. Each person on the panel agrees.
+
+The panel used protected `main` at
+`6ad4dca57d58ce6c8f9297772b92b0a2e677a132` after
+[PR #347](https://github.com/Richard-Gnitnub/tracktemplate/pull/347).
+The test used Addon files from Git commit
+`e597a7f50d30cd09b207883e412293f6a3531ab2`.
+The test host used Flatpak FreeCAD `1.1.4 R45039`, CPython `3.13.16`,
+Qt and PySide `6.11.3`, OpenCASCADE `7.8.1`, and SIM Coin `4.0.10`.
+The value of `app_commit` was
+`b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811`.
+The value of `platform_commit` was
+`2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d`.
+
+The [first start](#first-start-after-the-addon-version-repair) gives evidence
+for installation in `Mod` and first use of the Workbench. The
+[`Edit Transition` test](#edit-transition-in-the-workbench) gives evidence
+for one workflow with `saveAs` and `openDocument`. The panel compared the
+Workbench and `tracktemplate` source files for that test with the files in
+the Addon for the installation tests. The files had the same data.
+
+The [installation tests](#two-routes-for-addon-installation) gave four PASS
+results. They give evidence for Addon replacement in `Mod`, installation and
+replacement with local Git in Addon Manager. For each route, the test used
+`openDocument` with the 360 mm file.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Keep the evidence for this decision and the previous FAIL results. The cause of `RuntimeError: Edit Transition is disabled` is unknown. Keep the two `unknown-coin-view-mode` diagnostics for the Exit 10-4 review. | The Phase 10 integration and QA owners, before they review Exit 10-4. |
+| Apply this decision to this host profile, the installation in `Mod`, the local Git route in Addon Manager, and the `Edit Transition` workflow. Use the applicable decisions to qualify a host profile. Apply the applicable decisions for migration of legacy files, installation from the FreeCAD Addon Index, and release. | Richard and the applicable risk owners, before they accept a different bounded scope. |
+| Keep each condition in the [live risk register](risks.json). The result gives evidence for installation and replacement in the bounded scope. D-P6-008 stays Deferred — unmet. Its evidence is necessary before beta acceptance. | The risk owners, at the deadlines in the register. Richard is the owner of D-P6-008. |
+
+This decision accepts only Exit 10-3. Exits 10-1, 10-2, 10-4, and 10-5
+are `Pending`. The plan and policy give the criteria for the other Phase
+10 and release decisions.
 
 # Phase 9B Opening Record
 
@@ -833,12 +927,12 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Open at 0/5 under D-P10-001. All five exits are Pending. |
-| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Open at 2/5. D-P10-002 accepts Exit 10-3. D-P10-003 accepts Exit 10-2. Three exits are Pending. |
+| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. [D-P10-002](#phase-10-exit-3-acceptance-panel) accepts Exit 10-3 in the test conditions. [D-P10-003](#phase-10-exit-2-acceptance-panel) accepts Exit 10-2 in the bounded scope. |
 | What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
 | Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. |
-| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. The panel recommends a Workbench startup check with the modular package as the first task. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. For Exit 10-1, review each agreed capability in the modular package. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 
