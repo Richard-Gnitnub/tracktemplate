@@ -297,6 +297,26 @@ The review receipt has SHA-256
 `93ee861fa68396bab4ba87607ee51652cf4bb9f87e6647aea047f3c198c45851`.
 [Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
 
+## REA workflow in `freecad_composition.py`
+
+`TrackTemplate.FCMacro` gives `session` and `qualification` to
+`launch_workflow_with_rea_editor` in `tracktemplate/freecad_composition.py`.
+During `session.launch_workflow`, this function uses
+`attach_rea_trackwork_panel` for `TurnoutManagerDialog`.
+When `session.launch_workflow` ends, the function sets `dialog_exec` to its
+initial value. It also sets this value if `session.launch_workflow` gives
+an error.
+
+The eight tests in `validate_rea_trackwork_composition.py` gave PASS
+results in standalone Python. The tests examined the operation with
+`CurveInputDialog` and `TurnoutManagerDialog`. The tests examined the
+inputs for `b8_reference_builder` and `c925_s1_preview` and the value of
+`dialog_exec` after an error.
+
+For [phase exit 10-2](#phase-10-exit-conditions), these results give evidence
+that `TrackTemplate.FCMacro` starts the REA workflow with
+`tracktemplate/freecad_composition.py`. The exit is `Pending`.
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
