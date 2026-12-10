@@ -5061,6 +5061,64 @@ def validate_phase9_closeout_opening_mutations() -> None:
         lambda: progress._validate_phase10_opening(accepted, opening_record),
         "Phase 10 criteria or pending exit conditions drifted",
     )
+    gate = table_row_containing(evidence, "| 10-3 |")
+    pending = replace_once(
+        evidence, gate, replace_once(gate, progress.PHASE10_EXIT3_STATUS, "Pending"),
+    )
+    expect_rejected(
+        "phase10-exit3/accepted-exit-returned-to-pending",
+        lambda: progress._validate_phase10_opening(pending, opening_record),
+        "Phase 10 criteria or pending exit conditions drifted",
+    )
+    exit3_record = next(
+        record for record in register["decisions"] if record["id"] == "D-P10-002"
+    )
+    changed_authority = replace_once(
+        evidence, f'> {exit3_record["authority"]}', "> Accept every Phase 10 exit.",
+    )
+    expect_rejected(
+        "phase10-exit3/owner-authority-widened",
+        lambda: progress._validate_dp10_002_acceptance(changed_authority, exit3_record),
+        "D-P10-002 exact owner authority or panel route drifted",
+    )
+    panel = progress.direct_section_content(evidence, progress.DP10_002_HEADING)
+    widened = replace_once(evidence, panel, panel + "\nGeneral runtime qualification is accepted.")
+    expect_rejected(
+        "phase10-exit3/runtime-scope-widened",
+        lambda: progress._validate_dp10_002_acceptance(widened, exit3_record),
+        "D-P10-002 accepted evidence or bounded conditions drifted",
+    )
+
+    gate = table_row_containing(evidence, "| 10-2 |")
+    wrong_route = replace_once(
+        evidence, gate,
+        replace_once(gate, progress.PHASE10_EXIT2_ANCHOR, progress.PHASE10_EXIT3_ANCHOR),
+    )
+    expect_rejected(
+        "phase10-exit2/acceptance-route-redirected",
+        lambda: progress._validate_phase10_opening(wrong_route, opening_record),
+        "Exit 10-2 acceptance status route drifted",
+    )
+    exit2_record = next(
+        record for record in register["decisions"] if record["id"] == "D-P10-003"
+    )
+    changed_authority = replace_once(
+        evidence, f'> {exit2_record["authority"]}', "> Accept every Phase 10 exit.",
+    )
+    expect_rejected(
+        "phase10-exit2/owner-authority-widened",
+        lambda: progress._validate_dp10_003_acceptance(changed_authority, exit2_record),
+        "D-P10-003 exact owner authority or panel route drifted",
+    )
+    panel = progress.direct_section_content(evidence, progress.DP10_003_HEADING)
+    widened = replace_once(
+        evidence, panel, panel + "\nGeneral runtime qualification is accepted.\n",
+    )
+    expect_rejected(
+        "phase10-exit2/runtime-scope-widened",
+        lambda: progress._validate_dp10_003_acceptance(widened, exit2_record),
+        "D-P10-003 accepted evidence or bounded conditions drifted",
+    )
 
 
 def validate_core_dependency_policy_mutations():
