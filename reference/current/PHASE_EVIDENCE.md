@@ -382,8 +382,26 @@ The command was also not available for an object in a different document
 or an object without a transition record. The selection check did not
 start the centreline check.
 
-A test in the FreeCAD GUI is necessary to examine when the command is
-available.
+One local test in FreeCAD gave a PASS result. The test examined when
+`Validate Transition` was available.
+The test used FreeCAD `1.1.4 R45039` and the Addon from Git commit
+`32a019ac3dbc2d9900d8da654289112bb472ee72`.
+The test used the host profile with approval for this test only.
+The memory limit was 4 GiB. The time limit was 5 min.
+
+The test opened a copy of the saved 360 mm Exit file.
+The Workbench command was not available before the test selected the Exit.
+The command became available after selection.
+When the test removed the selection, the command was not available.
+
+The test did not start the command.
+The active document, transition record, and SHA-256 hash of the test file
+did not change during the check. The test then closed the test document.
+
+The independent reviewer examined when the command was available.
+The reviewer also examined the test file and cleanup. The off-device preservation checks gave a PASS result.
+The review receipt has SHA-256
+`517aea57bd8c08147646a5216752b9d42116d1db8566f514c1e38f62ed24ce73`.
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
