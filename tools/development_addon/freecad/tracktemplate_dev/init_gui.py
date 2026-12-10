@@ -8,6 +8,7 @@ import FreeCADGui
 
 _CREATE_TRANSITION_COMMAND = "TrackTemplate_CreateTransition"
 _EDIT_TRANSITION_COMMAND = "TrackTemplate_EditTransition"
+_VALIDATE_TRANSITION_COMMAND = "TrackTemplate_ValidateTransition"
 
 
 def _require_installed_module(name, expected):
@@ -147,6 +148,55 @@ class _CreateTransitionCommand:
             self._prompt_open = False
 
 
+class _ValidateTransitionCommand:
+    """Check the exact centreline of one selected canonical transition."""
+
+    def __init__(self, app):
+        self._app = app
+        self._validating = False
+        self.enabled = False
+
+    def GetResources(self):
+        """Label the validation action in the Workbench menu."""
+        return {
+            "MenuText": "Validate Transition",
+            "ToolTip": "Check the centreline of one selected Entry or Exit.",
+        }
+
+    def IsActive(self):
+        """Require this Workbench, a document and no running check."""
+        return (
+            self.enabled
+            and not self._validating
+            and self._app.ActiveDocument is not None
+        )
+
+    def Activated(self):
+        """Report the existing exact validation result or diagnostic."""
+        if not self.IsActive():
+            return
+        document = self._app.ActiveDocument
+        self._validating = True
+        try:
+            from tracktemplate.freecad_composition import (
+                validate_selected_transition,
+            )
+
+            receipt = validate_selected_transition(document)
+            message = (
+                "TrackTemplate Validate Transition: PASS. "
+                f"Centreline length {receipt.polyline_length_mm:.3f} mm."
+            )
+        except (ImportError, RuntimeError, TypeError, ValueError) as error:
+            message = f"TrackTemplate Validate Transition: {error}"
+            self._app.Console.PrintError(message + "\n")
+        else:
+            self._app.Console.PrintMessage(message + "\n")
+        finally:
+            self._validating = False
+        FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
+
+
 class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
     """Expose the installed modular package through the Workbench."""
 
@@ -180,8 +230,12 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._transition_editor = _EditTransitionCommand(
             FreeCAD, qualification
         )
+        self._validate_transition = _ValidateTransitionCommand(FreeCAD)
         FreeCADGui.addCommand(_CREATE_TRANSITION_COMMAND, self._create_transition)
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
+        FreeCADGui.addCommand(
+            _VALIDATE_TRANSITION_COMMAND, self._validate_transition
+        )
         self.qualification = qualification
 
     def Activated(self):
@@ -193,18 +247,24 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
             if not self._menu_appended:
                 self.appendMenu(
                     "TrackTemplate",
-                    [_CREATE_TRANSITION_COMMAND, _EDIT_TRANSITION_COMMAND],
+                    [
+                        _CREATE_TRANSITION_COMMAND,
+                        _EDIT_TRANSITION_COMMAND,
+                        _VALIDATE_TRANSITION_COMMAND,
+                    ],
                 )
                 self._menu_appended = True
             self.reloadActive()
             self._menu_ready = True
         self._create_transition.enabled = True
         self._transition_editor.enabled = True
+        self._validate_transition.enabled = True
 
     def Deactivated(self):
         """Disable the commands and retire the transient editor."""
         self._create_transition.enabled = False
         self._transition_editor.enabled = False
+        self._validate_transition.enabled = False
         self._transition_editor.retire()
 
     def GetClassName(self):
