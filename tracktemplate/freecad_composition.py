@@ -37,8 +37,8 @@ def create_transition_interactively(
     return FreeCADTransitionStore(qualification).create(document, state)
 
 
-def validate_selected_transition(document):
-    """Validate one selected Entry or Exit and return its neutral receipt."""
+def _read_selected_transition(document):
+    """Read one selected Entry or Exit from the active document."""
     import FreeCAD as app
     import FreeCADGui as gui
 
@@ -59,7 +59,21 @@ def validate_selected_transition(document):
     state = read_transition_object(obj)
     if state.intent.end_name not in ("Entry", "Exit"):
         raise RuntimeError("Validate Transition supports Entry and Exit.")
+    return state
 
+
+def can_validate_selected_transition(document):
+    """Check selection eligibility without constructing geometry."""
+    try:
+        _read_selected_transition(document)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return False
+    return True
+
+
+def validate_selected_transition(document):
+    """Validate one selected Entry or Exit and return its neutral receipt."""
+    state = _read_selected_transition(document)
     from tracktemplate.adapters.freecad.transition_exact import (
         validate_transition_state,
     )
