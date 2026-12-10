@@ -313,7 +313,26 @@ with invalid inputs. With `Cancel`, the command stopped before
 `FreeCADTransitionStore.create`. It also stopped if the active document
 or Workbench was different after the dialog.
 
-A test in the FreeCAD GUI is necessary to examine the operator workflow.
+One local FreeCAD GUI test gave a PASS result. The test used the Addon
+from commit `bcb1aeed7104e6c4397d51a6eba70c9b39942d0b` and the test code
+from [PR #351](https://github.com/Richard-Gnitnub/tracktemplate/pull/351)
+at commit `9eb04ba5500fb5c2c38e1f623fc2c2693816ac38`. The test used
+FreeCAD `1.1.4 R45039` with a host profile for this test only. The
+memory limit was 4 GiB. The time limit was 5 min.
+
+In an empty document, `Create Transition` made one 420 mm Exit
+transition in one transaction. `document.undo()` removed the record.
+After `document.redo()`, the document contained the record with the same
+state and identity. `Edit Transition` changed the length to 360 mm in
+one transaction. After `saveAs` and `openDocument`, the record had the
+same identity and length.
+
+The test output includes two `unknown-coin-view-mode` diagnostics.
+The project preserves these diagnostics in the result archive. The
+independent review included the record in the file, cleanup, and
+off-device preservation. The review receipt has SHA-256
+`26b78181f0a8bdcb7418e873b4621aeed2944ed0fb07f3a4940f79cd10d23d2e`.
+
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
 ## REA workflow in `freecad_composition.py`
