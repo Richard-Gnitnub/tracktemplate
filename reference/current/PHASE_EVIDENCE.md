@@ -297,6 +297,25 @@ The review receipt has SHA-256
 `93ee861fa68396bab4ba87607ee51652cf4bb9f87e6647aea047f3c198c45851`.
 The [acceptance panel](#phase-10-exit-3-acceptance-panel) used this result.
 
+## Create Transition in the Workbench
+
+`Create Transition` calculates one Entry or Exit transition from the input
+values. The geometry inputs use `canonical-local-left-turn-v1`. The
+length unit is the millimetre. The angle unit is the radian.
+`FreeCADTransitionStore.create` adds one canonical record to the active
+document between `openTransaction` and `commitTransaction`.
+
+The standalone tests gave PASS results. The tests examined command
+activation, input checks, and when the command uses
+`FreeCADTransitionStore.create`. For Entry and Exit, the form gave the
+same results as the test function `state_for_end`. The form stayed open
+with invalid inputs. With `Cancel`, the command stopped before
+`FreeCADTransitionStore.create`. It also stopped if the active document
+or Workbench was different after the dialog.
+
+A test in the FreeCAD GUI is necessary to examine the operator workflow.
+[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+
 ## REA workflow in `freecad_composition.py`
 
 `TrackTemplate.FCMacro` gives `session` and `qualification` to

@@ -10,7 +10,9 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "tools" / "development_addon"
 ENTRY = ADDON / "freecad" / "tracktemplate_dev" / "init_gui.py"
-COMMAND = "TrackTemplate_EditTransition"
+CREATE_COMMAND = "TrackTemplate_CreateTransition"
+EDIT_COMMAND = "TrackTemplate_EditTransition"
+MENU = ("TrackTemplate", (CREATE_COMMAND, EDIT_COMMAND))
 sys.path.insert(0, str(ROOT))
 
 from tracktemplate import bootstrap, freecad_composition  # noqa: E402
@@ -61,7 +63,14 @@ def _activate_workbench(workbench, native):
     workbench.Activated()
 
 
-def _validate_menu_setup_failures(workbench, native, gui, activate):
+def _registered_commands(gui):
+    assert gui.addCommand.call_count == 2
+    commands = dict(call.args for call in gui.addCommand.call_args_list)
+    assert set(commands) == {CREATE_COMMAND, EDIT_COMMAND}
+    return commands
+
+
+def _validate_menu_setup_failures(workbench, native, gui, activate, create):
     for method in ("appendMenu", "reloadActive"):
         message = f"injected {method} failure"
         with patch.object(native, method, side_effect=RuntimeError(message)):
@@ -71,19 +80,36 @@ def _validate_menu_setup_failures(workbench, native, gui, activate):
                 assert str(error) == message
             else:
                 raise AssertionError(f"Expected {method} failure")
-        command = gui.addCommand.call_args.args[1]
-        assert not command.IsActive()
-        command.Activated()
+        commands = _registered_commands(gui)
+        for command in commands.values():
+            assert not command.IsActive()
+            command.Activated()
         activate.assert_not_called()
+        create.assert_not_called()
         assert not native.visible_menus
         workbench.Deactivated()
 
     _activate_workbench(workbench, native)
-    gui.addCommand.assert_called_once()
-    assert native.menus == [("TrackTemplate", (COMMAND,))]
+    commands = _registered_commands(gui)
+    assert native.menus == [MENU]
     assert native.visible_menus == native.menus
     assert native.reload_count == 1
+    assert all(command.IsActive() for command in commands.values())
+
+
+def _validate_create_command(command, create, qualification, document):
+    def exercise_pending_creation(profile, target, *, command_enabled):
+        assert profile is qualification
+        assert target is document
+        assert command_enabled()
+        assert not command.IsActive()
+        command.Activated()
+
+    create.side_effect = exercise_pending_creation
+    command.Activated()
+    create.assert_called_once()
     assert command.IsActive()
+    create.reset_mock(side_effect=True)
 
 
 def validate():
@@ -123,6 +149,9 @@ def validate():
         patch.object(
             freecad_composition, "activate_transition_editing",
         ) as activate,
+        patch.object(
+            freecad_composition, "create_transition_interactively",
+        ) as create,
     ):
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
@@ -147,23 +176,31 @@ def validate():
         qualify.side_effect = None
         qualify.return_value = qualification
         _activate_workbench(workbench, native)
-        gui.addCommand.assert_called_once()
-        name, command = gui.addCommand.call_args.args
-        assert name == COMMAND
+        commands = _registered_commands(gui)
+        command = commands[EDIT_COMMAND]
+        create_command = commands[CREATE_COMMAND]
         assert command.GetResources()["MenuText"] == "Edit Transition"
-        assert native.menus == [("TrackTemplate", (COMMAND,))]
+        assert create_command.GetResources()["MenuText"] == "Create Transition"
+        assert native.menus == [MENU]
         assert native.visible_menus == native.menus
         assert native.reload_count == 1
         assert workbench.GetClassName() == "Gui::PythonWorkbench"
         assert workbench.qualification is qualification
         assert app.ActiveDocument is None
         assert not command.IsActive()
+        assert not create_command.IsActive()
+        create_command.Activated()
+        create.assert_not_called()
 
         activate.assert_not_called()
         assert not command.IsActive()
         document = SimpleNamespace(Name="EntryExit")
         app.ActiveDocument = document
         assert command.IsActive()
+        assert create_command.IsActive()
+        _validate_create_command(
+            create_command, create, qualification, document,
+        )
 
         lifecycle = activate.return_value
         lifecycle.active = True
@@ -193,13 +230,16 @@ def validate():
         workbench.Deactivated()
         lifecycle.deactivate.assert_called_once()
         assert not command.IsActive()
+        assert not create_command.IsActive()
+        create_command.Activated()
+        create.assert_not_called()
         app.Console.PrintError.assert_not_called()
 
         _activate_workbench(workbench, native)
-        assert native.menus == [("TrackTemplate", (COMMAND,))]
+        assert native.menus == [MENU]
         assert native.visible_menus == native.menus
         assert native.reload_count == 1
-        gui.addCommand.assert_called_once()
+        _registered_commands(gui)
         activate.side_effect = RuntimeError("No canonical transitions")
         command.Activated()
         app.Console.PrintError.assert_called_once_with(
@@ -208,10 +248,21 @@ def validate():
         status_bar = gui.getMainWindow.return_value.statusBar.return_value
         status_bar.showMessage.assert_called_once()
 
+        app.Console.PrintError.reset_mock()
+        status_bar.showMessage.reset_mock()
+        create.side_effect = RuntimeError("FreeCAD document UndoMode")
+        create_command.Activated()
+        app.Console.PrintError.assert_called_once_with(
+            "TrackTemplate Create Transition: FreeCAD document UndoMode\n",
+        )
+        status_bar.showMessage.assert_called_once()
+        assert create_command.IsActive()
+
         gui.addCommand.reset_mock()
         activate.reset_mock()
+        create.reset_mock(side_effect=True)
         _validate_menu_setup_failures(
-            type(workbench)(), _NativeWorkbench(), gui, activate,
+            type(workbench)(), _NativeWorkbench(), gui, activate, create,
         )
 
     print("Development Workbench command boundary checks passed")

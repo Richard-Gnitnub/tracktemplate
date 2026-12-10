@@ -6,6 +6,7 @@ from pathlib import Path
 import FreeCADGui
 
 
+_CREATE_TRANSITION_COMMAND = "TrackTemplate_CreateTransition"
 _EDIT_TRANSITION_COMMAND = "TrackTemplate_EditTransition"
 
 
@@ -97,6 +98,55 @@ class _EditTransitionCommand:
         FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
 
 
+class _CreateTransitionCommand:
+    """Create one canonical transition in the active document."""
+
+    def __init__(self, app, qualification):
+        self._app = app
+        self._qualification = qualification
+        self._prompt_open = False
+        self.enabled = False
+
+    def GetResources(self):
+        """Label the creation action in the Workbench menu."""
+        return {
+            "MenuText": "Create Transition",
+            "ToolTip": "Create one Entry or Exit transition in the active document.",
+            "CmdType": "AlterDoc",
+        }
+
+    def IsActive(self):
+        """Require this Workbench, a document and no open creation dialog."""
+        return (
+            self.enabled
+            and not self._prompt_open
+            and self._app.ActiveDocument is not None
+        )
+
+    def Activated(self):
+        """Collect input and create one record if the scope stays active."""
+        if not self.IsActive():
+            return
+        from tracktemplate.freecad_composition import (
+            create_transition_interactively,
+        )
+
+        document = self._app.ActiveDocument
+        self._prompt_open = True
+        try:
+            create_transition_interactively(
+                self._qualification,
+                document,
+                command_enabled=lambda: self.enabled,
+            )
+        except (RuntimeError, TypeError, ValueError) as error:
+            message = f"TrackTemplate Create Transition: {error}"
+            self._app.Console.PrintError(message + "\n")
+            FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
+        finally:
+            self._prompt_open = False
+
+
 class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
     """Expose the installed modular package through the Workbench."""
 
@@ -126,27 +176,34 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
 
         import FreeCAD
 
+        self._create_transition = _CreateTransitionCommand(FreeCAD, qualification)
         self._transition_editor = _EditTransitionCommand(
             FreeCAD, qualification
         )
+        FreeCADGui.addCommand(_CREATE_TRANSITION_COMMAND, self._create_transition)
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
         self.qualification = qualification
 
     def Activated(self):
-        """Set up the native menu before enabling the edit command."""
+        """Set up the native menu before enabling the commands."""
         if self.qualification is None:
             return
         if not self._menu_ready:
             # FreeCAD binds the native Workbench after Initialize.
             if not self._menu_appended:
-                self.appendMenu("TrackTemplate", [_EDIT_TRANSITION_COMMAND])
+                self.appendMenu(
+                    "TrackTemplate",
+                    [_CREATE_TRANSITION_COMMAND, _EDIT_TRANSITION_COMMAND],
+                )
                 self._menu_appended = True
             self.reloadActive()
             self._menu_ready = True
+        self._create_transition.enabled = True
         self._transition_editor.enabled = True
 
     def Deactivated(self):
-        """Disable the command and retire its transient editor."""
+        """Disable the commands and retire the transient editor."""
+        self._create_transition.enabled = False
         self._transition_editor.enabled = False
         self._transition_editor.retire()
 
