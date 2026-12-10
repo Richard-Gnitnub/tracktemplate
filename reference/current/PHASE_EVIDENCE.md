@@ -335,6 +335,27 @@ off-device preservation. The review receipt has SHA-256
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
+## Validate Transition in the Workbench
+
+`Validate Transition` examines one selected Entry or Exit transition
+in the active document. It uses the exact centreline check from Phase 6.
+The command reports the measured centreline length for a PASS result.
+If the check or cleanup gives an error, the command reports a diagnostic.
+
+The standalone tests used the saved 360 mm Exit record from
+[`Create Transition`](#create-transition-in-the-workbench).
+The tests simulated FreeCAD and Part. They examined when the command
+is active, which selections it accepts, and its PASS and error messages.
+
+The tests showed that the adapter closed the temporary document after a
+successful check and after a simulated geometry error. The same documents
+were open before and after each check. The same document was active.
+The tests also showed the diagnostic for a simulated cleanup error.
+
+These tests used standalone Python. A test in the FreeCAD GUI is
+necessary to examine the operator workflow. [Phase exit 10-1](#phase-10-exit-conditions)
+is `Pending`.
+
 ## REA workflow in `freecad_composition.py`
 
 `TrackTemplate.FCMacro` gives `session` and `qualification` to

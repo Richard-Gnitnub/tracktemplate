@@ -8,11 +8,14 @@ import FreeCAD as App
 import Part
 
 from tracktemplate.application.transition_derived import (
+    TransitionDerivedCache,
     transition_derived_contract_signature,
 )
 from tracktemplate.application.transition_exact import (
     TRANSITION_EXACT_FRAME_ID,
     TRANSITION_EXACT_LENGTH_UNIT,
+    TransitionExactSpecification,
+    regenerate_transition_exact,
     transition_exact_result_from_artifact,
 )
 from tracktemplate.application.transition_state import TransitionStateError
@@ -38,6 +41,7 @@ __all__ = (
     "TransitionExactGeometryError",
     "TransitionExactGeometryReceipt",
     "build_transition_exact_geometry",
+    "validate_transition_state",
 )
 
 
@@ -629,3 +633,16 @@ def build_transition_exact_geometry(
             str(operation_error),
         ) from operation_error
     return receipt
+
+
+def validate_transition_state(state):
+    """Check and dispose the exact centreline for one current state."""
+    artifact = regenerate_transition_exact(
+        TransitionDerivedCache(),
+        state,
+        TransitionExactSpecification(
+            maximum_chord_error_mm=0.05,
+            maximum_segment_count=64,
+        ),
+    )
+    return build_transition_exact_geometry(artifact)

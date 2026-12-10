@@ -12,7 +12,8 @@ ADDON = ROOT / "tools" / "development_addon"
 ENTRY = ADDON / "freecad" / "tracktemplate_dev" / "init_gui.py"
 CREATE_COMMAND = "TrackTemplate_CreateTransition"
 EDIT_COMMAND = "TrackTemplate_EditTransition"
-MENU = ("TrackTemplate", (CREATE_COMMAND, EDIT_COMMAND))
+VALIDATE_COMMAND = "TrackTemplate_ValidateTransition"
+MENU = ("TrackTemplate", (CREATE_COMMAND, EDIT_COMMAND, VALIDATE_COMMAND))
 sys.path.insert(0, str(ROOT))
 
 from tracktemplate import bootstrap, freecad_composition  # noqa: E402
@@ -64,13 +65,15 @@ def _activate_workbench(workbench, native):
 
 
 def _registered_commands(gui):
-    assert gui.addCommand.call_count == 2
+    assert gui.addCommand.call_count == 3
     commands = dict(call.args for call in gui.addCommand.call_args_list)
-    assert set(commands) == {CREATE_COMMAND, EDIT_COMMAND}
+    assert set(commands) == {CREATE_COMMAND, EDIT_COMMAND, VALIDATE_COMMAND}
     return commands
 
 
-def _validate_menu_setup_failures(workbench, native, gui, activate, create):
+def _validate_menu_setup_failures(
+    workbench, native, gui, activate, create, validation,
+):
     for method in ("appendMenu", "reloadActive"):
         message = f"injected {method} failure"
         with patch.object(native, method, side_effect=RuntimeError(message)):
@@ -86,6 +89,7 @@ def _validate_menu_setup_failures(workbench, native, gui, activate, create):
             command.Activated()
         activate.assert_not_called()
         create.assert_not_called()
+        validation.assert_not_called()
         assert not native.visible_menus
         workbench.Deactivated()
 
@@ -110,6 +114,44 @@ def _validate_create_command(command, create, qualification, document):
     create.assert_called_once()
     assert command.IsActive()
     create.reset_mock(side_effect=True)
+
+
+def _check_validation_reporting(command, validation, document, console, status):
+    receipt = SimpleNamespace(polyline_length_mm=359.9954)
+
+    def exercise_pending_validation(target):
+        assert target is document
+        assert not command.IsActive()
+        command.Activated()
+        return receipt
+
+    validation.side_effect = exercise_pending_validation
+    command.Activated()
+    validation.assert_called_once_with(document)
+    console.PrintError.assert_not_called()
+    message = (
+        "TrackTemplate Validate Transition: PASS. Centreline length 359.995 mm."
+    )
+    console.PrintMessage.assert_called_once_with(message + "\n")
+    status.showMessage.assert_called_once_with(message, 10000)
+    assert command.IsActive()
+
+    validation.reset_mock(side_effect=True)
+    status.showMessage.reset_mock()
+    detail = "exact-geometry-cleanup-failed: temporary document remained open"
+    validation.side_effect = RuntimeError(detail)
+    command.Activated()
+    validation.assert_called_once_with(document)
+    console.PrintMessage.assert_called_once()
+    message = f"TrackTemplate Validate Transition: {detail}"
+    console.PrintError.assert_called_once_with(message + "\n")
+    status.showMessage.assert_called_once_with(message, 10000)
+    assert command.IsActive()
+
+    validation.reset_mock(side_effect=True)
+    console.PrintMessage.reset_mock()
+    console.PrintError.reset_mock()
+    status.showMessage.reset_mock()
 
 
 def validate():
@@ -152,6 +194,9 @@ def validate():
         patch.object(
             freecad_composition, "create_transition_interactively",
         ) as create,
+        patch.object(
+            freecad_composition, "validate_selected_transition",
+        ) as validation,
     ):
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
@@ -179,8 +224,13 @@ def validate():
         commands = _registered_commands(gui)
         command = commands[EDIT_COMMAND]
         create_command = commands[CREATE_COMMAND]
+        validate_command = commands[VALIDATE_COMMAND]
         assert command.GetResources()["MenuText"] == "Edit Transition"
         assert create_command.GetResources()["MenuText"] == "Create Transition"
+        assert (
+            validate_command.GetResources()["MenuText"]
+            == "Validate Transition"
+        )
         assert native.menus == [MENU]
         assert native.visible_menus == native.menus
         assert native.reload_count == 1
@@ -189,8 +239,11 @@ def validate():
         assert app.ActiveDocument is None
         assert not command.IsActive()
         assert not create_command.IsActive()
+        assert not validate_command.IsActive()
         create_command.Activated()
         create.assert_not_called()
+        validate_command.Activated()
+        validation.assert_not_called()
 
         activate.assert_not_called()
         assert not command.IsActive()
@@ -200,6 +253,11 @@ def validate():
         assert create_command.IsActive()
         _validate_create_command(
             create_command, create, qualification, document,
+        )
+        assert validate_command.IsActive()
+        status_bar = gui.getMainWindow.return_value.statusBar.return_value
+        _check_validation_reporting(
+            validate_command, validation, document, app.Console, status_bar,
         )
 
         lifecycle = activate.return_value
@@ -231,8 +289,11 @@ def validate():
         lifecycle.deactivate.assert_called_once()
         assert not command.IsActive()
         assert not create_command.IsActive()
+        assert not validate_command.IsActive()
         create_command.Activated()
         create.assert_not_called()
+        validate_command.Activated()
+        validation.assert_not_called()
         app.Console.PrintError.assert_not_called()
 
         _activate_workbench(workbench, native)
@@ -245,7 +306,6 @@ def validate():
         app.Console.PrintError.assert_called_once_with(
             "TrackTemplate Edit Transition: No canonical transitions\n",
         )
-        status_bar = gui.getMainWindow.return_value.statusBar.return_value
         status_bar.showMessage.assert_called_once()
 
         app.Console.PrintError.reset_mock()
@@ -263,6 +323,7 @@ def validate():
         create.reset_mock(side_effect=True)
         _validate_menu_setup_failures(
             type(workbench)(), _NativeWorkbench(), gui, activate, create,
+            validation,
         )
 
     print("Development Workbench command boundary checks passed")

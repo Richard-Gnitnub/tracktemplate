@@ -37,6 +37,36 @@ def create_transition_interactively(
     return FreeCADTransitionStore(qualification).create(document, state)
 
 
+def validate_selected_transition(document):
+    """Validate one selected Entry or Exit and return its neutral receipt."""
+    import FreeCAD as app
+    import FreeCADGui as gui
+
+    from tracktemplate.adapters.freecad.transition_state import (
+        read_transition_object,
+    )
+
+    if document is None or app.ActiveDocument is not document:
+        raise RuntimeError("Validate Transition requires the active document.")
+
+    selection = gui.Selection.getSelectionEx("*", 0)
+    if len(selection) != 1:
+        raise RuntimeError("Select one Entry or Exit transition.")
+    obj = getattr(selection[0], "Object", None)
+    if getattr(obj, "Document", None) is not document:
+        raise RuntimeError("Select a transition in the active document.")
+
+    state = read_transition_object(obj)
+    if state.intent.end_name not in ("Entry", "Exit"):
+        raise RuntimeError("Validate Transition supports Entry and Exit.")
+
+    from tracktemplate.adapters.freecad.transition_exact import (
+        validate_transition_state,
+    )
+
+    return validate_transition_state(state)
+
+
 def activate_transition_editing(
     qualification, document=None, *, follow_gui=False
 ):
