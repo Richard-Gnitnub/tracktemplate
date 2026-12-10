@@ -164,12 +164,17 @@ class _ValidateTransitionCommand:
         }
 
     def IsActive(self):
-        """Require this Workbench, a document and no running check."""
-        return (
-            self.enabled
-            and not self._validating
-            and self._app.ActiveDocument is not None
+        """Enable the action for one eligible selected transition."""
+        if not self.enabled or self._validating:
+            return False
+        document = self._app.ActiveDocument
+        if document is None:
+            return False
+        from tracktemplate.freecad_composition import (
+            can_validate_selected_transition,
         )
+
+        return can_validate_selected_transition(document)
 
     def Activated(self):
         """Report the existing exact validation result or diagnostic."""

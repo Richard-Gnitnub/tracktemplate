@@ -23,6 +23,7 @@ from tracktemplate.application.transition_state import (  # noqa: E402
     TRANSITION_STATE_SCHEMA_ID,
 )
 from tracktemplate.freecad_composition import (  # noqa: E402
+    can_validate_selected_transition,
     validate_selected_transition,
 )
 
@@ -155,6 +156,11 @@ def _reject(document, expected):
 
 def _check_centreline(host, state):
     before = host.snapshot()
+    assert can_validate_selected_transition(host.document)
+    host.app.newDocument.assert_not_called()
+    host.part.makePolygon.assert_not_called()
+    assert host.snapshot() == before
+    host.gui.Selection.getSelectionEx.reset_mock()
     receipt = validate_selected_transition(host.document)
     host.gui.Selection.getSelectionEx.assert_called_once_with("*", 0)
     host.app.newDocument.assert_called_once()
@@ -205,7 +211,13 @@ def _check_cleanup_failures(host):
 
 def _check_guarded_selection(host, state):
     host.app.newDocument.reset_mock()
+    unrelated = SimpleNamespace(
+        Document=host.document, Name="OtherObject", TypeId="App::FeaturePython",
+        PropertiesList=[],
+    )
+    host.document.Objects.append(unrelated)
     before = host.snapshot()
+    assert not can_validate_selected_transition(host.foreign)
     _reject(host.foreign, "requires the active document")
     stale_record = SimpleNamespace(**vars(host.record))
     for objects, expected in (
@@ -213,25 +225,40 @@ def _check_guarded_selection(host, state):
         ((host.record, host.record), "Select one Entry or Exit"),
         ((None,), "in the active document"),
         ((SimpleNamespace(Document=host.foreign),), "in the active document"),
+        ((unrelated,), "not-transition-record"),
         ((stale_record,), "invalid-object-reference"),
     ):
         host.select(*objects)
+        assert not can_validate_selected_transition(host.document)
         _reject(host.document, expected)
         assert host.snapshot() == before
 
     host.select(host.record)
+    assert can_validate_selected_transition(host.document)
+    host.select()
+    assert not can_validate_selected_transition(host.document)
+    host.select(host.record)
+    assert can_validate_selected_transition(host.document)
+    with patch.object(
+        host.gui.Selection, "getSelectionEx",
+        side_effect=RuntimeError("selection unavailable"),
+    ):
+        assert not can_validate_selected_transition(host.document)
+
     unusual = replace(state, intent=replace(state.intent, end_name="Other"))
     before_payload = host.record.TrackTemplateStateJSON
     try:
         host.record.TrackTemplateStateJSON = api.transition_state_to_json(
             unusual,
         )
+        assert not can_validate_selected_transition(host.document)
         _reject(host.document, "supports Entry and Exit")
         altered = json.loads(before_payload)
         altered["analysis"]["result_signature"] = "sha256:" + "0" * 64
         host.record.TrackTemplateStateJSON = json.dumps(altered)
         _reject(host.document, "analysis-required")
         host.record.TrackTemplateStateJSON = "{"
+        assert not can_validate_selected_transition(host.document)
         _reject(host.document, "invalid-canonical-state")
     finally:
         host.record.TrackTemplateStateJSON = before_payload

@@ -352,9 +352,40 @@ successful check and after a simulated geometry error. The same documents
 were open before and after each check. The same document was active.
 The tests also showed the diagnostic for a simulated cleanup error.
 
-These tests used standalone Python. A test in the FreeCAD GUI is
-necessary to examine the operator workflow. [Phase exit 10-1](#phase-10-exit-conditions)
-is `Pending`.
+The project owner gave approval for one local FreeCAD GUI test.
+The test used FreeCAD `1.1.4 R45039` and the Addon from commit
+`1d96d55e2827a39187b2841127f8ef4111678ccf`.
+The memory limit was 4 GiB. The time limit was 5 min.
+
+The runtime probe gave a FAIL result for the general host profile.
+The versions of Python, Qt, and PySide were different from the specified
+versions. The GUI test used the host profile with approval for this test
+only.
+
+The test opened a copy of the saved 360 mm Exit file. In the GUI,
+the test selected the Exit and started `Validate Transition`.
+The command gave a PASS result and reported 359.997 mm.
+The adapter closed the temporary document. After the check, the document
+for the saved Exit was active again. The transition record and the SHA-256
+hash of the test file did not change.
+
+The command was available before the test selected the Exit. The
+independent review included this finding, the result, cleanup and
+off-device preservation. The review receipt has SHA-256
+`98d17ba2061bf535afe4293362aaceb84a7005f45b1644e8e50f03620d1f71cc`.
+
+The standalone tests for the selection change gave PASS results.
+The command was available only when the test selected one Entry or Exit
+transition record in the active document. The command was not available
+when the test removed the selection or selected more than one object.
+The command was also not available for an object in a different document
+or an object without a transition record. The selection check did not
+start the centreline check.
+
+A test in the FreeCAD GUI is necessary to examine when the command is
+available.
+
+[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
 ## REA workflow in `freecad_composition.py`
 

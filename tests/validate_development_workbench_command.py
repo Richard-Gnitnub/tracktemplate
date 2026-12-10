@@ -197,6 +197,9 @@ def validate():
         patch.object(
             freecad_composition, "validate_selected_transition",
         ) as validation,
+        patch.object(
+            freecad_composition, "can_validate_selected_transition",
+        ) as eligible,
     ):
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
@@ -240,6 +243,7 @@ def validate():
         assert not command.IsActive()
         assert not create_command.IsActive()
         assert not validate_command.IsActive()
+        eligible.assert_not_called()
         create_command.Activated()
         create.assert_not_called()
         validate_command.Activated()
@@ -254,11 +258,22 @@ def validate():
         _validate_create_command(
             create_command, create, qualification, document,
         )
+        eligible.return_value = False
+        assert not validate_command.IsActive()
+        validate_command.Activated()
+        validation.assert_not_called()
+        eligible.return_value = True
         assert validate_command.IsActive()
+        eligible.assert_called_with(document)
         status_bar = gui.getMainWindow.return_value.statusBar.return_value
         _check_validation_reporting(
             validate_command, validation, document, app.Console, status_bar,
         )
+        eligible.return_value = False
+        assert not validate_command.IsActive()
+        validate_command.Activated()
+        validation.assert_not_called()
+        eligible.return_value = True
 
         lifecycle = activate.return_value
         lifecycle.active = True
