@@ -1,4 +1,6 @@
-"""Compose the existing transition editor for FreeCAD host entry points."""
+"""Compose TrackTemplate workflows for FreeCAD host entry points."""
+
+import importlib
 
 
 def activate_transition_editing(
@@ -182,3 +184,167 @@ def activate_transition_editing(
             str(registration_error),
         ) from registration_error
     return editing_lifecycle
+
+
+def launch_workflow_with_rea_editor(session, qualification):
+    """Compose the source editor during one inherited modal launch.
+
+    Remove this temporary bridge when the modular manager owns the
+    qualified operator workflow.
+    """
+    module = session.module
+    original = module.dialog_exec
+    if getattr(original, "_tracktemplate_rea_editor_launch", False):
+        raise RuntimeError("The REA operator launch is already active.")
+    curve_class = module.CurveInputDialog
+    manager_class = module.TurnoutManagerDialog
+    document_adapter = importlib.import_module(
+        "tracktemplate.adapters.freecad.rea_turnout_state"
+    )
+    presentation = importlib.import_module(
+        "tracktemplate.presentation.rea_trackwork"
+    )
+    editor = importlib.import_module("tracktemplate.ui.rea_trackwork_editor")
+    from uuid import uuid4
+
+    store = document_adapter.FreeCADReaTrackworkStore(
+        qualification,
+        view_factory=presentation.attach_rea_trackwork_view,
+        view_reader=presentation.read_rea_trackwork_view,
+    )
+
+    def scene_factory(entity_id, lines):
+        return presentation.ReaTrackworkScene(entity_id, tuple(
+            presentation.ReaTrackworkLine(*line) for line in lines
+        ))
+
+    workflow = session.rea_trackwork_workflow(store, scene_factory)
+
+    def read_hosts(document):
+        return tuple(editor.ReaHostChoice(
+            obj, str(obj.Name),
+            module.object_string_property(obj, "TemplateSetID", ""),
+            module.turnout_host_label(obj),
+        ) for obj in module.turnout_host_objects(document))
+
+    def create_b8_heel_preview(model_path, road, verify_source):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_heel_preview"
+        )
+        return preview.create_b8_heel_preview(model_path, road, verify_source)
+
+    def create_b8_heel_closure_preview(
+        model_path, road, placements, verify_source,
+    ):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_heel_closure_preview"
+        )
+        return preview.create_b8_heel_closure_preview(
+            model_path, road, placements, verify_source,
+        )
+
+    def create_b8_closure_batch_preview(folder, road, placements, verify_source):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_closure_batch_preview"
+        )
+        return preview.create_b8_closure_batch_preview(
+            folder, road, placements, verify_source,
+        )
+
+    def create_b8_heel_and_closure_preview(
+        folder, road, heel_placements, closure_placements, verify_source,
+        *, crossing_model=None, switch_model=None,
+    ):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_closure_batch_preview"
+        )
+        return preview.create_b8_heel_and_closure_preview(
+            folder, road, heel_placements, closure_placements, verify_source,
+            crossing_model=crossing_model, switch_model=switch_model,
+        )
+
+    def build_b8_reference_turnout(folder, road, verify_source):
+        adapter = importlib.import_module(
+            "tracktemplate.adapters.freecad.b8_solid_preview"
+        )
+        return adapter.build_b8_reference_turnout(folder, road, verify_source)
+
+    def create_c925_s1_preview(model_path, road, placement, verify_source):
+        preview = importlib.import_module(
+            "tracktemplate.adapters.freecad.c925_s1_preview"
+        )
+        return preview.create_c925_s1_preview(
+            model_path, road, placement, verify_source,
+        )
+
+    def dialog_exec(dialog):
+        if type(dialog) is curve_class:
+            dialog.turnout_manager_button.setText(
+                "Turnouts and Crossovers (C10 / REA B/C)..."
+            )
+            dialog.turnout_manager_button.setToolTip(
+                "Open the existing C10 tools or the source REA B/C "
+                "research editor. Production qualification remains pending."
+            )
+        elif type(dialog) is manager_class:
+            if getattr(dialog, "_tracktemplate_rea_panel", None) is None:
+                def choose_preview_model(title):
+                    path, _selected_filter = (
+                        module.QtWidgets.QFileDialog.getOpenFileName(
+                            dialog, title, "",
+                            "FreeCAD documents (*.FCStd)",
+                        )
+                    )
+                    return path
+
+                controller = editor.ReaTrackworkEditorController(
+                    dialog.doc, workflow,
+                    read_records=document_adapter.read_rea_trackwork_objects,
+                    read_hosts=read_hosts,
+                    active_document=lambda: module.App.ActiveDocument,
+                    new_entity_id=lambda: "REA-" + uuid4().hex,
+                    b8_heel_preview=create_b8_heel_preview,
+                    b8_heel_closure_preview=create_b8_heel_closure_preview,
+                    b8_closure_batch_preview=create_b8_closure_batch_preview,
+                    b8_heel_and_closure_preview=(
+                        create_b8_heel_and_closure_preview
+                    ),
+                    c925_s1_preview=create_c925_s1_preview,
+                    b8_reference_builder=build_b8_reference_turnout,
+                )
+                editor.attach_rea_trackwork_panel(
+                    dialog, controller, module.QtWidgets,
+                    minimum_radius_mm=module.CROSSOVER_DEFAULT_MINIMUM_RADIUS,
+                    choose_b8_heel_model=lambda: choose_preview_model(
+                        "Select the reviewed B8 model",
+                    ),
+                    choose_b8_heel_closure_model=lambda: choose_preview_model(
+                        "Select the reviewed L1 chair model",
+                    ),
+                    choose_b8_closure_folder=(
+                        lambda: module.QtWidgets.QFileDialog.getExistingDirectory(
+                            dialog, "Select the folder with S1, L1 and S1J models", "",
+                        )
+                    ),
+                    choose_c925_s1_model=lambda: choose_preview_model(
+                        "Select the reviewed S1 chair model",
+                    ),
+                    choose_b8_reference_inputs=(
+                        lambda: (
+                            module.QtWidgets.QFileDialog.getExistingDirectory(
+                                dialog, "Select the reviewed B8 inputs folder", "",
+                            )
+                        )
+                    ),
+                )
+        return original(dialog)
+
+    dialog_exec._tracktemplate_rea_editor_launch = True
+    module.dialog_exec = dialog_exec
+    try:
+        return session.launch_workflow()
+    finally:
+        binding_changed = module.dialog_exec is not dialog_exec
+        module.dialog_exec = original
+        if binding_changed:
+            raise RuntimeError("The REA dialog execution binding changed.")
