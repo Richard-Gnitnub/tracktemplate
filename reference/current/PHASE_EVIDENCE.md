@@ -257,6 +257,46 @@ off-device preservation of 23 files. The review receipt has SHA-256
 `5b73fea6ef4d16cdb48915dc0944f083d69744815b6120e7b57a6cbaae53ab75`.
 [Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
 
+## Two routes for Addon installation
+
+The project owner gave approval for the four FreeCAD starts after the
+[first start](#first-start-after-the-addon-version-repair). The tests used
+FreeCAD `1.1.4 R45039`. The approval applies to the host profile for this
+test only.
+
+The test sequence used one FreeCAD process at a time. The memory limit was
+4 GiB. The time limit for the sequence was 5 min. The tests used the Addon files from Git commit
+`e597a7f50d30cd09b207883e412293f6a3531ab2`.
+
+For the first test, a new directory had the same FreeCAD user data as the
+directory for the first start. The test moved Addon `0.0.1` to the
+`rollback` directory and installed `0.1.0` in `Mod`. FreeCAD started
+and the test selected the Workbench.
+
+The second test used a different directory for FreeCAD user data. Addon
+Manager installed `0.0.1` from a local Git repository. On the next start,
+the test selected the Workbench. Addon Manager showed `UPDATE_AVAILABLE`
+and installed `0.1.0` in the same Git repository in `Mod`. The test selected
+the Workbench with `0.1.0` on the next FreeCAD start.
+
+After each installation of `0.1.0`, the test used `openDocument` with a
+file that had the same data as `edited-transition.FCStd`. The transition
+identity, 360 mm length, and `state_sha256` value agreed with the
+[`Edit Transition` result](#edit-transition-in-the-workbench). Each file
+had the same SHA-256 hash before and after the test. The values of
+`AutoloadModule` and `LastModule` agreed with the initial values.
+
+Each of the four starts gave a PASS result. The measured sequence time
+was 25.82 s. This result applies to the approved host profile and the
+local Git route in Addon Manager.
+
+The independent review found that the Addon Manager update used the same
+Git repository in `Mod` and kept its installation record. The review
+included cleanup and off-device preservation of 54 result files.
+The review receipt has SHA-256
+`93ee861fa68396bab4ba87607ee51652cf4bb9f87e6647aea047f3c198c45851`.
+[Phase exit 10-3](#phase-10-exit-conditions) is `Pending`.
+
 # Phase 9B Opening Record
 
 Status: **Phase 9A is closed at 4/4 under D-P9-010 for its frozen reference-only
