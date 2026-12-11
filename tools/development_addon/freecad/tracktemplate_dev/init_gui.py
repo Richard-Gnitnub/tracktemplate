@@ -12,6 +12,7 @@ _VALIDATE_TRANSITION_COMMAND = "TrackTemplate_ValidateTransition"
 _CREATE_B8_COMMAND = "TrackTemplate_CreateB8Turnout"
 _BUILD_B8_REFERENCE_COMMAND = "TrackTemplate_BuildB8ReferenceTurnout"
 _GENERATE_SET001_COMMAND = "TrackTemplate_CoreGenerateSet001"
+_EXPORT_XO001_COMMAND = "TrackTemplate_SelectedExportXo001"
 
 
 def _require_installed_module(name, expected):
@@ -380,6 +381,57 @@ class _CoreGenerateSet001Command:
         FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
 
 
+class _SelectedExportXo001Command:
+    """Export one format from the selected integrated XO-001 outline."""
+
+    def __init__(self, app):
+        self._app = app
+        self._exporting = False
+        self.enabled = False
+
+    def GetResources(self):
+        return {
+            "MenuText": "Selected Export XO-001",
+            "ToolTip": "Select XO-001 Integrated Cutting Profile in the model tree.",
+        }
+
+    def IsActive(self):
+        document = self._app.ActiveDocument
+        if not self.enabled or self._exporting or document is None:
+            return False
+        from tracktemplate.freecad_composition import can_export_selected_xo001
+
+        return can_export_selected_xo001(document)
+
+    def Activated(self):
+        if not self.IsActive():
+            return
+        from tracktemplate.freecad_composition import export_selected_xo001_interactively
+
+        self._exporting = True
+        title = "TrackTemplate Selected Export XO-001"
+        try:
+            result = export_selected_xo001_interactively(
+                self._app.ActiveDocument, command_enabled=lambda: self.enabled,
+            )
+            if result is None:
+                return
+            if result["publication_state"] == "published":
+                message = (f"{title}: wrote {result['successful_files']} files to "
+                           f"{result['output_directory']}.")
+                self._app.Console.PrintMessage(message + "\n")
+            else:
+                message = f"{title}: publication {result['publication_state']}."
+            if result["failure_details"]:
+                self._app.Console.PrintError("\n".join((message, *result["failure_details"])) + "\n")
+        except (AttributeError, ImportError, OSError, RuntimeError, TypeError, ValueError) as error:
+            message = f"{title}: {error}"
+            self._app.Console.PrintError(message + "\n")
+        finally:
+            self._exporting = False
+        FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
+
+
 class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
     """Expose the installed modular package through the Workbench."""
 
@@ -417,6 +469,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._create_b8_turnout = _CreateB8TurnoutCommand(FreeCAD, qualification)
         self._build_b8_reference_turnout = _BuildB8ReferenceTurnoutCommand(FreeCAD)
         self._generate_set001 = _CoreGenerateSet001Command(FreeCAD, qualification)
+        self._export_xo001 = _SelectedExportXo001Command(FreeCAD)
         FreeCADGui.addCommand(_CREATE_TRANSITION_COMMAND, self._create_transition)
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
         FreeCADGui.addCommand(
@@ -429,6 +482,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
             _BUILD_B8_REFERENCE_COMMAND, self._build_b8_reference_turnout
         )
         FreeCADGui.addCommand(_GENERATE_SET001_COMMAND, self._generate_set001)
+        FreeCADGui.addCommand(_EXPORT_XO001_COMMAND, self._export_xo001)
         self.qualification = qualification
 
     def Activated(self):
@@ -447,6 +501,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
                         _CREATE_B8_COMMAND,
                         _BUILD_B8_REFERENCE_COMMAND,
                         _GENERATE_SET001_COMMAND,
+                        _EXPORT_XO001_COMMAND,
                     ],
                 )
                 self._menu_appended = True
@@ -458,6 +513,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._create_b8_turnout.enabled = True
         self._build_b8_reference_turnout.enabled = True
         self._generate_set001.enabled = True
+        self._export_xo001.enabled = True
 
     def Deactivated(self):
         """Disable the commands and retire the transient editor."""
@@ -467,6 +523,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._create_b8_turnout.enabled = False
         self._build_b8_reference_turnout.enabled = False
         self._generate_set001.enabled = False
+        self._export_xo001.enabled = False
         self._transition_editor.retire()
 
     def GetClassName(self):

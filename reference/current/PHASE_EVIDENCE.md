@@ -506,6 +506,29 @@ with its original file. The SHA-256 hashes were the same. The review receipt has
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
+## XO-001 Selected Export in the Workbench
+
+The `Selected Export XO-001` command uses the prepared `XO-001` document.
+Select `XO-001 Integrated Cutting Profile` in the model tree.
+
+The command uses one file format for each operation. For DXF and SVG, the
+command uses the cutting profile. For STL and STEP, it uses the solid with
+the same crossover identity. Before export, the command shows the output
+paths and the message about the necessary chair checks.
+The selected file and the optional CSV file become available together in
+one new directory.
+
+Tests in standalone Python gave PASS results for the Workbench command,
+the output paths and the complete output set. The tests simulated the
+FreeCAD writer and the document. The tests examined the result when the user
+cancelled the operation, when the selection changed during export, and when
+the writer gave an error. The previous output stayed the same.
+
+The [accepted Selected Export evidence](#phase-9b-exit-1-acceptance-panel)
+gives the file results for the previous route. It also gives the results
+of the checks after the tests saved and opened the document again.
+[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+
 ## SET-001 DXF export in the Workbench
 
 One test in the FreeCAD GUI gave a PASS result for the installed Addon from

@@ -16,9 +16,10 @@ VALIDATE_COMMAND = "TrackTemplate_ValidateTransition"
 CREATE_B8_COMMAND = "TrackTemplate_CreateB8Turnout"
 BUILD_B8_COMMAND = "TrackTemplate_BuildB8ReferenceTurnout"
 GENERATE_SET001_COMMAND = "TrackTemplate_CoreGenerateSet001"
+EXPORT_XO001_COMMAND = "TrackTemplate_SelectedExportXo001"
 COMMANDS = (
     CREATE_COMMAND, EDIT_COMMAND, VALIDATE_COMMAND, CREATE_B8_COMMAND,
-    BUILD_B8_COMMAND, GENERATE_SET001_COMMAND,
+    BUILD_B8_COMMAND, GENERATE_SET001_COMMAND, EXPORT_XO001_COMMAND,
 )
 MENU = ("TrackTemplate", COMMANDS)
 sys.path.insert(0, str(ROOT))
@@ -579,6 +580,13 @@ def validate():
         patch.object(
             freecad_composition, "generate_set001_interactively",
         ) as generate_set001,
+        patch.object(
+            freecad_composition, "can_export_selected_xo001", return_value=False,
+        ) as eligible_xo001,
+        patch.object(
+            freecad_composition, "export_selected_xo001_interactively",
+            return_value=None,
+        ) as export_xo001,
     ):
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
@@ -610,6 +618,7 @@ def validate():
         create_b8_command = commands[CREATE_B8_COMMAND]
         b8_command = commands[BUILD_B8_COMMAND]
         generate_command = commands[GENERATE_SET001_COMMAND]
+        selected_export = commands[EXPORT_XO001_COMMAND]
         assert command.GetResources()["MenuText"] == "Edit Transition"
         assert create_command.GetResources()["MenuText"] == "Create Transition"
         assert (
@@ -621,6 +630,7 @@ def validate():
         )
         assert create_b8_command.GetResources()["MenuText"] == "Create B8 Turnout"
         assert generate_command.GetResources()["MenuText"] == "Core Generate SET-001"
+        assert selected_export.GetResources()["MenuText"] == "Selected Export XO-001"
         assert native.menus == [MENU]
         assert native.visible_menus == native.menus
         assert native.reload_count == 1
@@ -633,6 +643,8 @@ def validate():
         assert not b8_command.IsActive()
         assert not create_b8_command.IsActive()
         assert not generate_command.IsActive()
+        assert not selected_export.IsActive()
+        eligible_xo001.assert_not_called()
         eligible_set001.assert_not_called()
         eligible_create_b8.assert_not_called()
         eligible_b8.assert_not_called()
@@ -697,6 +709,21 @@ def validate():
             generate_command, generate_set001, qualification, document,
             app.Console, status_bar,
         )
+        selected_export.Activated()
+        export_xo001.assert_not_called()
+        eligible_xo001.return_value = True
+
+        def export_selected(target, *, command_enabled):
+            assert target is document and command_enabled()
+            assert not selected_export.IsActive()
+            selected_export.Activated()
+            return None
+
+        export_xo001.side_effect = export_selected
+        assert selected_export.IsActive()
+        selected_export.Activated()
+        export_xo001.assert_called_once()
+        export_xo001.reset_mock(side_effect=True)
 
         lifecycle = activate.return_value
         lifecycle.active = True
@@ -731,6 +758,7 @@ def validate():
         assert not b8_command.IsActive()
         assert not create_b8_command.IsActive()
         assert not generate_command.IsActive()
+        assert not selected_export.IsActive()
         create_command.Activated()
         create.assert_not_called()
         validate_command.Activated()
@@ -741,6 +769,8 @@ def validate():
         create_b8.assert_not_called()
         generate_command.Activated()
         generate_set001.assert_not_called()
+        selected_export.Activated()
+        export_xo001.assert_not_called()
         app.Console.PrintError.assert_not_called()
 
         _activate_workbench(workbench, native)
@@ -770,7 +800,7 @@ def validate():
         create.reset_mock(side_effect=True)
         _validate_menu_setup_failures(
             type(workbench)(), _NativeWorkbench(), gui, activate, create,
-            validation, build_b8, create_b8, generate_set001,
+            validation, build_b8, create_b8, generate_set001, export_xo001,
         )
 
     _check_b8_composition()

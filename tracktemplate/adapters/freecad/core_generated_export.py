@@ -1,4 +1,4 @@
-"""Serialize prepared curved plain-line records from an isolated document."""
+"""Serialize prepared production records from an isolated document."""
 
 import csv
 import importlib
@@ -40,6 +40,19 @@ _CSV_FIELDS = (
     "Export status",
     "Error message",
 )
+
+
+def available_core_formats():
+    """Check the stock writer for each format without starting an export."""
+    available = []
+    for fmt, name in CORE_EXPORTER_MODULES:
+        try:
+            module = importlib.import_module(name)
+        except (ImportError, OSError, RuntimeError):
+            continue
+        if callable(getattr(module, "export", None)):
+            available.append(fmt)
+    return tuple(available)
 
 
 def _shape_copy(record, format_key):
