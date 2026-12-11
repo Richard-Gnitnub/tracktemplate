@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from types import ModuleType
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -271,6 +271,105 @@ class B8HeelPreviewTests(unittest.TestCase):
         self.assertEqual(self.snapshot(obj), before)
 
 
+class B8SelectedHostBuildTests(unittest.TestCase):
+    """Exercise the direct builder without running the inherited workflow."""
+
+    def test_source_is_required_before_reading_reference_folder(self):
+        modules = {name: ModuleType(name) for name in ("FreeCAD", "Part")}
+        with patch.dict(sys.modules, modules):
+            native = import_module(
+                "tracktemplate.adapters.freecad.b8_solid_preview",
+            )
+            with patch.object(native, "read_b8_reference_inputs") as read:
+                with self.assertRaisesRegex(
+                    TypeError, "live source verification",
+                ):
+                    native.build_b8_reference_turnout_for_selected_host(
+                        Path("reviewed-inputs"), None,
+                    )
+                read.assert_not_called()
+
+    def test_uses_saved_guides_and_rechecks_inputs_before_publication(self):
+        folder = Path("reviewed-inputs")
+        specs = (
+            ("ReferenceRails", "rails", (0.0, 0.0, 0.0)),
+            ("ReferenceTimbers", "timbers", (0.0, 0.0, 0.0)),
+        )
+        guides = (Mock(), Mock())
+        solid_layers = tuple(
+            SimpleNamespace(Solids=(object(),)) for _ in specs
+        )
+        plan = (("rail",), ("timber",))
+        modules = {name: ModuleType(name) for name in ("FreeCAD", "Part")}
+
+        with patch.dict(sys.modules, modules):
+            native = import_module(
+                "tracktemplate.adapters.freecad.b8_solid_preview",
+            )
+            build = native.build_b8_reference_turnout_for_selected_host
+
+            def materialise(
+                _family, _receipt, layers, prepare, verify, **_options,
+            ):
+                shapes, result, verify_layers = prepare()
+                self.assertEqual(layers, specs + native._LAYER_SPECS)
+                self.assertEqual(shapes, guides + solid_layers)
+                self.assertEqual(result["project_status"], "reference-only")
+                self.assertFalse(result["production_geometry_authorized"])
+                self.assertEqual(result["guide_count"], 2)
+                verify_layers(shapes)
+                verify()
+                return result
+
+            for cause in (None, "source changed", "reviewed files changed"):
+                with self.subTest(cause=cause):
+                    steps = Mock()
+                    steps.read.return_value = (b"checkpoint", specs, plan)
+                    if cause == "source changed":
+                        steps.source.side_effect = (
+                            None, None, ValueError(cause),
+                        )
+                    if cause == "reviewed files changed":
+                        steps.files.side_effect = ValueError(cause)
+                    with (
+                        patch.object(
+                            native, "read_b8_reference_inputs", steps.read,
+                        ),
+                        patch.object(native, "_checkpoint_shapes",
+                                     return_value=guides) as load_checkpoint,
+                        patch.object(
+                            native, "_solid_layers", return_value=solid_layers,
+                        ) as build_solids,
+                        patch.object(native, "_same_presented_shape",
+                                     return_value=True),
+                        patch.object(native, "_guide") as regenerate_guides,
+                        patch.object(
+                            native, "verify_b8_reference_inputs", steps.files,
+                        ),
+                        patch.object(
+                            native, "_materialise_preview", materialise,
+                        ),
+                    ):
+                        if cause is None:
+                            result = build(folder, steps.source)
+                            self.assertEqual(result["chair_count"], 98)
+                        else:
+                            with self.assertRaisesRegex(ValueError, cause):
+                                build(folder, steps.source)
+                    expected = [
+                        call.source(), call.read(folder),
+                        call.source(), call.files(folder),
+                    ]
+                    if cause != "reviewed files changed":
+                        expected.append(call.source())
+                    self.assertEqual(steps.mock_calls, expected)
+                    load_checkpoint.assert_called_once_with(
+                        b"checkpoint", specs, native.CHECKPOINT_SOLID_COUNT,
+                    )
+                    build_solids.assert_called_once_with(*plan)
+                    regenerate_guides.assert_not_called()
+
+
 class B8HeelSourceTests(unittest.TestCase):
     """Reject unreviewed bytes before opening an archive."""
 
@@ -292,11 +391,12 @@ if __name__ == "__main__":
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(
         loader.loadTestsFromTestCase(case)
-        for case in (B8HeelPreviewTests, B8HeelSourceTests)
+        for case in (B8HeelPreviewTests, B8SelectedHostBuildTests,
+                     B8HeelSourceTests)
     )
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     passed = (
-        result.wasSuccessful() and result.testsRun == 10 and not result.skipped
+        result.wasSuccessful() and result.testsRun == 12 and not result.skipped
     )
     if passed:
         print(SENTINEL)

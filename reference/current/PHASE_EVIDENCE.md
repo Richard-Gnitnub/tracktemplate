@@ -405,6 +405,43 @@ The review receipt has SHA-256
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
+## Build B8 Reference Turnout in the Workbench
+
+The `Build B8 Reference Turnout` command uses one selected Normal B8
+turnout in the active document. The turnout is straight. Its `handing` value is `Left-hand`. Its
+`orientation` value is `Facing in host travel direction`.
+The switch toe is at a chainage of 1500 mm from the start of the
+track centreline.
+
+The track centreline must start at X = 0 and Y = 0. It must extend
+in the direction of increasing X. The command checks that the template
+width is 32 mm and the timber depth is 2 mm. It rejects other turnout
+or crossover records on the same track. The command checks the selected
+record and track data before it makes the reference document. It checks
+them again before it completes the document.
+
+The user selects the folder with the reviewed model and
+`solid-fit-plan.json`. The command checks the SHA-256 hashes of both files.
+It uses the rail and timber lines and the 98 chairs from the reviewed
+model. It makes 16 rail parts and 32 timbers in a separate document.
+The output has `reference-only` status.
+
+Tests in standalone Python gave PASS results. The tests showed that
+the Addon starts the modular operation with one selected B8 and the
+reviewed inputs. The tests prevented access to the B15 workflow.
+When the user cancelled the folder selection, the command stopped.
+The tests showed that the command rejected invalid track data and
+changes to the source before it completed the reference document.
+
+The previous [rail and timber comparison](#b8-reference-turnout-from-the-workbench)
+and [solid model](#b8-rail-and-timber-solids) give evidence for these inputs.
+The FreeCAD test for [PR #336](https://github.com/Richard-Gnitnub/tracktemplate/pull/336)
+stopped before it made the model. The B15 macro was absent from the test
+files. The project keeps both the result and the comparison.
+
+A test in the FreeCAD GUI is necessary to verify the new command.
+[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+
 ## REA workflow in `freecad_composition.py`
 
 `TrackTemplate.FCMacro` gives `session` and `qualification` to

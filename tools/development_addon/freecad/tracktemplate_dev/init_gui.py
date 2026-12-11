@@ -9,6 +9,7 @@ import FreeCADGui
 _CREATE_TRANSITION_COMMAND = "TrackTemplate_CreateTransition"
 _EDIT_TRANSITION_COMMAND = "TrackTemplate_EditTransition"
 _VALIDATE_TRANSITION_COMMAND = "TrackTemplate_ValidateTransition"
+_BUILD_B8_REFERENCE_COMMAND = "TrackTemplate_BuildB8ReferenceTurnout"
 
 
 def _require_installed_module(name, expected):
@@ -202,6 +203,66 @@ class _ValidateTransitionCommand:
         FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
 
 
+class _BuildB8ReferenceTurnoutCommand:
+    """Build the reviewed detached model from a selected Normal B8."""
+
+    def __init__(self, app):
+        self._app = app
+        self._building = False
+        self.enabled = False
+
+    def GetResources(self):
+        """Label the selected reference build in the Workbench menu."""
+        return {
+            "MenuText": "Build B8 Reference Turnout",
+            "ToolTip": (
+                "Build a separate reference model for the selected Normal B8."
+            ),
+        }
+
+    def IsActive(self):
+        """Require an eligible selection and no build in progress."""
+        document = self._app.ActiveDocument
+        if not self.enabled or self._building or document is None:
+            return False
+        from tracktemplate.freecad_composition import (
+            can_build_selected_b8_turnout,
+        )
+
+        return can_build_selected_b8_turnout(document)
+
+    def Activated(self):
+        """Run one explicit reference build or report the failure."""
+        if not self.IsActive():
+            return
+        from tracktemplate.freecad_composition import (
+            build_selected_b8_turnout,
+        )
+
+        self._building = True
+        try:
+            result = build_selected_b8_turnout(
+                self._app.ActiveDocument, command_enabled=lambda: self.enabled,
+            )
+            if result is None:
+                return
+            message = (
+                "TrackTemplate Build B8 Reference Turnout: "
+                f"built {result['chair_count']} chairs in a separate document."
+            )
+        except (
+            ImportError, OSError, RuntimeError, TypeError, ValueError
+        ) as error:
+            message = f"TrackTemplate Build B8 Reference Turnout: {error}"
+            details = "\n".join((message, *getattr(error, "__notes__", ())))
+            self._app.Console.PrintError(details + "\n")
+        else:
+            self._app.Console.PrintMessage(message + "\n")
+        finally:
+            self._building = False
+        FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
+
+
 class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
     """Expose the installed modular package through the Workbench."""
 
@@ -236,10 +297,14 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
             FreeCAD, qualification
         )
         self._validate_transition = _ValidateTransitionCommand(FreeCAD)
+        self._build_b8_reference_turnout = _BuildB8ReferenceTurnoutCommand(FreeCAD)
         FreeCADGui.addCommand(_CREATE_TRANSITION_COMMAND, self._create_transition)
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
         FreeCADGui.addCommand(
             _VALIDATE_TRANSITION_COMMAND, self._validate_transition
+        )
+        FreeCADGui.addCommand(
+            _BUILD_B8_REFERENCE_COMMAND, self._build_b8_reference_turnout
         )
         self.qualification = qualification
 
@@ -256,6 +321,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
                         _CREATE_TRANSITION_COMMAND,
                         _EDIT_TRANSITION_COMMAND,
                         _VALIDATE_TRANSITION_COMMAND,
+                        _BUILD_B8_REFERENCE_COMMAND,
                     ],
                 )
                 self._menu_appended = True
@@ -264,12 +330,14 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._create_transition.enabled = True
         self._transition_editor.enabled = True
         self._validate_transition.enabled = True
+        self._build_b8_reference_turnout.enabled = True
 
     def Deactivated(self):
         """Disable the commands and retire the transient editor."""
         self._create_transition.enabled = False
         self._transition_editor.enabled = False
         self._validate_transition.enabled = False
+        self._build_b8_reference_turnout.enabled = False
         self._transition_editor.retire()
 
     def GetClassName(self):
