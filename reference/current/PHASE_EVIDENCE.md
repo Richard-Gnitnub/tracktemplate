@@ -618,7 +618,7 @@ The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the li
 
 ## Exit 10-4 offline validation matrix
 
-The matrix uses protected `main` at
+The matrix initially used protected `main` at
 `a2b66b286c6da822588cbd593b570213cbf682cb`. The matrix includes results
 for the seven commands in [D-P10-005](#phase-10-exit-1-acceptance-panel)
 and for the applicable regression tests that the project keeps.
@@ -629,7 +629,7 @@ stays Pending.
 | Layer | Evidence that the project keeps | Remaining check |
 | --- | --- | --- |
 | Automated | [PR #363 Standalone CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48847661369/job/150204385304) gave PASS results for 216 checks. The merge commit has the same tree as the commit that CI tested. | Use the PASS results for this source. |
-| Headless | [D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07) gives 52 FreeCADCmd PASS results. The tests used FreeCAD 1.1.4 R45039, Python 3.13.15 and Qt/PySide 6.11.2. The frozen tests for Transition state, persistence, the Coin scene and Edit still use the same source. The same applies to the frozen tests for exact geometry, the exact contract and DXF. | Use the results for the unchanged operations on the same host profile. New imports for export changed the shared API. Do one [Transition persistence check](../../tests/freecad_validate_phase4_transition_persistence.py) on the D-GOV-023 profile. Make sure that the test imports the current API and gives a PASS result after it saves and opens the document again. |
+| Headless | [D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07) gives 52 FreeCADCmd PASS results. The tests used FreeCAD 1.1.4 R45039, Python 3.13.15 and Qt/PySide 6.11.2. The frozen tests for Transition state, persistence, the Coin scene and Edit still use the same source. The same applies to the frozen tests for exact geometry, the exact contract and DXF. The [FreeCADCmd test](#freecadcmd-test-of-transition-persistence) gave a PASS result for the current API and Transition persistence. | Use the D-GOV-023 results for the unchanged operations on the same host profile. Use the new PASS result only for this row. |
 | GUI | [D-P10-002](#phase-10-exit-3-acceptance-panel) gives the results for direct installation. It also gives the results for installation and update through the Addon Manager with local Git. See [D-P10-005](#phase-10-exit-1-acceptance-panel) for the live Transition and B8 results. | Use the applicable PASS results. This includes the PASS result for the correction to the Validate menu. See the [reviewed Edit and Coin result](#reviewed-edit-transition-and-coin-result) for the test observations and limits. |
 | Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives evidence for each file format and for parity on the previous SET-001 and XO-001 routes. [SET-001 DXF](#set-001-dxf-export-in-the-workbench) gave a PASS result with the installed Addon. [XO-001 Selected Export](#xo-001-selected-export-in-the-workbench) has independent evidence from standalone Python. | Use the file results within the limits for the input and writer. Do the checks below for the changed operations with the installed Addon. |
 | Performance | [D-P9-037](#phase-9b-exit-6-acceptance-panel) gives results for Track 2 cold Edit and for Edit through Validate and DXF. It also gives one reference time for each format on the previous Core Generate route. The source for the measured Track 2 operations stays the same. | Use these results for the same workloads. Before a new test with the installed Addon, define the workload and the comparison. Use the applicable baseline for the comparison. If a new export time is necessary, record the time for each format during its export operation. The previous export times give a baseline. |
@@ -641,7 +641,9 @@ profile. The disposition is `environment-or-profile-defect`.
 
 Compare the host in the evidence with the exact host profile in the
 [compatibility contract](../contracts/phase1-compatibility.json).
-Use the exact D-GOV-023 profile for the headless check.
+Use the host profile that each result identifies. See the
+[FreeCADCmd test](#freecadcmd-test-of-transition-persistence)
+for the PASS result on the host profile from the Edit test.
 The Transition diagnostic used the
 [D-P10-002 host profile](#phase-10-exit-3-acceptance-panel).
 Use this host profile as the comparison for the export checks with the
@@ -716,16 +718,58 @@ the host profile did not match the qualified host profile. The project
 keeps the FAIL result and cleanup evidence for this probe on a different
 device.
 
-The next check in the matrix uses FreeCADCmd to check Transition
-persistence. The host for the GUI test uses different versions of Python
-and Qt/PySide. Use a host with the exact D-GOV-023 profile. Before you do
-the test, get the applicable authority.
+The [FreeCADCmd test](#freecadcmd-test-of-transition-persistence) gives separate evidence for
+Transition persistence.
 
 The independent review gave `PASS_WITH_LIMITS`. The reviewer examined
 the test result, the test limits and cleanup. The reviewer also compared
 the copies on a different device with the originals. The review receipt
 has SHA-256
 `4da5d53d292b3804e40733113ddf695c5fb218b675c5000474b751b87d5505d7`.
+
+### FreeCADCmd test of Transition persistence
+
+One FreeCADCmd test gave a PASS result for the `Headless` row of Exit 10-4.
+Richard authorised one test on the exact host profile from the
+[Edit test](#reviewed-edit-transition-and-coin-result).
+Richard authorised use of the PASS result for this row only, after
+independent review. The test used protected `main` at
+`392a1cbdd95391a8d3b570563af1b5c8d395cda3`.
+
+The test used `tracktemplate.api` and checked its path in the copy of the
+source. The [Phase 4 test](../../tests/freecad_validate_phase4_transition_persistence.py)
+wrote a Transition document to a temporary FCStd file. FreeCAD closed the
+document and opened the file again. The Transition data and identity
+stayed the same. The test copy kept all 83 `assert` checks and the Phase 4
+PASS sentinel.
+
+The test used FreeCAD 1.1.4 R45039, Python 3.13.16 and Qt/PySide 6.11.3.
+The Flatpak app commit begins with `b7e0947f142c`. The KDE runtime commit
+begins with `2c059c881e50`. The test used a private host profile.
+The memory limit was 4 GiB. The time limit was five minutes.
+
+The test left no open documents. The process gave exit code 0. The guard
+gave a PASS result for process cleanup. A separate check of the host gave
+`An existing FreeCAD session is active`. The check kept no process identity.
+The next check found no FreeCAD process.
+
+A second check of the test record gave a PASS result. It did not start
+FreeCAD. The cause of the first host check result is unknown. These
+checks do not show that the host was idle for the full period.
+
+The independent review gave `PASS_WITH_LIMITS`. The reviewer checked the
+host profile, API path, persistence result, test limits and cleanup.
+The reviewer also compared the copies on a different device with their
+source files. The review receipt has SHA-256
+`671064cbd4bed14f358260658ba197b3982e8d0a4d05921e30528e35636cc164`.
+
+The previous check for an exact D-GOV-023 host gave
+`BLOCKED_BEFORE_EXECUTION`. That check found no host that matched the
+specified profile. It did not start FreeCAD or give a persistence result.
+
+General host qualification stays under
+[D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07).
+Exit 10-4 stays Pending.
 
 ### Remaining installed export operations
 
