@@ -405,6 +405,27 @@ The review receipt has SHA-256
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
+## Create B8 Turnout in the Workbench
+
+The `Create B8 Turnout` command makes a FreeCAD object for a Normal B8
+turnout in the active document. The `handing` value is `Left-hand`.
+The `orientation` value is `Facing in host travel direction`.
+The switch toe is at a chainage of 1500 mm from the start of the centreline.
+
+Select one straight centreline that agrees with the
+[centreline conditions](#build-b8-reference-turnout-in-the-workbench).
+Select the new object to use `Build B8 Reference Turnout`.
+
+Tests in standalone Python gave PASS results for selection and object
+creation. The Build command accepted the new object in the test.
+The Create command stopped when the centreline already had a turnout.
+The Create command also removed the new object when the source data
+changed during the write operation.
+
+The [B8 solid model tests](#b8-rail-and-timber-solids) give the earlier
+fit and persistence evidence. A FreeCAD GUI result for
+`Create B8 Turnout` is `Pending`.
+
 ## Build B8 Reference Turnout in the Workbench
 
 The `Build B8 Reference Turnout` command uses one selected Normal B8

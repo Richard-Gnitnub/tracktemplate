@@ -13,8 +13,12 @@ ENTRY = ADDON / "freecad" / "tracktemplate_dev" / "init_gui.py"
 CREATE_COMMAND = "TrackTemplate_CreateTransition"
 EDIT_COMMAND = "TrackTemplate_EditTransition"
 VALIDATE_COMMAND = "TrackTemplate_ValidateTransition"
+CREATE_B8_COMMAND = "TrackTemplate_CreateB8Turnout"
 BUILD_B8_COMMAND = "TrackTemplate_BuildB8ReferenceTurnout"
-COMMANDS = (CREATE_COMMAND, EDIT_COMMAND, VALIDATE_COMMAND, BUILD_B8_COMMAND)
+COMMANDS = (
+    CREATE_COMMAND, EDIT_COMMAND, VALIDATE_COMMAND, CREATE_B8_COMMAND,
+    BUILD_B8_COMMAND,
+)
 MENU = ("TrackTemplate", COMMANDS)
 sys.path.insert(0, str(ROOT))
 
@@ -74,7 +78,7 @@ def _registered_commands(gui):
 
 
 def _validate_menu_setup_failures(
-    workbench, native, gui, activate, create, validation, build_b8,
+    workbench, native, gui, *actions,
 ):
     for method in ("appendMenu", "reloadActive"):
         message = f"injected {method} failure"
@@ -89,10 +93,8 @@ def _validate_menu_setup_failures(
         for command in commands.values():
             assert not command.IsActive()
             command.Activated()
-        activate.assert_not_called()
-        create.assert_not_called()
-        validation.assert_not_called()
-        build_b8.assert_not_called()
+        for action in actions:
+            action.assert_not_called()
         assert not native.visible_menus
         workbench.Deactivated()
 
@@ -202,6 +204,41 @@ def _check_b8_reporting(command, build, document, console, status):
     build.reset_mock(side_effect=True)
 
 
+def _check_b8_creation_reporting(
+    command, create, qualification, document, console, status,
+):
+    def complete(profile, target, *, command_enabled):
+        assert profile is qualification
+        assert target is document and command_enabled()
+        assert not command.IsActive()
+        command.Activated()
+        return SimpleNamespace(Label="REA B 1:8 turnout (research)")
+
+    create.side_effect = complete
+    command.Activated()
+    create.assert_called_once()
+    message = (
+        "TrackTemplate Create B8 Turnout: created REA B 1:8 turnout (research). "
+        "Select it in the tree to build the reference model."
+    )
+    console.PrintMessage.assert_called_once_with(message + "\n")
+    status.showMessage.assert_called_once_with(message, 10000)
+    assert command.IsActive()
+    status.showMessage.reset_mock()
+
+    error = RuntimeError("B8 host has other turnout or crossover records.")
+    create.side_effect = error
+    command.Activated()
+    message = f"TrackTemplate Create B8 Turnout: {error}"
+    console.PrintError.assert_called_once_with(message + "\n")
+    status.showMessage.assert_called_once_with(message, 10000)
+    assert command.IsActive()
+    create.reset_mock(side_effect=True)
+    console.PrintMessage.reset_mock()
+    console.PrintError.reset_mock()
+    status.showMessage.reset_mock()
+
+
 def _check_b8_composition():
     """Exercise live selected-source routing up to the native builder."""
     from validate_b8_selected_source import make_fixture
@@ -306,6 +343,124 @@ def _check_b8_composition():
         build.assert_called_once()
 
 
+def _check_b8_create_then_build():
+    """Create a real canonical record in the fake host and consume it in Build."""
+    from validate_b8_selected_source import make_fixture
+    from tracktemplate.adapters.freecad.b8_selected_source import (
+        snapshot_b8_source,
+    )
+
+    fixture = make_fixture()
+    document = fixture.document
+    document.Objects.remove(fixture.record)
+    original = tuple(document.Objects)
+    host_state = vars(fixture.host).copy()
+    settings_state = vars(fixture.settings).copy()
+    app = fixture.app
+    app.GuiUp = True
+    app.Version = lambda: ("1", "1", "4")
+    qualification = {
+        "compatibility_evaluation": {
+            "status": "qualified", "matched_profile_id": "offline-test",
+        },
+        "runtime": {"freecad": {"available": True, "version_info": (1, 1, 4)}},
+    }
+    selected_host = [SimpleNamespace(Object=fixture.host)]
+    gui = ModuleType("FreeCADGui")
+    gui.Selection = SimpleNamespace(
+        getSelectionEx=Mock(return_value=selected_host),
+    )
+    gui.getMainWindow = Mock()
+    qt = ModuleType("PySide6.QtWidgets")
+    choose_folder = Mock(return_value="/reviewed/B8")
+    qt.QFileDialog = SimpleNamespace(getExistingDirectory=choose_folder)
+    native = ModuleType("tracktemplate.adapters.freecad.b8_solid_preview")
+    build = native.build_b8_reference_turnout_for_selected_host = Mock()
+
+    def invoke():
+        return freecad_composition.create_selected_b8_turnout(
+            qualification, document, command_enabled=lambda: True,
+        )
+
+    def reject(message):
+        try:
+            invoke()
+        except (RuntimeError, ValueError) as error:
+            assert message in str(error), str(error)
+        else:
+            raise AssertionError("Invalid B8 creation committed a record.")
+
+    with patch.dict(sys.modules, {
+        "FreeCAD": app,
+        "FreeCADGui": gui,
+        "Part": fixture.part,
+        "PySide6.QtWidgets": qt,
+        "tracktemplate.compatibility": None,
+        native.__name__: native,
+    }):
+        eligible = freecad_composition.can_create_selected_b8_turnout
+        with patch.object(fixture.host, "Shape", None):
+            assert eligible(document)
+        for selection in ([], selected_host * 2, [SimpleNamespace(
+            Object=SimpleNamespace(Document=object()),
+        )]):
+            gui.Selection.getSelectionEx.return_value = selection
+            assert not eligible(document)
+        gui.Selection.getSelectionEx.return_value = selected_host
+        assert not freecad_composition.can_build_selected_b8_turnout(document)
+
+        # Inject a source change after the transaction opens. The second
+        # check must refuse the now-stale record and abort its addition.
+        add_object = document.addObject
+
+        def add_and_change_settings(*args):
+            record = add_object(*args)
+            fixture.settings.CurveRadius += 1
+            return record
+
+        with patch.object(
+            document, "addObject", side_effect=add_and_change_settings,
+        ):
+            reject("centreline or its settings changed")
+        assert document.commits == 0 and tuple(document.Objects) == original
+        assert vars(fixture.settings) == settings_state
+
+        record = invoke()
+        assert document.commits == 1
+        assert tuple(document.Objects) == (*original, record)
+        assert record.ViewObject.Proxy is None
+        assert vars(fixture.host) == host_state
+        assert vars(fixture.settings) == settings_state
+        assert app.ActiveDocument is document
+        assert gui.Selection.getSelectionEx("*", 0) is selected_host
+        opens = document.opens
+        reject("other turnout or crossover records")
+        assert document.opens == opens and document.commits == 1
+        choose_folder.assert_not_called()
+        build.assert_not_called()
+
+        intent = snapshot_b8_source(document, record).intent
+        assert intent.host_names == (fixture.host.Name,)
+        assert intent.template_set_id == fixture.host.TemplateSetID
+        gui.Selection.getSelectionEx.return_value = [
+            SimpleNamespace(Object=record),
+        ]
+        assert not eligible(document)
+        assert freecad_composition.can_build_selected_b8_turnout(document)
+
+        def consume(folder, verify_source):
+            assert folder == "/reviewed/B8"
+            verify_source()
+            return {"document_name": "DetachedB8"}
+
+        build.side_effect = consume
+        assert freecad_composition.build_selected_b8_turnout(
+            document, command_enabled=lambda: True,
+        ) == {"document_name": "DetachedB8"}
+        build.assert_called_once()
+        assert tuple(document.Objects) == (*original, record)
+
+
 def validate():
     gui = ModuleType("FreeCADGui")
     gui.Workbench = Workbench
@@ -359,6 +514,13 @@ def validate():
         patch.object(
             freecad_composition, "build_selected_b8_turnout",
         ) as build_b8,
+        patch.object(
+            freecad_composition, "can_create_selected_b8_turnout",
+            return_value=False,
+        ) as eligible_create_b8,
+        patch.object(
+            freecad_composition, "create_selected_b8_turnout",
+        ) as create_b8,
     ):
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
@@ -387,6 +549,7 @@ def validate():
         command = commands[EDIT_COMMAND]
         create_command = commands[CREATE_COMMAND]
         validate_command = commands[VALIDATE_COMMAND]
+        create_b8_command = commands[CREATE_B8_COMMAND]
         b8_command = commands[BUILD_B8_COMMAND]
         assert command.GetResources()["MenuText"] == "Edit Transition"
         assert create_command.GetResources()["MenuText"] == "Create Transition"
@@ -397,6 +560,7 @@ def validate():
         assert b8_command.GetResources()["MenuText"] == (
             "Build B8 Reference Turnout"
         )
+        assert create_b8_command.GetResources()["MenuText"] == "Create B8 Turnout"
         assert native.menus == [MENU]
         assert native.visible_menus == native.menus
         assert native.reload_count == 1
@@ -407,6 +571,8 @@ def validate():
         assert not create_command.IsActive()
         assert not validate_command.IsActive()
         assert not b8_command.IsActive()
+        assert not create_b8_command.IsActive()
+        eligible_create_b8.assert_not_called()
         eligible_b8.assert_not_called()
         eligible.assert_not_called()
         create_command.Activated()
@@ -449,6 +615,16 @@ def validate():
         _check_b8_reporting(
             b8_command, build_b8, document, app.Console, status_bar,
         )
+        assert not create_b8_command.IsActive()
+        create_b8_command.Activated()
+        create_b8.assert_not_called()
+        eligible_create_b8.return_value = True
+        assert create_b8_command.IsActive()
+        eligible_create_b8.assert_called_with(document)
+        _check_b8_creation_reporting(
+            create_b8_command, create_b8, qualification, document,
+            app.Console, status_bar,
+        )
 
         lifecycle = activate.return_value
         lifecycle.active = True
@@ -481,12 +657,15 @@ def validate():
         assert not create_command.IsActive()
         assert not validate_command.IsActive()
         assert not b8_command.IsActive()
+        assert not create_b8_command.IsActive()
         create_command.Activated()
         create.assert_not_called()
         validate_command.Activated()
         validation.assert_not_called()
         b8_command.Activated()
         build_b8.assert_not_called()
+        create_b8_command.Activated()
+        create_b8.assert_not_called()
         app.Console.PrintError.assert_not_called()
 
         _activate_workbench(workbench, native)
@@ -516,10 +695,11 @@ def validate():
         create.reset_mock(side_effect=True)
         _validate_menu_setup_failures(
             type(workbench)(), _NativeWorkbench(), gui, activate, create,
-            validation, build_b8,
+            validation, build_b8, create_b8,
         )
 
     _check_b8_composition()
+    _check_b8_create_then_build()
     print("Development Workbench command boundary checks passed")
 
 
