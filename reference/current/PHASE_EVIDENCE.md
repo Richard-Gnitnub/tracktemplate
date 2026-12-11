@@ -775,27 +775,31 @@ Exit 10-4 stays Pending.
 
 One Workbench test gave a PASS result for STL with the installed Addon from
 commit `236576f9f8ac52d00b1b3272d69b108effcceff0`. The test used the same
-copied SET-001 input as the DXF test. It used FreeCAD 1.1.4 R45039, Python
-3.13.16 and Qt/PySide 6.11.3. The host profile had approval for this test
-only. The limits were 4 GiB and five minutes.
+copied SET-001 input as the DXF test. The test used FreeCAD 1.1.4 R45039, Python
+3.13.16 and Qt/PySide 6.11.3. The project owner authorised this test on
+the specified host profile only. The memory limit was 4 GiB. The time
+limit was five minutes.
 
-The test selected STL with CSV off. The command used the stock Mesh writer
-once. It made one binary STL with 8,392 facets and the dependency manifest
-available in one directory operation. The manifest gave the mesh SHA-256.
-The copied input and previous output stayed unchanged. Document and process
-cleanup gave PASS results.
+The test selected STL with CSV off. The command used the FreeCAD function
+`Mesh.export` once. The command made the binary STL file and the dependency
+manifest available in one directory operation. The STL file contains 8,392
+facets. The manifest contains the SHA-256 of the STL file.
+The copy of the input file and the previous output stayed the same. The
+test left no open documents. The guard gave a PASS result for process cleanup.
 
-The two earlier tests stopped before the export driver. The first stopped at
-a combined profile check. The second stopped at the check of
-`XDG_CONFIG_HOME`. Independent review classified both results as
-`fixture-or-harness-defect`. The final test used a correction in the private
-launcher. The launcher set the three isolated XDG paths inside Flatpak
-before it started FreeCAD. An offline test and independent review checked
-this correction before the final test.
+The two previous tests stopped before the export driver started. The first
+test stopped at a combined profile check. The second test stopped at the
+check of `XDG_CONFIG_HOME`. The independent reviewers classified both
+results as `fixture-or-harness-defect`.
 
-Independent review checked the mesh, manifest, publication and cleanup. The
-reviewer verified the copies on a different device. The project keeps the PASS
-and both FAIL results with their review receipts.
+The corrected launcher set the three isolated XDG paths in Flatpak before
+FreeCAD started. A test without FreeCAD checked these paths. An independent
+reviewer examined the correction before the final test.
+
+The independent reviewer checked the mesh, manifest, publication and
+cleanup. The reviewer compared the evidence with its copies on a different
+device. The project keeps the PASS result and both FAIL results with
+their review receipts.
 
 | Result | SHA-256 of the independent review receipt |
 | --- | --- |
@@ -807,8 +811,8 @@ The PASS result applies to the tested STL operation and host profile.
 
 ### Remaining installed export operations
 
-Use the SET-001 DXF and STL results with their tested input, host profiles
-and writers. Their shared input file has SHA-256
+For each SET-001 DXF or STL result, use the tested input, host profile and
+writer. The two tests used the same input file. The SHA-256 of this file is
 `82b896b3084c80dd5601acc66a81e33d0b14ec8a85c78487c17645659efb270b`.
 
 The subsequent change uses the same format dialog and the same check
