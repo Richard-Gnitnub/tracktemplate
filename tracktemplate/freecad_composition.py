@@ -81,6 +81,54 @@ def validate_selected_transition(document):
     return validate_transition_state(state)
 
 
+def can_generate_set001(document):
+    """Check the active prepared source without copying shapes or opening a dialog."""
+    import FreeCAD as app
+
+    from tracktemplate.adapters.freecad.set001_source import can_read_set001_source
+
+    return app.ActiveDocument is document and can_read_set001_source(document)
+
+
+def generate_set001_interactively(qualification, document, *, command_enabled):
+    """Export the prepared document through the installed Core Generate route."""
+    import FreeCAD as app
+    import FreeCADGui as gui
+    from PySide6 import QtWidgets as qt
+
+    from tracktemplate.adapters.freecad.core_generated_export import CORE_EXPORTER_MODULES
+    from tracktemplate.adapters.freecad.set001_export import (
+        available_core_formats,
+        export_set001,
+    )
+    from tracktemplate.adapters.freecad.set001_source import read_set001_source
+    from tracktemplate.ui.set001_export import prompt_set001_export
+
+    def verify_context():
+        if (document is None or app.ActiveDocument is not document
+                or app.listDocuments().get(document.Name) is not document
+                or not command_enabled()):
+            raise RuntimeError("The Core Generate document or Workbench changed.")
+
+    verify_context()
+    source = read_set001_source(document)
+    formats = available_core_formats()
+    if not formats:
+        raise RuntimeError("No Core Generate format is available on this FreeCAD host.")
+    window = gui.getMainWindow()
+    choice = prompt_set001_export(qt, window, tuple(key for key, _ in CORE_EXPORTER_MODULES),
+                                  formats)
+    if choice is None:
+        return None
+    verify_context()
+    directory = qt.QFileDialog.getExistingDirectory(window, "Select Core Generate output folder", "")
+    if not directory:
+        return None
+    fmt, include_csv = choice
+    return export_set001(document, source, fmt, directory, include_csv=include_csv,
+                         verify_context=verify_context, qualification=qualification)
+
+
 def _selected_b8_object(document, label="Normal B8 turnout"):
     """Return one raw selected object from the source document."""
     import FreeCADGui as gui

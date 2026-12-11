@@ -5121,6 +5121,28 @@ def validate_phase9_closeout_opening_mutations() -> None:
     )
 
 
+def validate_set001_export_scope_mutations() -> None:
+    """Reject wider D-P10-004 authority or a weakened export contract."""
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    record = next(item for item in register["decisions"] if item["id"] == "D-P10-004")
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    contract = read("reference/contracts/core-layout-export-set.md")
+    progress._validate_dp10_004_export_scope(evidence, contract, record)
+    widened = replace_once(evidence, f'> {record["authority"]}', "> Accept all export families.")
+    expect_rejected(
+        "phase10-set001/owner-authority-widened",
+        lambda: progress._validate_dp10_004_export_scope(widened, contract, record),
+        "D-P10-004 exact owner authority or panel route drifted",
+    )
+    section = progress.direct_section_content(contract, progress.DP10_004_CONTRACT_HEADING)
+    weakened = replace_once(contract, section, section + "\nThe dependency manifest is optional.\n")
+    expect_rejected(
+        "phase10-set001/optional-dependency-manifest",
+        lambda: progress._validate_dp10_004_export_scope(evidence, weakened, record),
+        "D-P10-004 bounded export contract drifted",
+    )
+
+
 def validate_core_dependency_policy_mutations():
     """Reject changes to the bounded dependency policy or its authority."""
     document = json.loads(read("reference/current/gate-decisions.json"))
@@ -10211,6 +10233,7 @@ def main() -> None:
     validate_phase9_exit2_admission_mutations()
     validate_phase9_exit3_admission_mutations()
     validate_phase9_closeout_opening_mutations()
+    validate_set001_export_scope_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()

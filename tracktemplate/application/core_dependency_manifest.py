@@ -32,6 +32,15 @@ _DATE = "2026-10-13"
 _REVIEWER = "TrackTemplate Core dependency inventory control"
 _REFERENCE = "reference/contracts/core-layout-export-set.md"
 _SHA256 = r"[0-9a-f]{64}\Z"
+_B15_HISTORY = (
+    "Verified frozen source history in "
+    "model_railway_curve_template_multitrack_v10_2a8a7b15_"
+    "chair_performance_and_representation.FCMacro "
+    "(SHA-256 3ac26e395a8d4eacb1ae6108c12986932fbce94bb2f8d398ee0ec80c0706a848). "
+    "This identity describes the retained comparison source. "
+    "It does not identify the code used to export or prove regeneration "
+    "of the prepared document."
+)
 
 
 def canonical_json(value):
@@ -157,7 +166,7 @@ def _validate_inventory(inventory):
     canonical_json(inventory)
 
 
-def build_core_dependency_manifest(inventory, artifacts):
+def build_core_dependency_manifest(inventory, artifacts, *, addon_export=False):
     """Return a complete bounded manifest or reject missing evidence.
 
     ``artifacts`` contains actual staged hashes and final basenames. The
@@ -186,6 +195,14 @@ def build_core_dependency_manifest(inventory, artifacts):
         raise ValueError("Core dependency artifact inventory differs from plan.")
     canonical_digest = content_digest(inventory["canonical_input"])
     source_digest = content_digest(inventory["generator_sources"])
+    source_label, source_evidence, source_condition = (
+        ("Installed TrackTemplate Addon", "Installed Addon source inventory: ",
+         "The installed Addon performs this export from prepared input.")
+        if addon_export else
+        ("B16 Core generator", "Installed generator source inventory: ",
+         "The source fingerprint includes the inherited B15 host; "
+         "this route is not a completed macro migration.")
+    )
     dependencies = [
         _dependency(
             "tracktemplate:core-canonical-input", "Canonical Core inputs",
@@ -200,19 +217,18 @@ def build_core_dependency_manifest(inventory, artifacts):
             ),
         ),
         _dependency(
-            "tracktemplate:core-generator-source", "B16 Core generator",
+            "tracktemplate:core-generator-source", source_label,
             "software-source",
             ("engineering_method", "project_derivation",
              "templot_source_expression"),
-            "Installed generator source inventory: "
-            + canonical_json(inventory["generator_sources"]), source_digest,
+            source_evidence + canonical_json(inventory["generator_sources"]),
+            source_digest,
             license_expression="GPL-3.0-or-later",
             conditions=(
                 "LICENSE, NOTICE.md and PROVENANCE.md retain the "
                 "source-informed attribution; source licensing does not "
                 "clear generated-output rights.",
-                "The source fingerprint includes the inherited B15 host; "
-                "this route is not a completed macro migration.",
+                source_condition,
                 "Installed-file fingerprints do not attest cached executing "
                 "Python or binary bytes. Execution evidence comes from a "
                 "fresh qualified process.",
@@ -236,6 +252,9 @@ def build_core_dependency_manifest(inventory, artifacts):
         ),
     ]
     for item in inventory["lineage"]:
+        history = (_B15_HISTORY,) if (
+            addon_export and item["identifier"] == "legacy.b14-b15-version-and-release-boundary"
+        ) else ()
         dependencies.append(_dependency(
             item["identifier"], "Inherited lineage: " + item["identifier"],
             "production-input", item["classifications"],
@@ -249,6 +268,7 @@ def build_core_dependency_manifest(inventory, artifacts):
                 "These provenance controls are not output self-dependencies.",
                 "The evidence hash identifies this canonical identity, "
                 "classification and status summary, not the register file.",
+                *history,
             ),
         ))
     identity = content_digest({"inventory": inventory, "artifacts": artifacts})
