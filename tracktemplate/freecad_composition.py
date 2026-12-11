@@ -96,11 +96,10 @@ def generate_set001_interactively(qualification, document, *, command_enabled):
     import FreeCADGui as gui
     from PySide6 import QtWidgets as qt
 
-    from tracktemplate.adapters.freecad.core_generated_export import CORE_EXPORTER_MODULES
-    from tracktemplate.adapters.freecad.set001_export import (
-        available_core_formats,
-        export_set001,
+    from tracktemplate.adapters.freecad.core_generated_export import (
+        CORE_EXPORTER_MODULES, available_core_formats,
     )
+    from tracktemplate.adapters.freecad.set001_export import export_set001
     from tracktemplate.adapters.freecad.set001_source import read_set001_source
     from tracktemplate.ui.set001_export import prompt_set001_export
 
@@ -127,6 +126,91 @@ def generate_set001_interactively(qualification, document, *, command_enabled):
     fmt, include_csv = choice
     return export_set001(document, source, fmt, directory, include_csv=include_csv,
                          verify_context=verify_context, qualification=qualification)
+
+
+def _selected_xo001_outline(document):
+    import FreeCADGui as gui
+
+    selection = gui.Selection.getSelectionEx("*", 0)
+    if len(selection) != 1 or getattr(selection[0], "SubElementNames", ()):
+        raise ValueError("Select the whole XO-001 integrated cutting outline.")
+    selected = getattr(selection[0], "Object", None)
+    if getattr(selected, "Document", None) is not document:
+        raise ValueError("Select the XO-001 outline in the active document.")
+    return selected
+
+
+def can_export_selected_xo001(document):
+    """Check menu eligibility without copying geometry or opening a dialog."""
+    import FreeCAD as app
+
+    from tracktemplate.adapters.freecad.xo001_source import can_read_xo001_source
+
+    if document is None or app.ActiveDocument is not document:
+        return False
+    try:
+        return can_read_xo001_source(document, _selected_xo001_outline(document))
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def export_selected_xo001_interactively(document, *, command_enabled):
+    """Preview one selected XO-001 export and publish the confirmed output."""
+    import FreeCAD as app
+    import FreeCADGui as gui
+    from PySide6 import QtWidgets as qt
+
+    from tracktemplate.adapters.freecad.core_generated_export import (
+        CORE_EXPORTER_MODULES, available_core_formats,
+    )
+    from tracktemplate.adapters.freecad.xo001_export import (
+        prepare_xo001_export, publish_xo001_export,
+    )
+    from tracktemplate.adapters.freecad.xo001_source import read_xo001_source
+    from tracktemplate.ui.export_format import prompt_export_format
+    from tracktemplate.ui.xo001_export import confirm_xo001_export, show_xo001_export_result
+
+    if document is None or app.ActiveDocument is not document or not command_enabled():
+        raise RuntimeError("Selected Export requires the active document and Workbench.")
+    selected = _selected_xo001_outline(document)
+
+    def verify_context():
+        if (app.ActiveDocument is not document
+                or app.listDocuments().get(document.Name) is not document
+                or not command_enabled() or _selected_xo001_outline(document) is not selected):
+            raise RuntimeError("The Selected Export document, selection or Workbench changed.")
+
+    verify_context()
+    source = read_xo001_source(document, selected)
+    formats = available_core_formats()
+    if not formats:
+        raise RuntimeError("No Selected Export format is available on this FreeCAD host.")
+    window = gui.getMainWindow()
+    choice = prompt_export_format(
+        qt, window, tuple(key for key, _ in CORE_EXPORTER_MODULES), formats,
+        title="Selected Export XO-001",
+        note="The selected export goes in a new folder. Previous outputs stay available.",
+    )
+    if choice is None:
+        return None
+    verify_context()
+    directory = qt.QFileDialog.getExistingDirectory(window, "Select export parent folder", "")
+    if not directory:
+        return None
+    verify_context()
+    source.verify_current()
+    fmt, include_csv = choice
+    if fmt not in formats:
+        raise ValueError("Choose one available Selected Export format.")
+    plan, config = prepare_xo001_export(source, fmt, directory, include_csv=include_csv)
+    if not confirm_xo001_export(qt, window, plan):
+        return None
+    result = publish_xo001_export(document, source, plan, config, verify_context=verify_context)
+    try:
+        show_xo001_export_result(qt, window, result)
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as error:
+        result["failure_details"].append(f"Selected Export result display: {error}")
+    return result
 
 
 def _selected_b8_object(document, label="Normal B8 turnout"):
