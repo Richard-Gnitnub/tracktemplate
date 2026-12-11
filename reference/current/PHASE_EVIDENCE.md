@@ -506,6 +506,34 @@ with its original file. The SHA-256 hashes were the same. The review receipt has
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
+## SET-001 DXF export in the Workbench
+
+One test in the FreeCAD GUI gave a PASS result for the installed Addon from
+[PR #360](https://github.com/Richard-Gnitnub/tracktemplate/pull/360) at commit
+`c11e195fee9d5fce21f0a52cf4638fe4e348668e`.
+The result gives GUI evidence for the export route in
+[D-P10-004](#phase-10-set001-export-identity-panel).
+The test used FreeCAD `1.1.4 R45039`. The host profile had approval for this
+test only. The memory limit was 4 GiB. The time limit was 5 min.
+
+The test opened a copy of the prepared `SET-001` document. It used
+`Core Generate SET-001` from the Workbench menu and selected DXF only.
+The test supplied the path to the output directory. The command made five
+DXF files and the dependency manifest available in one directory operation.
+The source document and previous output did not change.
+
+The independent reviewer compared each DXF file with its equivalent from
+the previous test. The line coordinates had the same values and sequence. The reviewer examined
+each file hash in the manifest. The manifest identifies the installed Addon,
+the FreeCAD host and the DXF writer. A different entry gives the SHA-256 of
+the B15 comparison source. The process cleanup and off-device preservation checks
+gave PASS results.
+
+The receipt for the independent review has SHA-256
+`12df0eb0d2b5f9d19018bb09bc8b2bfa442bf7b62c2d4a1060458c9c8cb6860f`.
+This Workbench GUI result applies to DXF only.
+[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+
 <a id="phase-10-set001-export-identity-panel"></a>
 
 ## D-P10-004 SET-001 Workbench export identity panel
