@@ -1,8 +1,9 @@
-"""Read the live source of the reviewed straight Normal B8 reference."""
+"""Prepare and read the reviewed straight Normal B8 source."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 from math import isclose, isfinite
+from uuid import uuid4
 
 from tracktemplate.adapters.freecad.rea_turnout_state import (
     read_rea_trackwork_object,
@@ -70,8 +71,16 @@ def read_selected_b8_intent(document, obj):
             or document.getObject(obj.Name) is not obj):
         raise ValueError("Select a current B8 record in the source document.")
     intent = read_rea_trackwork_object(obj)
+    _require_b8_intent(intent)
+    if any(hasattr(obj, name) for name in ("TurnoutID", "CrossoverID")):
+        raise ValueError("The selected B8 has conflicting legacy identity.")
+    return intent
+
+
+def _require_b8_intent(intent):
     if (
-        intent.entity_kind != "turnout"
+        not isinstance(intent, ReaTrackworkIntent)
+        or intent.entity_kind != "turnout"
         or intent.source_specification != ReaTurnoutSpecification("B", 8.0)
         or intent.rail_end_profile != B8_NORMAL_RAIL_END_PROFILE
         or intent.exit_sleeper_profile is not None
@@ -82,9 +91,32 @@ def read_selected_b8_intent(document, obj):
         raise ValueError(
             "Select a left-hand facing Normal B8 at the reviewed 1500 mm toe."
         )
-    if any(hasattr(obj, name) for name in ("TurnoutID", "CrossoverID")):
-        raise ValueError("The selected B8 has conflicting legacy identity.")
-    return intent
+
+
+def _is_b8_host(document, host):
+    track = getattr(host, "TrackNumber", None)
+    return (
+        document is not None
+        and getattr(host, "Document", None) is document
+        and document.getObject(host.Name) is host
+        and getattr(host, "TypeId", None) == "Part::Feature"
+        and getattr(host, "GeneratedBy", None) == _GENERATOR
+        and getattr(host, "GeneratedRole", None) in _HOST_ROLES
+        and isinstance(getattr(host, "RouteID", ""), str)
+        and type(track) is int and track >= 1
+    )
+
+
+def can_select_b8_creation_host(document, host):
+    """Check the live host marker and ownership without reading its shape."""
+    import FreeCAD as app
+
+    set_id = getattr(host, "TemplateSetID", None)
+    return (
+        _is_b8_host(document, host)
+        and app.getDocument(str(document.Name)) is document
+        and isinstance(set_id, str) and bool(set_id)
+    )
 
 
 def _number(value):
@@ -125,13 +157,7 @@ def _decode(text):
 
 def _host_settings(document, host, intent):
     route_id = getattr(host, "RouteID", "")
-    track = getattr(host, "TrackNumber", None)
-    if (not isinstance(route_id, str) or type(track) is not int or track < 1
-            or host.TypeId != "Part::Feature"
-            or getattr(host, "GeneratedBy", None) != _GENERATOR
-            or getattr(host, "GeneratedRole", None) not in _HOST_ROLES
-            or document.getObject(host.Name) is not host):
-        raise ValueError("Select the reviewed generated B8 centreline.")
+    track = host.TrackNumber
     settings = tuple(
         candidate for candidate in document.Objects
         if getattr(candidate, "GeneratedRole", None) == "Settings"
@@ -286,10 +312,9 @@ def _check_occupancy(document, selected, intent):
                 raise ValueError("B8 host has a legacy turnout or crossover.")
 
 
-def snapshot_b8_source(document, obj):
-    """Verify the live source against the fixed, reviewed reference inputs."""
-    intent = read_selected_b8_intent(document, obj)
-    host, = getattr(obj, REA_HOSTS_PROPERTY)
+def _snapshot_b8_host(document, host, intent, record):
+    if not _is_b8_host(document, host):
+        raise ValueError("Select the reviewed generated B8 centreline.")
     settings, width, depth, configurations = _host_settings(
         document, host, intent,
     )
@@ -301,13 +326,57 @@ def snapshot_b8_source(document, obj):
     )
     if not lower <= intent.reference_chainage_mm <= upper:
         raise ValueError("The B8 host is too short for the reviewed turnout.")
-    _check_occupancy(document, obj, intent)
-    owners = (document, obj, host, settings)
+    _check_occupancy(document, record, intent)
+    owners = (document, host, settings)
     identity = (
         tuple(id(owner) for owner in owners),
-        getattr(obj, REA_INTENT_JSON_PROPERTY),
         host.Name, host.GeneratedRole, settings.Name, configurations,
     )
     return B8SourceSnapshot(
         intent, width, depth, length, points, identity, owners,
     )
+
+
+def snapshot_b8_source(document, obj):
+    """Verify the live source against the fixed, reviewed reference inputs."""
+    intent = read_selected_b8_intent(document, obj)
+    host, = getattr(obj, REA_HOSTS_PROPERTY)
+    state = _snapshot_b8_host(document, host, intent, obj)
+    return replace(
+        state,
+        _identity=(id(obj), getattr(obj, REA_INTENT_JSON_PROPERTY),
+                   state._identity),
+        _objects=(obj, *state._objects),
+    )
+
+
+def prepare_b8_creation(document, host):
+    """Validate the selected host and prepare a new reviewed B8 intent."""
+    if not can_select_b8_creation_host(document, host):
+        raise ValueError("Select the reviewed generated B8 centreline.")
+    intent = ReaTrackworkIntent(
+        entity_id="REA-" + uuid4().hex,
+        entity_kind="turnout",
+        template_set_id=host.TemplateSetID,
+        host_names=(host.Name,),
+        source_specification=ReaTurnoutSpecification("B", 8.0),
+        reference_chainage_mm=REVIEWED_TOE_CHAINAGE_MM,
+        handing="Left-hand",
+        orientation=_FACING,
+        rail_end_profile=B8_NORMAL_RAIL_END_PROFILE,
+    )
+    return snapshot_b8_creation(document, host, intent)
+
+
+def snapshot_b8_creation(document, host, intent, *, record=None):
+    """Read current host state, allowing only the exact new B8 record."""
+    _require_b8_intent(intent)
+    if (not can_select_b8_creation_host(document, host)
+            or intent.template_set_id != host.TemplateSetID
+            or intent.host_names != (host.Name,)):
+        raise ValueError("The B8 intent and selected centreline differ.")
+    if record is not None:
+        if (read_selected_b8_intent(document, record) != intent
+                or getattr(record, REA_HOSTS_PROPERTY)[0] is not host):
+            raise ValueError("The created B8 record differs from its intent.")
+    return _snapshot_b8_host(document, host, intent, record)

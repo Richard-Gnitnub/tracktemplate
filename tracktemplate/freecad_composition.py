@@ -81,17 +81,73 @@ def validate_selected_transition(document):
     return validate_transition_state(state)
 
 
-def _selected_b8_object(document):
+def _selected_b8_object(document, label="Normal B8 turnout"):
     """Return one raw selected object from the source document."""
     import FreeCADGui as gui
 
     selection = gui.Selection.getSelectionEx("*", 0)
     if len(selection) != 1:
-        raise ValueError("Select one Normal B8 turnout.")
+        raise ValueError(f"Select one {label}.")
     obj = getattr(selection[0], "Object", None)
     if getattr(obj, "Document", None) is not document:
-        raise ValueError("Select a Normal B8 turnout in the active document.")
+        raise ValueError(f"Select a {label} in the active document.")
     return obj
+
+
+def can_create_selected_b8_turnout(document):
+    """Check for one selected generated centreline without reading its shape."""
+    import FreeCAD as app
+
+    from tracktemplate.adapters.freecad.b8_selected_source import (
+        can_select_b8_creation_host,
+    )
+
+    if document is None or app.ActiveDocument is not document:
+        return False
+    try:
+        host = _selected_b8_object(document, "generated B8 centreline")
+        return can_select_b8_creation_host(document, host)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def create_selected_b8_turnout(qualification, document, *, command_enabled):
+    """Create the reviewed B8 record on one selected compatible centreline."""
+    import FreeCAD as app
+
+    from tracktemplate.adapters.freecad.b8_selected_source import (
+        prepare_b8_creation,
+        snapshot_b8_creation,
+    )
+    from tracktemplate.adapters.freecad.rea_turnout_state import (
+        FreeCADReaTrackworkStore,
+    )
+
+    def verify_context():
+        if (document is None or app.ActiveDocument is not document
+                or not command_enabled()):
+            raise RuntimeError(
+                "Create B8 requires the active document and Workbench."
+            )
+
+    verify_context()
+    selection_label = "generated B8 centreline"
+    host = _selected_b8_object(document, selection_label)
+    source = prepare_b8_creation(document, host)
+
+    def verify_source(record):
+        verify_context()
+        if _selected_b8_object(document, selection_label) is not host:
+            raise RuntimeError("The B8 centreline selection changed.")
+        current = snapshot_b8_creation(
+            document, host, source.intent, record=record,
+        )
+        if current != source:
+            raise RuntimeError("The B8 centreline or its settings changed.")
+
+    return FreeCADReaTrackworkStore(qualification).create_record(
+        document, source.intent, hosts=(host,), verify_source=verify_source,
+    )
 
 
 def can_build_selected_b8_turnout(document):

@@ -203,6 +203,83 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(self.doc.Objects, [self.host])
         self.assertEqual(self.doc.commits, 0)
 
+    def test_record_only_create_uses_canonical_gui_record_without_view(self):
+        sys.modules["FreeCAD"].GuiUp = True
+        seen = []
+
+        def verify_source(obj):
+            self.assertEqual(self.doc.commits, 0)
+            if obj is not None:
+                self.assertEqual(
+                    adapter.read_rea_trackwork_object(obj), intent(),
+                )
+            seen.append(obj)
+
+        record = self.store.create_record(
+            self.doc, intent(), hosts=(self.host,),
+            verify_source=verify_source,
+        )
+        self.assertEqual(seen, [None, record])
+        self.assertEqual(self.doc.Objects, [self.host, record])
+        self.assertEqual((self.doc.opens, self.doc.commits), (1, 1))
+        self.assertEqual(record.TypeId, "App::FeaturePython")
+        self.assertEqual(
+            getattr(record, adapter.REA_HOSTS_PROPERTY), [self.host],
+        )
+        self.assertIsNone(record.ViewObject.Proxy)
+        self.assertIsNone(self.store.view_for(record))
+        with self.assertRaises(adapter.ReaTrackworkDocumentError) as caught:
+            self.store.create_record(
+                self.doc, intent(), hosts=(self.host,),
+                verify_source=verify_source,
+            )
+        self.assertEqual(caught.exception.code, "duplicate-stable-identity")
+        self.assertEqual((self.doc.opens, self.doc.commits), (1, 1))
+
+    def test_record_only_source_refusal_before_or_during_write(self):
+        for refuse_before in (True, False):
+            with self.subTest(refuse_before=refuse_before):
+                def verify_source(obj):
+                    if (obj is None) == refuse_before:
+                        raise RuntimeError("injected source change")
+
+                with self.assertRaisesRegex(RuntimeError,
+                                            "injected source change"):
+                    self.store.create_record(
+                        self.doc, intent(), hosts=(self.host,),
+                        verify_source=verify_source,
+                    )
+                self.assertEqual(self.doc.opens, int(not refuse_before))
+                self.assertEqual(self.doc.Objects, [self.host])
+                self.assertEqual(self.doc.commits, 0)
+
+    def test_record_only_partial_add_requires_exact_rollback(self):
+        add_object = self.doc.addObject
+
+        def partial_add(*args):
+            add_object(*args)
+            raise RuntimeError("injected partial add")
+
+        self.doc.addObject = partial_add
+        with self.assertRaises(adapter.ReaTrackworkDocumentError) as caught:
+            self.store.create_record(
+                self.doc, intent(), hosts=(self.host,),
+                verify_source=lambda _obj: None,
+            )
+        self.assertEqual(caught.exception.code, "transaction-failed")
+        self.assertEqual(self.doc.Objects, [self.host])
+
+        self.doc.abortTransaction = lambda: None
+        with self.assertRaises(adapter.ReaTrackworkDocumentError) as caught:
+            self.store.create_record(
+                self.doc, intent(), hosts=(self.host,),
+                verify_source=lambda _obj: None,
+            )
+        self.assertEqual(caught.exception.code, "transaction-recovery-failed")
+        self.assertFalse(caught.exception.recoverable)
+        self.assertTrue(caught.exception.document_mutation)
+        self.assertEqual(self.doc.commits, 0)
+
     def test_failed_edit_restores_exact_bytes_and_view(self):
         obj = self.create()
         before = getattr(obj, adapter.REA_INTENT_JSON_PROPERTY)

@@ -300,6 +300,22 @@ class FreeCADReaTrackworkStore:
         return self._write(document, None, intent, scene, signature,
                            hosts, current_signature, dependencies)
 
+    def create_record(self, document, intent, *, hosts, verify_source):
+        """Create only the canonical record and its ordered host links.
+
+        The guard sees None before writing and the new object before commit.
+        An exception refuses the write or aborts the transaction.
+        """
+        if not callable(verify_source):
+            raise ReaTrackworkDocumentError(
+                "invalid-prepared-state", "A source guard is required.",
+            )
+        return self._write(
+            document, None, intent, scene=None, signature=None, hosts=hosts,
+            current_signature=None, dependencies=None,
+            verify_record_source=verify_source,
+        )
+
     def update(self, document, obj, intent, scene, signature, *, hosts,
                current_signature, dependencies=None):
         """Edit atomically; unchanged canonical bytes create no history."""
@@ -307,15 +323,25 @@ class FreeCADReaTrackworkStore:
                            hosts, current_signature, dependencies)
 
     def _write(self, document, obj, intent, scene, signature, hosts,
-               current_signature, dependencies):
+               current_signature, dependencies, *, verify_record_source=None):
+        record_only = verify_record_source is not None
+
+        def verify_source(record):
+            if record_only:
+                verify_record_source(record)
+            else:
+                _current(signature, current_signature)
+
         document = _document(document)
         if int(document.UndoMode) != 1:
             raise ReaTrackworkDocumentError("undo-disabled",
                                            "Enable document Undo before writing.")
         payload = _payload(intent)
-        _scene(intent, scene)
+        if not record_only:
+            _scene(intent, scene)
         hosts = _hosts(document, intent, hosts)
-        dependencies = _dependencies(document, hosts, dependencies)
+        if not record_only:
+            dependencies = _dependencies(document, hosts, dependencies)
         existing = find_rea_trackwork_object(document, intent.entity_id)
         previous = None
         if obj is None and existing is not None:
@@ -332,7 +358,7 @@ class FreeCADReaTrackworkStore:
             if existing is not obj:
                 raise ReaTrackworkDocumentError("identity-resolution-mismatch",
                                                "Logical identity is not unique.")
-        _current(signature, current_signature)
+        verify_source(obj)
         view = self.view_for(obj) if obj is not None else None
         old_payload = getattr(obj, REA_INTENT_JSON_PROPERTY) if obj else None
         if payload == old_payload:
@@ -348,6 +374,7 @@ class FreeCADReaTrackworkStore:
         old_hosts = tuple(getattr(obj, REA_HOSTS_PROPERTY)) if obj else None
         defer = getattr(view, "defer_document_updates", nullcontext)
         created = obj is None
+        before_objects = tuple(document.Objects) if created else ()
         opened = False
         with defer():
             try:
@@ -375,13 +402,14 @@ class FreeCADReaTrackworkStore:
                 if _payload(read_rea_trackwork_object(obj)) != payload:
                     raise ReaTrackworkDocumentError("write-verification-failed",
                                                    "Canonical readback differs.")
-                if view is None:
-                    view = self._attach(obj, scene, signature)
-                else:
-                    view.replace(scene, signature)
-                if view is not None:
-                    view.observe_dependencies(obj, dependencies)
-                _current(signature, current_signature)
+                if not record_only:
+                    if view is None:
+                        view = self._attach(obj, scene, signature)
+                    else:
+                        view.replace(scene, signature)
+                    if view is not None:
+                        view.observe_dependencies(obj, dependencies)
+                verify_source(obj)
                 document.commitTransaction()
                 opened = False
                 return obj
@@ -389,12 +417,17 @@ class FreeCADReaTrackworkStore:
                 try:
                     if created:
                         try:
-                            self.detach_view(obj)
+                            if not record_only and obj is not None:
+                                self.detach_view(obj)
                         finally:
                             if opened:
                                 document.abortTransaction()
-                        if any(item is obj for item in document.Objects):
-                            raise RuntimeError("Created object survived abort.")
+                        if ({id(item) for item in document.Objects}
+                                != {id(item) for item in before_objects}):
+                            raise RuntimeError(
+                                "Created transaction inventory differs after "
+                                "abort.",
+                            )
                     else:
                         if opened:
                             document.abortTransaction()
@@ -408,7 +441,8 @@ class FreeCADReaTrackworkStore:
                             self.detach_view(obj)
                 except Exception as recovery_error:
                     try:
-                        self.invalidate_view(obj, str(recovery_error))
+                        if not record_only and obj is not None:
+                            self.invalidate_view(obj, str(recovery_error))
                     except Exception as invalidation_error:
                         recovery_error = RuntimeError(
                             "{}; view invalidation failed: {}".format(

@@ -9,6 +9,7 @@ import FreeCADGui
 _CREATE_TRANSITION_COMMAND = "TrackTemplate_CreateTransition"
 _EDIT_TRANSITION_COMMAND = "TrackTemplate_EditTransition"
 _VALIDATE_TRANSITION_COMMAND = "TrackTemplate_ValidateTransition"
+_CREATE_B8_COMMAND = "TrackTemplate_CreateB8Turnout"
 _BUILD_B8_REFERENCE_COMMAND = "TrackTemplate_BuildB8ReferenceTurnout"
 
 
@@ -203,6 +204,66 @@ class _ValidateTransitionCommand:
         FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
 
 
+class _CreateB8TurnoutCommand:
+    """Create the reviewed Normal B8 record on a selected centreline."""
+
+    def __init__(self, app, qualification):
+        self._app = app
+        self._qualification = qualification
+        self._creating = False
+        self.enabled = False
+
+    def GetResources(self):
+        """Label the bounded creation command in the Workbench menu."""
+        return {
+            "MenuText": "Create B8 Turnout",
+            "ToolTip": (
+                "Create a left-hand facing Normal B8 at 1500 mm "
+                "on the selected straight centreline."
+            ),
+            "CmdType": "AlterDoc",
+        }
+
+    def IsActive(self):
+        """Enable only for a selected centreline in this Workbench."""
+        document = self._app.ActiveDocument
+        if not self.enabled or self._creating or document is None:
+            return False
+        from tracktemplate.freecad_composition import (
+            can_create_selected_b8_turnout,
+        )
+
+        return can_create_selected_b8_turnout(document)
+
+    def Activated(self):
+        """Create one record and report the result."""
+        if not self.IsActive():
+            return
+        from tracktemplate.freecad_composition import create_selected_b8_turnout
+
+        self._creating = True
+        try:
+            record = create_selected_b8_turnout(
+                self._qualification,
+                self._app.ActiveDocument,
+                command_enabled=lambda: self.enabled,
+            )
+        except (
+            AttributeError, ImportError, RuntimeError, TypeError, ValueError,
+        ) as error:
+            message = f"TrackTemplate Create B8 Turnout: {error}"
+            self._app.Console.PrintError(message + "\n")
+        else:
+            message = (
+                f"TrackTemplate Create B8 Turnout: created {record.Label}. "
+                "Select it in the tree to build the reference model."
+            )
+            self._app.Console.PrintMessage(message + "\n")
+        finally:
+            self._creating = False
+        FreeCADGui.getMainWindow().statusBar().showMessage(message, 10000)
+
+
 class _BuildB8ReferenceTurnoutCommand:
     """Build the reviewed detached model from a selected Normal B8."""
 
@@ -297,11 +358,15 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
             FreeCAD, qualification
         )
         self._validate_transition = _ValidateTransitionCommand(FreeCAD)
+        self._create_b8_turnout = _CreateB8TurnoutCommand(FreeCAD, qualification)
         self._build_b8_reference_turnout = _BuildB8ReferenceTurnoutCommand(FreeCAD)
         FreeCADGui.addCommand(_CREATE_TRANSITION_COMMAND, self._create_transition)
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
         FreeCADGui.addCommand(
             _VALIDATE_TRANSITION_COMMAND, self._validate_transition
+        )
+        FreeCADGui.addCommand(
+            _CREATE_B8_COMMAND, self._create_b8_turnout
         )
         FreeCADGui.addCommand(
             _BUILD_B8_REFERENCE_COMMAND, self._build_b8_reference_turnout
@@ -321,6 +386,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
                         _CREATE_TRANSITION_COMMAND,
                         _EDIT_TRANSITION_COMMAND,
                         _VALIDATE_TRANSITION_COMMAND,
+                        _CREATE_B8_COMMAND,
                         _BUILD_B8_REFERENCE_COMMAND,
                     ],
                 )
@@ -330,6 +396,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._create_transition.enabled = True
         self._transition_editor.enabled = True
         self._validate_transition.enabled = True
+        self._create_b8_turnout.enabled = True
         self._build_b8_reference_turnout.enabled = True
 
     def Deactivated(self):
@@ -337,6 +404,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._create_transition.enabled = False
         self._transition_editor.enabled = False
         self._validate_transition.enabled = False
+        self._create_b8_turnout.enabled = False
         self._build_b8_reference_turnout.enabled = False
         self._transition_editor.retire()
 

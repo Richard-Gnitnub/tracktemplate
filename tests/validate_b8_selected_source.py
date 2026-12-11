@@ -1,4 +1,4 @@
-"""Check the live Normal B8 source boundary without FreeCAD or B15."""
+"""Check Normal B8 source creation and readback without FreeCAD or B15."""
 
 from dataclasses import replace
 import json
@@ -15,7 +15,10 @@ sys.path.insert(0, str(ROOT))
 
 from validate_rea_trackwork_document import FakeDocument, intent
 from tracktemplate.adapters.freecad.b8_selected_source import (
+    can_select_b8_creation_host,
+    prepare_b8_creation,
     read_selected_b8_intent,
+    snapshot_b8_creation,
     snapshot_b8_source,
 )
 from tracktemplate.application.rea_turnout_state import (
@@ -158,6 +161,61 @@ class B8SelectedSourceTests(unittest.TestCase):
                 rea_trackwork_intent_to_json(replace(f.intent, handing="Right-hand")))
         with self.assertRaisesRegex(ValueError, "left-hand"):
             read_selected_b8_intent(f.document, f.record)
+
+    def test_create_menu_checks_live_host_without_shape(self):
+        f = self.f
+        del f.host.Shape
+        with patch.dict(sys.modules, {"Part": None}):
+            self.assertTrue(can_select_b8_creation_host(f.document, f.host))
+            self.assertFalse(can_select_b8_creation_host(f.document, f.record))
+            self.assertFalse(can_select_b8_creation_host(
+                FakeDocument(), f.host,
+            ))
+            f.app.getDocument = lambda name: None
+            self.assertFalse(can_select_b8_creation_host(f.document, f.host))
+
+    def test_creation_snapshot_binds_the_exact_record_to_shared_source(self):
+        f = self.f
+        f.document.Objects.remove(f.record)
+        before = tuple(f.document.Objects)
+        state = prepare_b8_creation(f.document, f.host)
+        self.assertEqual(tuple(f.document.Objects), before)
+        self.assertEqual(f.document.opens, 0)
+        self.assertRegex(state.intent.entity_id, r"^REA-[\da-f]{32}$")
+        self.assertEqual(
+            state.intent, replace(f.intent, entity_id=state.intent.entity_id),
+        )
+        f.record = _record(f.document, "Created", state.intent, [f.host])
+        self.assertEqual(
+            state, snapshot_b8_creation(
+                f.document, f.host, state.intent, record=f.record,
+            ),
+        )
+        self.assertEqual(self.read().intent, state.intent)
+        with self.assertRaisesRegex(ValueError, "other turnout or crossover"):
+            snapshot_b8_creation(f.document, f.host, state.intent)
+        with self.assertRaisesRegex(ValueError, "created B8 record differs"):
+            snapshot_b8_creation(
+                f.document, f.host,
+                replace(state.intent, entity_id="different-b8"),
+                record=f.record,
+            )
+        f.host.Shape = wire(((0., 0., 2.02), (5000., 0., 2.02)))
+        self.assertNotEqual(
+            state, snapshot_b8_creation(
+                f.document, f.host, state.intent, record=f.record,
+            ),
+        )
+
+    def test_creation_refuses_occupied_and_unreviewed_hosts(self):
+        f = self.f
+        with self.assertRaisesRegex(ValueError, "other turnout or crossover"):
+            prepare_b8_creation(f.document, f.host)
+        f.document.Objects.remove(f.record)
+        f.host.Shape = wire(((0., 0., 0.), (5000., 1., 0.)))
+        with self.assertRaisesRegex(ValueError, "host origin or frame"):
+            prepare_b8_creation(f.document, f.host)
+        self.assertEqual(f.document.opens, 0)
 
     def test_rejects_wrong_host_frame_and_curved_edges(self):
         for points in (
