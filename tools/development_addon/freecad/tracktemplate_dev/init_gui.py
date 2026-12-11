@@ -328,8 +328,9 @@ class _BuildB8ReferenceTurnoutCommand:
 class _CoreGenerateSet001Command:
     """Export one format from the active prepared SET-001 document."""
 
-    def __init__(self, app):
+    def __init__(self, app, qualification):
         self._app = app
+        self._qualification = qualification
         self._exporting = False
         self.enabled = False
 
@@ -356,7 +357,8 @@ class _CoreGenerateSet001Command:
         title = "TrackTemplate Core Generate SET-001"
         try:
             result = generate_set001_interactively(
-                self._app.ActiveDocument, command_enabled=lambda: self.enabled,
+                self._qualification, self._app.ActiveDocument,
+                command_enabled=lambda: self.enabled,
             )
             if result is None:
                 return
@@ -414,7 +416,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
         self._validate_transition = _ValidateTransitionCommand(FreeCAD)
         self._create_b8_turnout = _CreateB8TurnoutCommand(FreeCAD, qualification)
         self._build_b8_reference_turnout = _BuildB8ReferenceTurnoutCommand(FreeCAD)
-        self._generate_set001 = _CoreGenerateSet001Command(FreeCAD)
+        self._generate_set001 = _CoreGenerateSet001Command(FreeCAD, qualification)
         FreeCADGui.addCommand(_CREATE_TRANSITION_COMMAND, self._create_transition)
         FreeCADGui.addCommand(_EDIT_TRANSITION_COMMAND, self._transition_editor)
         FreeCADGui.addCommand(

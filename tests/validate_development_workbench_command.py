@@ -240,11 +240,12 @@ def _check_b8_creation_reporting(
     status.showMessage.reset_mock()
 
 
-def _check_core_generate_reporting(command, generate, document, console, status):
+def _check_core_generate_reporting(command, generate, qualification, document,
+                                   console, status):
     title = "TrackTemplate Core Generate SET-001"
 
-    def publish(target, *, command_enabled):
-        assert target is document and command_enabled()
+    def publish(profile, target, *, command_enabled):
+        assert profile is qualification and target is document and command_enabled()
         assert not command.IsActive()
         command.Activated()
         return {
@@ -693,7 +694,8 @@ def validate():
         assert generate_command.IsActive()
         eligible_set001.assert_called_with(document)
         _check_core_generate_reporting(
-            generate_command, generate_set001, document, app.Console, status_bar,
+            generate_command, generate_set001, qualification, document,
+            app.Console, status_bar,
         )
 
         lifecycle = activate.return_value

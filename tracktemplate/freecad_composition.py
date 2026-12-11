@@ -90,7 +90,7 @@ def can_generate_set001(document):
     return app.ActiveDocument is document and can_read_set001_source(document)
 
 
-def generate_set001_interactively(document, *, command_enabled):
+def generate_set001_interactively(qualification, document, *, command_enabled):
     """Export the prepared document through the installed Core Generate route."""
     import FreeCAD as app
     import FreeCADGui as gui
@@ -116,7 +116,8 @@ def generate_set001_interactively(document, *, command_enabled):
     if not formats:
         raise RuntimeError("No Core Generate format is available on this FreeCAD host.")
     window = gui.getMainWindow()
-    choice = prompt_set001_export(qt, window, CORE_EXPORTER_MODULES, formats)
+    choice = prompt_set001_export(qt, window, tuple(key for key, _ in CORE_EXPORTER_MODULES),
+                                  formats)
     if choice is None:
         return None
     verify_context()
@@ -125,7 +126,7 @@ def generate_set001_interactively(document, *, command_enabled):
         return None
     fmt, include_csv = choice
     return export_set001(document, source, fmt, directory, include_csv=include_csv,
-                         verify_context=verify_context)
+                         verify_context=verify_context, qualification=qualification)
 
 
 def _selected_b8_object(document, label="Normal B8 turnout"):

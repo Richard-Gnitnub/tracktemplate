@@ -38,6 +38,7 @@ RUNTIME = {"freecad": {
     "qt_binding": "PySide6", "qt_version": "6.8.3", "pyside_version": "6.8.3",
     "coin_version": "4.0.3",
 }}
+QUALIFICATION = {"runtime": RUNTIME, "development_checkpoint": "10.2A8A7B16"}
 
 
 def _metadata(path):
@@ -112,9 +113,6 @@ class ExportRoute(TestCase):
             set001_export, "__file__",
             str(self.addon / "tracktemplate/adapters/freecad/set001_export.py"),
         ))
-        self.enterContext(patch.object(
-            set001_export, "runtime_record", return_value=RUNTIME,
-        ))
         self.prompt = self.enterContext(patch.object(
             export_ui, "prompt_set001_export", return_value=("dxf", False),
         ))
@@ -145,7 +143,7 @@ class ExportRoute(TestCase):
 
     def _run(self):
         return freecad_composition.generate_set001_interactively(
-            self.document, command_enabled=lambda: True,
+            QUALIFICATION, self.document, command_enabled=lambda: True,
         )
 
     def _assert_no_output(self):
@@ -174,7 +172,7 @@ class ExportRoute(TestCase):
         self.assertEqual(host_inventory["runtime"], RUNTIME)
         host_hashes = {entry["path"]: entry["sha256"]
                        for entry in host_inventory["exporters"]}
-        expected_modules = {"Part", set001_export.CORE_EXPORTER_MODULES[fmt]}
+        expected_modules = {"Part", dict(set001_export.CORE_EXPORTER_MODULES)[fmt]}
         self.assertEqual(host_hashes, {
             f"{name}:{self.host_paths[name].name}": _metadata(self.host_paths[name])["sha256"]
             for name in expected_modules

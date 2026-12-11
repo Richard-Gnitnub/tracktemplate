@@ -19,7 +19,7 @@ from tracktemplate.adapters.freecad.set001_source import (  # noqa: E402
     _EXPORT_FLAGS,
     _EXPORT_FORMATS,
     _EXPORT_SELECTIONS,
-    _FIXTURE_CONFIGURATION,
+    _fixture_configuration,
     can_read_set001_source,
     read_set001_source,
 )
@@ -112,8 +112,9 @@ class Shape:
 def make_fixture():
     """Mirror the accepted curved plain-line layout with disposable objects."""
     doc = Document()
+    fixture = _fixture_configuration()
     platform = dict(
-        _FIXTURE_CONFIGURATION["platforms"],
+        fixture["platforms"],
         manager_id="disabled-placeholder", stl_directory="/placeholder",
     )
     production = dict.fromkeys(_EXPORT_FLAGS, True)
@@ -141,20 +142,14 @@ def make_fixture():
         "TrackConfigurationJSON": json.dumps(EXPECTED_TRACK_CONFIGURATION),
         "StraightTrackConfigurationsJSON": "[]",
         "PlatformConfigurationsJSON": json.dumps([platform]),
-        "FormationConfigurationJSON": json.dumps(
-            _FIXTURE_CONFIGURATION["formation_board"],
-        ),
-        "SectionConfigurationJSON": json.dumps(
-            _FIXTURE_CONFIGURATION["sectioning"],
-        ),
-        "RegistrationConfigurationJSON": json.dumps(
-            _FIXTURE_CONFIGURATION["registration"],
-        ),
+        "FormationConfigurationJSON": json.dumps(fixture["formation_board"]),
+        "SectionConfigurationJSON": json.dumps(fixture["sectioning"]),
+        "RegistrationConfigurationJSON": json.dumps(fixture["registration"]),
         "TrackTemplateAssemblyConfigurationJSON": json.dumps(
-            _FIXTURE_CONFIGURATION["template_joints"],
+            fixture["template_joints"],
         ),
         "AssemblyLabelConfigurationJSON": json.dumps(
-            _FIXTURE_CONFIGURATION["assembly_labels"],
+            fixture["assembly_labels"],
         ),
         "ProductionExportConfigurationJSON": json.dumps(production),
         "MaterialReportConfigurationJSON": json.dumps(material),
@@ -228,7 +223,7 @@ def _fixture_unchanged(doc, source):
         "main_width": 32.0,
     }
     assert source.configuration["platforms"] == [
-        _FIXTURE_CONFIGURATION["platforms"],
+        _fixture_configuration()["platforms"],
     ]
     assert {"production_export", "material_report"}.isdisjoint(
         source.configuration,

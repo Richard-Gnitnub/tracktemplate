@@ -9,14 +9,14 @@ import uuid
 from xml.etree import ElementTree
 
 
-CORE_EXPORTER_MODULES = {
-    "dxf": "importDXF", "svg": "importSVG", "stl": "Mesh", "step": "Part",
-}
+CORE_EXPORTER_MODULES = (
+    ("dxf", "importDXF"), ("svg", "importSVG"), ("stl", "Mesh"), ("step", "Part"),
+)
 _PLANAR_TOLERANCE_MM = 0.001
 _GEOMETRY_TOLERANCE_MM = 1.0e-8
 _SVG_ZERO_SPAN = 1.0e-12
 _SVG_MINIMUM_VIEWBOX_SPAN = 1.0
-_PHYSICAL_MM = re.compile(r"([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))mm", re.I)
+_PHYSICAL_MM = r"([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))mm"
 _CSV_FIELDS = (
     "Macro version",
     "Export date and time",
@@ -209,7 +209,7 @@ def _prepare_svg(path):
     # preserve scale when opening a zero-span page around line geometry.
     tree = ElementTree.parse(path)
     root = tree.getroot()
-    dimensions = [_PHYSICAL_MM.fullmatch(root.get(axis, "").strip())
+    dimensions = [re.fullmatch(_PHYSICAL_MM, root.get(axis, "").strip(), re.I)
                   for axis in ("width", "height")]
     if not all(dimensions):
         raise ValueError("The SVG file has no millimetre page dimensions.")
@@ -253,14 +253,14 @@ def write_core_generated_export(document, task, path):
         raise ValueError("The Core serializer requires a temporary document.")
     format_key = task["format"]
     path = Path(path)
-    if (format_key not in CORE_EXPORTER_MODULES
-            or path.suffix != "." + format_key):
+    exporter_name = dict(CORE_EXPORTER_MODULES).get(format_key)
+    if not exporter_name or path.suffix != "." + format_key:
         raise ValueError("The Core task has an unsupported format or path.")
     records = task["records"]
     if not records:
         raise ValueError("The Core task contains no export records.")
     # B15 dispatch_freecad_export selects the stock FreeCAD writer by format.
-    exporter = importlib.import_module(CORE_EXPORTER_MODULES[format_key])
+    exporter = importlib.import_module(exporter_name)
     objects = _export_objects(document, records, format_key)
     exporter.export(objects, str(path))
     if format_key == "dxf":

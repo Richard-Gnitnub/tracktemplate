@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import re
 
-from tracktemplate import DEVELOPMENT_CHECKPOINT
 from tracktemplate.adapters.export.core_layout_set import CoreLayoutExportSetFiles
 from tracktemplate.adapters.freecad.core_export_document import CoreExportDocument
 from tracktemplate.adapters.freecad.core_generated_export import (
@@ -25,26 +24,25 @@ from tracktemplate.application.core_export_set import (
     prepare_core_export_plan,
     run_atomic_core_layout_export,
 )
-from tracktemplate.bootstrap import runtime_record
 
 
 _PREFIX = "Curve_Set_001_"
-_COMBINED = {
-    "CuttingProfile": "Combined_Cutting_Profiles",
-    "Engraving": "Combined_Engraving",
-    "Solid": "Combined_Solid_Assembly",
-}
-_COMPANION_FILES = {
+_COMBINED = (
+    ("CuttingProfile", "Combined_Cutting_Profiles"),
+    ("Engraving", "Combined_Engraving"),
+    ("Solid", "Combined_Solid_Assembly"),
+)
+_COMPANION_FILES = (
     "LICENSE", "NOTICE.md", "package.xml", "TrackTemplate.svg",
     "freecad/tracktemplate_dev/__init__.py", "freecad/tracktemplate_dev/init_gui.py",
     "reference/contracts/phase1-compatibility.json",
-}
+)
 
 
 def available_core_formats():
     """Check the stock writer for each format, without starting an export."""
     available = []
-    for fmt, name in CORE_EXPORTER_MODULES.items():
+    for fmt, name in CORE_EXPORTER_MODULES:
         try:
             module = import_module(name)
         except (ImportError, OSError, RuntimeError):
@@ -60,7 +58,7 @@ def _plan(records, config, set_id):
         raise ValueError("Core Generate supports prepared SET-001 only.")
     (fmt,) = (key for key, enabled in config["formats"].items() if enabled)
     parent = Path(config["output_directory"])
-    categories = {category: [] for category in _COMBINED}
+    categories = {category: [] for category, _name in _COMBINED}
     tasks, skipped = [], []
 
     def add(stem, members, *, combined=False):
@@ -80,9 +78,10 @@ def _plan(records, config, set_id):
         stem = (f"Track_{record['track_number']:02d}_Centreline"
                 if category == "Engraving" else "Track_Template_Compound")
         add(stem, (record,))
-    for category, members in categories.items():
+    for category, name in _COMBINED:
+        members = categories[category]
         if members and fmt != "stl":
-            add(_COMBINED[category], members, combined=True)
+            add(name, members, combined=True)
 
     expected = {"dxf": 5, "svg": 5, "stl": 1, "step": 2}[fmt]
     paths = {task["path"] for task in tasks}
@@ -164,8 +163,7 @@ def _addon_sources(root):
     return [{"path": name, "sha256": sources[name]} for name in sorted(sources)]
 
 
-def _host_sources(fmt):
-    runtime = runtime_record()
+def _host_sources(fmt, runtime):
     freecad = runtime.get("freecad", {})
     if (freecad.get("available") is not True or not freecad.get("version_info")
             or any(freecad.get(key) in (None, "", "unknown", "unavailable") for key in (
@@ -174,7 +172,7 @@ def _host_sources(fmt):
             ))):
         raise ValueError("FreeCAD exporter runtime identity is incomplete.")
     exporters = []
-    selected_exporter = CORE_EXPORTER_MODULES[fmt]
+    selected_exporter = dict(CORE_EXPORTER_MODULES)[fmt]
     for name in sorted({"FreeCAD", "Part", selected_exporter}):
         module = import_module(name)
         if name == selected_exporter and not callable(getattr(module, "export", None)):
@@ -187,12 +185,13 @@ def _host_sources(fmt):
             raise ValueError(f"Missing exporter source identity: {name}")
         path = Path(filename).absolute()
         exporters.append({"path": f"{name}:{path.name}", "sha256": _file_identity(path)["sha256"]})
-    return runtime, exporters
+    return exporters
 
 
-def export_set001(document, source, fmt, directory, *, include_csv, verify_context):
+def export_set001(document, source, fmt, directory, *, include_csv, verify_context,
+                  qualification):
     """Stage one format and its dependency manifest, then publish both together."""
-    if fmt not in CORE_EXPORTER_MODULES or type(include_csv) is not bool:
+    if fmt not in dict(CORE_EXPORTER_MODULES) or type(include_csv) is not bool:
         raise ValueError("Choose exactly one SET-001 export format.")
     if not isinstance(directory, str) or not Path(directory).is_absolute():
         raise ValueError("Select an existing output directory.")
@@ -203,7 +202,7 @@ def export_set001(document, source, fmt, directory, *, include_csv, verify_conte
         include_track_number=True, include_section_number=True,
         export_each_section=True, create_combined_files=True,
         current_template_set_only=True, create_manifest=include_csv,
-        formats={key: key == fmt for key in CORE_EXPORTER_MODULES},
+        formats={key: key == fmt for key, _name in CORE_EXPORTER_MODULES},
         selections=dict(track_template_compound_2d=True,
                         track_template_compound_3d=True, track_centrelines=True),
     )
@@ -214,7 +213,8 @@ def export_set001(document, source, fmt, directory, *, include_csv, verify_conte
     expected = [{"path": Path(task["path"]).name, "format": fmt} for task in plan["tasks"]]
     if plan["manifest_path"]:
         expected.append({"path": Path(plan["manifest_path"]).name, "format": "csv"})
-    runtime, exporters = _host_sources(fmt)
+    runtime = qualification["runtime"]
+    exporters = _host_sources(fmt, runtime)
     inventory = {
         "canonical_input": {
             "scope": CORE_DEPENDENCY_SCOPE, "template_set_id": SET_ID,
@@ -223,7 +223,7 @@ def export_set001(document, source, fmt, directory, *, include_csv, verify_conte
             "configuration": source.configuration, "production_intent": intent,
             "production_admission_enabled": False,
         },
-        "generator_version": DEVELOPMENT_CHECKPOINT,
+        "generator_version": qualification["development_checkpoint"],
         "generator_sources": _addon_sources(Path(__file__).resolve().parents[3]),
         "runtime": runtime, "exporters": exporters,
         "lineage": [{"identifier": name, "status": status,
