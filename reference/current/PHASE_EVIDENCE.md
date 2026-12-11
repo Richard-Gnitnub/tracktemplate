@@ -506,6 +506,47 @@ with its original file. The SHA-256 hashes were the same. The review receipt has
 
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
+<a id="phase-10-set001-export-identity-panel"></a>
+
+## D-P10-004 SET-001 Workbench export identity panel
+
+On 2026-12-11, Richard gives authority for a change to the dependency
+manifest. The decision applies only to Workbench export of the prepared
+curved plain line in `SET-001`. The
+[Core Generate contract](../contracts/core-layout-export-set.md#set-001-export-from-the-workbench)
+defines the new route. Exit 10-1 stays `Pending`.
+
+> I approve. Record the installed Addon as exporter and B15 as verified source history. Keep the manifest, one format and atomic publication. Connect SET-001 to the Workbench, prove it offline and get independent review. No FreeCAD run.
+
+The panel examined protected `main` at
+`f65f261f8dd66055b987bc4fec89c71c35cbddd1`. Richard was the panel chair
+and made the decision. The presenter was `/root`. The independent risk
+reviewer was `/root/set001_exit_authority_review`. The presenter and
+reviewer work in the same team. The reviewer wrote no product code or
+documentation for this change.
+
+The reviewer examined all 24 live risks. The panel recommendation is
+**Proceed with bounded conditions**. All participants agree. Risk states
+and control effectiveness stay the same. The SHA-256 of the review receipt
+is `5c917a22fcb8a3e84ea45d983a669df6601bc9f0b4a6f3cb134733e054e91187`.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Examine the prepared source. Record the Addon and host identities for the export. Record the frozen B15 comparison source in a different entry. Keep the limits for output and rights (PR-07, PR-09, PR-16, PR-21). | The Phase 10 export and provenance owners, before publication of the draft. |
+| Keep one format in each operation. Keep the schema-1 dependency manifest and the optional CSV file. Make the complete output set available in one directory operation. Preserve the source document and previous output (PR-09, PR-13, PR-17, PR-20). | The Phase 10 export and validation owners, before publication of the draft. |
+| Use the existing command and file publisher for the complete output set. Identify the installed Addon as the exporter. Keep the previous comparison route (PR-10, PR-18, PR-19). | The Phase 10 integration and packaging owners, before publication of the draft. |
+| Use the [accepted evidence for each format](#phase-9b-exit-1-acceptance-panel) in its recorded scope. Test the new command in standalone Python. The independent reviewer examines the result (PR-01, PR-12, PR-22, QA-R03). | The change owner and independent reviewer, before publication of the draft. Richard makes any later execution or acceptance decision. |
+
+Tests in standalone Python gave PASS results for the Workbench command.
+Test writers supplied files for DXF, SVG, STL and STEP. The tests used one
+format in each operation. They examined the file names, dependency
+manifest, optional CSV file and publication of the complete output set.
+The tests showed that the previous output files stay available after a
+writer error.
+
+The previous FreeCAD tests give file evidence for the previous route.
+A FreeCAD GUI result for the new route stays `Pending`.
+
 ## REA workflow in `freecad_composition.py`
 
 `TrackTemplate.FCMacro` gives `session` and `qualification` to

@@ -15,9 +15,10 @@ EDIT_COMMAND = "TrackTemplate_EditTransition"
 VALIDATE_COMMAND = "TrackTemplate_ValidateTransition"
 CREATE_B8_COMMAND = "TrackTemplate_CreateB8Turnout"
 BUILD_B8_COMMAND = "TrackTemplate_BuildB8ReferenceTurnout"
+GENERATE_SET001_COMMAND = "TrackTemplate_CoreGenerateSet001"
 COMMANDS = (
     CREATE_COMMAND, EDIT_COMMAND, VALIDATE_COMMAND, CREATE_B8_COMMAND,
-    BUILD_B8_COMMAND,
+    BUILD_B8_COMMAND, GENERATE_SET001_COMMAND,
 )
 MENU = ("TrackTemplate", COMMANDS)
 sys.path.insert(0, str(ROOT))
@@ -235,6 +236,56 @@ def _check_b8_creation_reporting(
     assert command.IsActive()
     create.reset_mock(side_effect=True)
     console.PrintMessage.reset_mock()
+    console.PrintError.reset_mock()
+    status.showMessage.reset_mock()
+
+
+def _check_core_generate_reporting(command, generate, document, console, status):
+    title = "TrackTemplate Core Generate SET-001"
+
+    def publish(target, *, command_enabled):
+        assert target is document and command_enabled()
+        assert not command.IsActive()
+        command.Activated()
+        return {
+            "publication_state": "published", "successful_files": 2,
+            "output_directory": "/reviewed/Core_Export_proof",
+            "failure_details": [],
+        }
+
+    generate.side_effect = publish
+    command.Activated()
+    generate.assert_called_once()
+    message = f"{title}: wrote 2 files to /reviewed/Core_Export_proof."
+    console.PrintMessage.assert_called_once_with(message + "\n")
+    console.PrintError.assert_not_called()
+    status.showMessage.assert_called_once_with(message, 10000)
+    assert command.IsActive()
+
+    generate.reset_mock(side_effect=True)
+    console.PrintMessage.reset_mock()
+    status.showMessage.reset_mock()
+    generate.return_value = None
+    command.Activated()
+    generate.assert_called_once()
+    console.PrintMessage.assert_not_called()
+    console.PrintError.assert_not_called()
+    status.showMessage.assert_not_called()
+
+    generate.reset_mock()
+    generate.return_value = {
+        "publication_state": "uncertain",
+        "failure_details": ["Preserve the staging and destination for inspection."],
+    }
+    command.Activated()
+    message = f"{title}: publication uncertain."
+    status.showMessage.assert_called_once_with(message, 10000)
+    console.PrintError.assert_called_once_with(
+        message + "\nPreserve the staging and destination for inspection.\n",
+    )
+    console.PrintMessage.assert_not_called()
+    assert command.IsActive()
+    generate.reset_mock(return_value=True)
     console.PrintError.reset_mock()
     status.showMessage.reset_mock()
 
@@ -521,6 +572,12 @@ def validate():
         patch.object(
             freecad_composition, "create_selected_b8_turnout",
         ) as create_b8,
+        patch.object(
+            freecad_composition, "can_generate_set001", return_value=False,
+        ) as eligible_set001,
+        patch.object(
+            freecad_composition, "generate_set001_interactively",
+        ) as generate_set001,
     ):
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
@@ -551,6 +608,7 @@ def validate():
         validate_command = commands[VALIDATE_COMMAND]
         create_b8_command = commands[CREATE_B8_COMMAND]
         b8_command = commands[BUILD_B8_COMMAND]
+        generate_command = commands[GENERATE_SET001_COMMAND]
         assert command.GetResources()["MenuText"] == "Edit Transition"
         assert create_command.GetResources()["MenuText"] == "Create Transition"
         assert (
@@ -561,6 +619,7 @@ def validate():
             "Build B8 Reference Turnout"
         )
         assert create_b8_command.GetResources()["MenuText"] == "Create B8 Turnout"
+        assert generate_command.GetResources()["MenuText"] == "Core Generate SET-001"
         assert native.menus == [MENU]
         assert native.visible_menus == native.menus
         assert native.reload_count == 1
@@ -572,6 +631,8 @@ def validate():
         assert not validate_command.IsActive()
         assert not b8_command.IsActive()
         assert not create_b8_command.IsActive()
+        assert not generate_command.IsActive()
+        eligible_set001.assert_not_called()
         eligible_create_b8.assert_not_called()
         eligible_b8.assert_not_called()
         eligible.assert_not_called()
@@ -625,6 +686,15 @@ def validate():
             create_b8_command, create_b8, qualification, document,
             app.Console, status_bar,
         )
+        assert not generate_command.IsActive()
+        generate_command.Activated()
+        generate_set001.assert_not_called()
+        eligible_set001.return_value = True
+        assert generate_command.IsActive()
+        eligible_set001.assert_called_with(document)
+        _check_core_generate_reporting(
+            generate_command, generate_set001, document, app.Console, status_bar,
+        )
 
         lifecycle = activate.return_value
         lifecycle.active = True
@@ -658,6 +728,7 @@ def validate():
         assert not validate_command.IsActive()
         assert not b8_command.IsActive()
         assert not create_b8_command.IsActive()
+        assert not generate_command.IsActive()
         create_command.Activated()
         create.assert_not_called()
         validate_command.Activated()
@@ -666,6 +737,8 @@ def validate():
         build_b8.assert_not_called()
         create_b8_command.Activated()
         create_b8.assert_not_called()
+        generate_command.Activated()
+        generate_set001.assert_not_called()
         app.Console.PrintError.assert_not_called()
 
         _activate_workbench(workbench, native)
@@ -695,7 +768,7 @@ def validate():
         create.reset_mock(side_effect=True)
         _validate_menu_setup_failures(
             type(workbench)(), _NativeWorkbench(), gui, activate, create,
-            validation, build_b8, create_b8,
+            validation, build_b8, create_b8, generate_set001,
         )
 
     _check_b8_composition()

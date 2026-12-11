@@ -424,6 +424,15 @@ PHASE10_EXIT2_ANCHOR = "phase-10-exit-2-acceptance-panel"
 DP10_003_HEADING = "D-P10-003 Phase 10 Exit 2 acceptance panel"
 DP10_003_AUTHORITY = "I accept exit 10-2"
 PHASE10_EXIT2_STATUS = f"{PHASE10_EXIT3_STATUS} under D-P10-003"
+DP10_004_ANCHOR = "phase-10-set001-export-identity-panel"
+DP10_004_HEADING = "D-P10-004 SET-001 Workbench export identity panel"
+DP10_004_CONTRACT_HEADING = "SET-001 export from the Workbench"
+DP10_004_AUTHORITY = (
+    "I approve. Record the installed Addon as exporter and B15 as verified "
+    "source history. Keep the manifest, one format and atomic publication. "
+    "Connect SET-001 to the Workbench, prove it offline and get independent "
+    "review. No FreeCAD run."
+)
 EXPECTED_PHASE10_CRITERIA = (
     "All agreed release-candidate capabilities run through modular source; "
     "no unowned production path depends on historical monkey patches.",
@@ -1485,6 +1494,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          '7b7cfe91f4e373a3180072ecf9e88be3aa90d35e9dc0d5e386035404f6d63c9d'),
         ('D-P10-002', '9634e12dd780174e454a04113b872312fa618841e250c1ccdcaa12247d8eee6c'),
         ('D-P10-003', 'c238372d8ae877963544a31b0b0f83ad372173341c632acdb8a8dcb08932f90c'),
+        ('D-P10-004', 'b59687ec9d77f6c2f0f92affdd2bb51d02c3b48f355cc613c7247a46a8500034'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8393,13 +8403,13 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         set(document) == set(archive)
         and document["schema_version"] == 1
         and document["current_phase"] == 10
-        and document["updated_on"] == "2026-12-04",
+        and document["updated_on"] == "2026-12-11",
         "Phase 10 current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 30
+        and len(records) == 31
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8448,6 +8458,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
          '3f1179596e9446155fba473000d9fcc8c78dac9dae0a2dfa6ffcc673c01cb37d'),
         (28, 'D-P10-002', '7e82321b9a33d23283f7daadb14a953325f4801373c2235be2230dcfb8f8206d'),
         (29, 'D-P10-003', 'bdec8414faa4462c19dd45abe316b7f5857175455c6559e2b37675c1afe936f5'),
+        (30, 'D-P10-004', '78ff8615b6905f6154aa4e5be90e08de3d8e028d62f02b7e13c4362dc342d497'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8661,6 +8672,32 @@ def _validate_dp10_003_acceptance(evidence: str, record: dict) -> None:
         == "a3bbd9533cc3b3e1fd372fef6032f639c5dc120eeb51345b6d114e3e1c8bf0d0",
         "D-P10-003 accepted evidence or bounded conditions drifted",
     )
+
+
+def _validate_dp10_004_export_scope(evidence: str, contract: str, record: dict) -> None:
+    """Bind the new source rule without moving prior decisions or exit status."""
+    anchor = f'<a id="{DP10_004_ANCHOR}"></a>'
+    target = f"reference/current/PHASE_EVIDENCE.md#{DP10_004_ANCHOR}"
+    panel = direct_section_content(evidence, DP10_004_HEADING)
+    _require(
+        record["id"] == "D-P10-004"
+        and record["evidence"] == record["panel_record"] == target
+        and record["authority"] == DP10_004_AUTHORITY
+        and evidence.count(anchor) == 1
+        and f"{anchor}\n\n## {DP10_004_HEADING}\n" in evidence
+        and _blockquote_paragraphs(panel) == [DP10_004_AUTHORITY],
+        "D-P10-004 exact owner authority or panel route drifted",
+    )
+    section = direct_section_content(contract, DP10_004_CONTRACT_HEADING)
+    for content, expected, label in (
+        (panel, "e2e94cd94650238bcd2aa614dfc1e91100304bb005add796df9c6faebcae5b2b", "panel"),
+        (section, "a10d0b5f613c061fef6603ff00693f1891f098633ba5372009f03025dcdb725f", "contract"),
+    ):
+        _require(
+            hashlib.sha256(_semantic_markdown(content).encode("utf-8")).hexdigest()
+            == expected,
+            f"D-P10-004 bounded export {label} drifted",
+        )
 
 
 def _validate_phase9b_holding(evidence: str) -> None:
@@ -9711,7 +9748,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-010", "D-P9-011", "D-P9-012", "D-P9-013", "D-P9-014", "D-P9-015", "D-P9-016", "D-P9-017", "D-P9-018", "D-P9-019", "D-P9-020",
            "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-P9-032",
            "D-P9-033", "D-P9-036", "D-P9-037", "D-P9-038", "D-P9-039", "D-P9-040",
-           "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003",
+           "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
            "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
@@ -11491,6 +11528,11 @@ def main() -> None:
     _validate_dp10_003_acceptance(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][29],
+    )
+    _validate_dp10_004_export_scope(
+        _read(CURRENT_EVIDENCE_PATH),
+        _read(ROOT / "reference/contracts/core-layout-export-set.md"),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][30],
     )
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))

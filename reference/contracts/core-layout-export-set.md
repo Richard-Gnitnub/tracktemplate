@@ -233,6 +233,34 @@ The existing repository validator supplies schema and status checks independentl
 Construction or validation of the manifest gives no positive rights claim for
 output and no phase-exit acceptance.
 
+## SET-001 export from the Workbench
+
+[D-P10-004](../current/PHASE_EVIDENCE.md#phase-10-set001-export-identity-panel)
+applies to the prepared curved plain line in `SET-001`. The command uses
+the active document. It reads the settings and the output record identities
+from the document. The command uses these data to identify the cutting
+profile, the solid and the two centrelines. It uses copies of these shapes.
+The command stops if source data are missing, do not agree or are outside
+the scope of D-P10-004.
+
+For this command, the dependency manifest identifies the installed Addon
+as the exporter. It gives the installed Addon file hashes, the FreeCAD
+runtime identity and the selected writer identity. A different entry
+gives the hash of the frozen B15 comparison source.
+
+The `GeneratorVersion` value shows what the document records about its
+source. The settings and record identities show which shapes the command
+uses. These checks do not show which software made the shapes.
+
+The user selects one format and an output directory. The existing export
+operation makes the complete output set available in one directory
+operation. The set includes the mandatory schema-1 JSON manifest. It
+includes a CSV file if the user selects that option. The command keeps
+the previous file names, output checks, output classifications and
+temporary document controls. These outputs have `private-development`
+use and `unknown` project status. See [D-P9-013](../ARCHITECTURE.md#d-p9-013-core-generate-complete-output-set)
+and [D-P9-016](../ARCHITECTURE.md#d-p9-016-core-generate-dependency-manifest).
+
 ## Editable model and retained routes
 
 Core Generate completes its document transaction before file output starts.
