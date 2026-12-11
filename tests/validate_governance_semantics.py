@@ -5052,7 +5052,7 @@ def validate_phase9_closeout_opening_mutations() -> None:
         ),
         "D-P10-001 exact owner authority or panel route drifted",
     )
-    gate = table_row_containing(evidence, "| 10-1 |")
+    gate = table_row_containing(evidence, "| 10-4 |")
     accepted = replace_once(
         evidence, gate, replace_once(gate, "| Pending |", "| Evidenced |"),
     )
@@ -5140,6 +5140,43 @@ def validate_set001_export_scope_mutations() -> None:
         "phase10-set001/optional-dependency-manifest",
         lambda: progress._validate_dp10_004_export_scope(evidence, weakened, record),
         "D-P10-004 bounded export contract drifted",
+    )
+
+
+def validate_phase10_exit1_acceptance_mutations() -> None:
+    """Keep Exit 10-1 attached to its exact authority and evidence limits."""
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    record = next(item for item in register["decisions"] if item["id"] == "D-P10-005")
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    changed_authority = replace_once(
+        evidence, "> Cool, I approve closing Exit 10-1",
+        "> Cool, I approve closing the whole Phase 10 release",
+    )
+    expect_rejected(
+        "phase10-exit1/owner-authority-widened",
+        lambda: progress._validate_dp10_005_acceptance(changed_authority, record),
+        "D-P10-005 exact owner authority or panel route drifted",
+    )
+    panel = progress.direct_section_content(evidence, progress.DP10_005_HEADING)
+    widened = replace_once(
+        evidence, panel, panel + "\nThe new export routes passed full FreeCAD qualification.\n",
+    )
+    expect_rejected(
+        "phase10-exit1/native-qualification-overclaimed",
+        lambda: progress._validate_dp10_005_acceptance(widened, record),
+        "D-P10-005 accepted evidence or bounded conditions drifted",
+    )
+
+    opening = next(item for item in register["decisions"] if item["id"] == "D-P10-001")
+    gate = table_row_containing(evidence, "| 10-1 |")
+    wrong_route = replace_once(
+        evidence, gate,
+        replace_once(gate, progress.PHASE10_EXIT1_ANCHOR, progress.PHASE10_EXIT2_ANCHOR),
+    )
+    expect_rejected(
+        "phase10-exit1/acceptance-route-redirected",
+        lambda: progress._validate_phase10_opening(wrong_route, opening),
+        "Exit 10-1 acceptance status route drifted",
     )
 
 
@@ -10234,6 +10271,7 @@ def main() -> None:
     validate_phase9_exit3_admission_mutations()
     validate_phase9_closeout_opening_mutations()
     validate_set001_export_scope_mutations()
+    validate_phase10_exit1_acceptance_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()

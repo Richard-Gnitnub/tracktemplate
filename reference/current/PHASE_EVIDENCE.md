@@ -1,6 +1,6 @@
 # Phase 10 Opening Record
 
-Status: **Phase 10 is Open at 2/5. D-P10-002 accepts Exit 10-3. D-P10-003 accepts Exit 10-2. Three exits are Pending.**
+Status: **Phase 10 is Open at 3/5. D-P10-002 accepts Exit 10-3. D-P10-003 accepts Exit 10-2. D-P10-005 accepts Exit 10-1. Two exits are Pending.**
 
 The [project plan](../PROJECT_PLAN.md) gives the current phase status.
 The [Phase 9B closeout](../history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel)
@@ -44,11 +44,70 @@ The five criteria below are from the
 
 | Exit | Criterion from the accepted plan | Status |
 | --- | --- | --- |
-| 10-1 | All agreed release-candidate capabilities run through modular source; no unowned production path depends on historical monkey patches. | Pending |
+| 10-1 | All agreed release-candidate capabilities run through modular source; no unowned production path depends on historical monkey patches. | Evidenced — owner-accepted 2026-12-11 under [D-P10-005](#phase-10-exit-1-acceptance-panel) |
 | 10-2 | The Workbench loads the authoritative package; any retained launcher contains composition/startup only, and the Addon artifact cannot drift from source. | Evidenced — owner-accepted 2026-12-04 under [D-P10-003](#phase-10-exit-2-acceptance-panel) |
 | 10-3 | Clean install, first run, normal workflow, save/reopen, and upgrade paths pass. | Evidenced — owner-accepted 2026-12-04 |
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Pending |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
+
+<a id="phase-10-exit-1-acceptance-panel"></a>
+
+## D-P10-005 Phase 10 Exit 1 acceptance panel
+
+Richard accepts Exit 10-1 for the seven Workbench commands on 2026-12-11.
+Phase 10 is Open at 3/5. Exits 10-4 and 10-5 stay Pending.
+
+> Cool, I approve closing Exit 10-1 for the seven agreed Workbench commands. Complete the risk panel, record the decision and update the exit. Reuse the existing evidence and keep its limits. No FreeCAD run.
+
+The panel examined protected `main` at
+`8f10c17d0115332ed11759dca564110608683c48`.
+The merge commit has the same files as the reviewed commit for
+[PR #362](https://github.com/Richard-Gnitnub/tracktemplate/pull/362) at
+`97007dadeb8e8c5a44a5fa04fb5be4b749a2f635`.
+[Standalone CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48835890726/job/150162411158)
+gave PASS results for all 216 checks for that commit.
+
+Richard was the panel chair and made the decision. `/root` presented the
+evidence. `/root/exit101_risk_panel` examined the evidence and risks.
+The reviewer did no implementation work for these commands.
+The panel recommends **Proceed with bounded conditions**.
+The panel members agreed.
+
+| Workbench command | Accepted input and evidence |
+| --- | --- |
+| `Create Transition` | The [Create tests](#create-transition-in-the-workbench) examined Entry and Exit in standalone Python. The FreeCAD test made one 420 mm Exit and checked Undo and Redo. |
+| `Edit Transition` | The [Edit command](#edit-transition-in-the-workbench) operates on Entry and Exit. The FreeCAD test changed the length of the Exit from 420 mm to 360 mm. After save and reopen, the Exit had the same identity and length. |
+| `Validate Transition` | The command uses one selected Entry or Exit. In the [FreeCAD test](#validate-transition-in-the-workbench), it checked the saved 360 mm Exit. The adapter closed the temporary document. The first review gave a PARTIAL result because the command was available before selection. A different FreeCAD menu check confirmed that the command became available after selection and unavailable again after deselection. |
+| `Create B8 Turnout` | The [Create B8 test](#create-b8-turnout-in-the-workbench) used a straight Normal B8. Its handing was left-hand and its orientation was facing in the direction of travel. The switch toe was at a chainage of 1500 mm from the start of the centreline. The record passed the Build source check. The test then cancelled the folder selection. |
+| `Build B8 Reference Turnout` | The [Build test](#build-b8-reference-turnout-in-the-workbench) produced 98 chairs, 16 rail parts and 32 timbers with the reviewed reference inputs. The previous B8 tests give the fit and persistence evidence. |
+| `Core Generate SET-001` | The command uses the prepared curved plain line. The [Workbench DXF test](#set-001-dxf-export-in-the-workbench) gave a PASS result in FreeCAD. The previous FreeCAD tests give results for SVG, STL and STEP on the previous route. The new Workbench tests for these formats used standalone Python. D-P10-004 keeps one format, the dependency manifest and the complete output set. |
+| `Selected Export XO-001` | The command uses the prepared cutting outline and the solid with the same crossover identity. The independent reviewer examined the [Workbench tests](#xo-001-selected-export-in-the-workbench) in standalone Python. [PR #174](https://github.com/Richard-Gnitnub/tracktemplate/pull/174) gives the FreeCAD format results for the previous route. The selected output and optional CSV use one directory operation. |
+
+The seven Workbench commands use the modular package. The independent
+reviewer examined the Addon entry point and the source that the commands
+use. Keep the B15 workflow under its current ownership for development
+comparison and rollback. Keep the installation and launcher
+limits in [D-P10-003](#phase-10-exit-2-acceptance-panel).
+
+The reviewer examined all 24 entries in the [live risk register](risks.json).
+The risk states and control effectiveness stay the same. The review
+receipt has SHA-256
+`376c8acdbbe30ad0a6f45781146e6ac7828356a549fe9afa4490cee859cb7cd2`.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Use the seven commands and the inputs in this decision. Keep B15 for development comparison and rollback (PR-10, PR-18, PR-20, PR-22). | Richard and the Phase 10 integration owner, before the project increases the scope. |
+| Keep the source and input limits for each result in FreeCAD and in standalone Python. Preserve the previous FAIL results and the two `unknown-coin-view-mode` diagnostics (PR-01, PR-12, PR-16, PR-17, QA-R03). | Phase 10 integration and QA owners, before the Exit 10-4 assessment. |
+| Keep the export, dependency manifest, provenance and recovery controls. Keep the input and result archives (PR-07, PR-09, PR-13, PR-17, PR-21). | Export, provenance and recovery owners, before an output claim beyond the accepted use. |
+| Keep D-P6-008 Deferred — unmet. Keep the Exit 10-5 feature scope decision and the existing build, documentation and release requirements (PR-15, PR-19, PR-20, QA-R04, QA-R05). | Richard and the assigned Phase 10 and 11 owners, before the applicable acceptance decision. |
+
+The panel used the test results that the project keeps. The current
+XO-001 Workbench results are from standalone Python. Each format result
+applies to its tested route, host profile and limits. Exit 10-4 owns the
+full validation matrix. This decision applies only to Exit 10-1 in the
+stated scope. Use the applicable decisions for FreeCAD execution, runtime
+qualification, migration and output clearance. Use the applicable
+decisions for beta, release and retirement of the legacy comparison route.
 
 ## Workbench selection in FreeCAD
 
@@ -333,7 +392,7 @@ independent review included the record in the file, cleanup, and
 off-device preservation. The review receipt has SHA-256
 `26b78181f0a8bdcb7418e873b4621aeed2944ed0fb07f3a4940f79cd10d23d2e`.
 
-[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the limits of the acceptance.
 
 ## Validate Transition in the Workbench
 
@@ -403,7 +462,7 @@ The reviewer also examined the test file and cleanup. The off-device preservatio
 The review receipt has SHA-256
 `517aea57bd8c08147646a5216752b9d42116d1db8566f514c1e38f62ed24ce73`.
 
-[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the limits of the acceptance.
 
 ## Create B8 Turnout in the Workbench
 
@@ -504,7 +563,7 @@ preservation check gave a PASS result. The reviewer compared each copy
 with its original file. The SHA-256 hashes were the same. The review receipt has SHA-256
 `8f65d8fd188e074138cf1aa1bf15d1871723f4bf77e94feeddf839f6d782d78a`.
 
-[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the limits of the acceptance.
 
 ## XO-001 Selected Export in the Workbench
 
@@ -527,7 +586,7 @@ the writer gave an error. The previous output stayed the same.
 The [accepted Selected Export evidence](#phase-9b-exit-1-acceptance-panel)
 gives the file results for the previous route. It also gives the results
 of the checks after the tests saved and opened the document again.
-[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the limits of the acceptance.
 
 ## SET-001 DXF export in the Workbench
 
@@ -555,7 +614,7 @@ gave PASS results.
 The receipt for the independent review has SHA-256
 `12df0eb0d2b5f9d19018bb09bc8b2bfa442bf7b62c2d4a1060458c9c8cb6860f`.
 This Workbench GUI result applies to DXF only.
-[Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
+The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the limits of the acceptance.
 
 <a id="phase-10-set001-export-identity-panel"></a>
 
@@ -1228,12 +1287,12 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Open at 2/5. D-P10-002 accepts Exit 10-3. D-P10-003 accepts Exit 10-2. Three exits are Pending. |
-| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. [D-P10-002](#phase-10-exit-3-acceptance-panel) accepts Exit 10-3 in the test conditions. [D-P10-003](#phase-10-exit-2-acceptance-panel) accepts Exit 10-2 in the bounded scope. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Open at 3/5. D-P10-002 accepts Exit 10-3. D-P10-003 accepts Exit 10-2. D-P10-005 accepts Exit 10-1. Two exits are Pending. |
+| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. [D-P10-002](#phase-10-exit-3-acceptance-panel) accepts Exit 10-3 in the test conditions. [D-P10-003](#phase-10-exit-2-acceptance-panel) accepts Exit 10-2 in the bounded scope. [D-P10-005](#phase-10-exit-1-acceptance-panel) accepts Exit 10-1 for the seven Workbench commands. |
 | What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
 | Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. |
-| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. For Exit 10-1, review each agreed capability in the modular package. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. For Exit 10-4, review the retained validation results and classify each failure. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 
