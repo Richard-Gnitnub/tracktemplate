@@ -439,7 +439,29 @@ The FreeCAD test for [PR #336](https://github.com/Richard-Gnitnub/tracktemplate/
 stopped before it made the model. The B15 macro was absent from the test
 files. The project keeps both the result and the comparison.
 
-A test in the FreeCAD GUI is necessary to verify the new command.
+One test in the FreeCAD GUI gave a PASS result for the installed
+command. The test used FreeCAD `1.1.4 R45039` and the Addon from commit
+`7546fdb4f79f761ddf14d9416b86ae3421e4fbf7`. The host profile had approval
+for this test only. The memory limit was 4 GiB. The time limit was 5 min.
+
+The test made a source document and selected its Normal B8 record.
+The test started the command from the Workbench menu. A test function
+supplied the path to the reviewed inputs folder.
+The command made a separate document with 98 chairs, 16 rail parts and
+32 timbers.
+
+The source record, track data and selection had the same values before
+and after the command. The two input files had the same SHA-256 hashes
+before and after the test. The Addon used the modular command without loading
+the B15 macro. The test closed both documents. The process cleanup
+check gave a PASS result. The [solid model](#b8-rail-and-timber-solids)
+record supplies the fit and save/reopen evidence.
+
+The independent reviewer examined the result and cleanup. The off-device
+preservation check gave a PASS result. The reviewer compared each copy
+with its original file. The SHA-256 hashes were the same. The review receipt has SHA-256
+`8f65d8fd188e074138cf1aa1bf15d1871723f4bf77e94feeddf839f6d782d78a`.
+
 [Phase exit 10-1](#phase-10-exit-conditions) is `Pending`.
 
 ## REA workflow in `freecad_composition.py`
