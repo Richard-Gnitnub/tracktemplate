@@ -422,9 +422,30 @@ The Create command stopped when the centreline already had a turnout.
 The Create command also removed the new object when the source data
 changed during the write operation.
 
-The [B8 solid model tests](#b8-rail-and-timber-solids) give the earlier
-fit and persistence evidence. A FreeCAD GUI result for
-`Create B8 Turnout` is `Pending`.
+One test in the FreeCAD GUI gave a PASS result for the installed Addon from
+[PR #358](https://github.com/Richard-Gnitnub/tracktemplate/pull/358) at commit
+`3fce17ee482f382b2f637a0e5524da67061ccd71`.
+The test used FreeCAD `1.1.4 R45039`. The host profile had approval for this
+test only. The memory limit was 4 GiB. The time limit was 5 min.
+
+The test used one straight centreline and its `Settings` object.
+The test selected the centreline and used `Create B8 Turnout`.
+The command made one turnout object. The `UndoCount` value increased
+by one. The `TrackTemplateReaHosts` property contained the selected
+centreline.
+
+The test selected the new object and used `Build B8 Reference Turnout`.
+After a check of the source data, the command used the directory
+selection function one time.
+The test function returned an empty path. The command stopped before it
+made a turnout model. The source data did not change.
+The test closed `CreateB8ProofSource`. The process cleanup check gave a
+PASS result.
+
+The [B8 solid model tests](#b8-rail-and-timber-solids) give the previous
+fit and persistence evidence. The independent review and the off-device
+preservation checks gave PASS results. The review receipt has SHA-256
+`63fcbf4aa73a891e0076ed247c83d3568f3022badf9dd32cb8ab3036f124c386`.
 
 ## Build B8 Reference Turnout in the Workbench
 
