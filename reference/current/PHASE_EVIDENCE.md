@@ -616,6 +616,104 @@ The receipt for the independent review has SHA-256
 This Workbench GUI result applies to DXF only.
 The [Exit 10-1 acceptance panel](#phase-10-exit-1-acceptance-panel) gives the limits of the acceptance.
 
+## Exit 10-4 offline validation matrix
+
+The matrix uses protected `main` at
+`a2b66b286c6da822588cbd593b570213cbf682cb`. It covers the seven commands
+in [D-P10-005](#phase-10-exit-1-acceptance-panel) and the applicable
+retained regression tests. Each result applies to its tested source,
+inputs, host profile and limits. [Exit 10-4](#phase-10-exit-conditions)
+stays Pending.
+
+| Layer | Retained evidence | Remaining check |
+| --- | --- | --- |
+| Automated | [PR #363 Standalone CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48847661369/job/150204385304) passed 216 checks. The merge has the same tree as the tested head. | Use the PASS result for this source. |
+| Headless | [D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07) has 52 FreeCADCmd passes on FreeCAD 1.1.4 R45039, Python 3.13.15 and Qt/PySide 6.11.2. The Transition state, persistence, Coin scene, Edit, exact geometry, exact contract and DXF tests match their frozen test sources. | Reuse the unchanged operations on the same profile. New export imports changed the shared API. Use one [Transition persistence check](../../tests/freecad_validate_phase4_transition_persistence.py) for current API import and save/reopen on the D-GOV-023 profile. |
+| GUI | [D-P10-002](#phase-10-exit-3-acceptance-panel) covers direct installation and local Git Addon Manager installation and update in its test conditions. [D-P10-005](#phase-10-exit-1-acceptance-panel) links the live Transition and B8 results. | Use matching passes, including the separate Validate menu correction. The Edit and Coin findings need the combined diagnostic below. |
+| Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives format and parity evidence for the previous SET-001 and XO-001 routes. [SET-001 DXF](#set-001-dxf-export-in-the-workbench) has an installed PASS. [XO-001 Selected Export](#xo-001-selected-export-in-the-workbench) has independent standalone evidence. | Use the retained file results within their input and writer limits. Check the changed installed operations below. |
+| Performance | [D-P9-037](#phase-9b-exit-6-acceptance-panel) gives Track 2 cold Edit and Edit through Validate and DXF results. It also gives one reference time per format on the earlier Core Generate route. The measured Track 2 operations match current source. | Reuse those results for the same workloads. A new installed-route result needs a defined workload and comparison. Record per-format elapsed time during that export operation when it is necessary. The earlier export times give a baseline. |
+
+The later Phase 10 GUI tests used FreeCAD 1.1.4 R45039 with Python
+3.13.16 and Qt/PySide 6.11.3 under test-only authority. The general
+runtime probe recorded a profile mismatch. Its disposition is
+`environment-or-profile-defect`. Match evidence to the exact host in the
+[compatibility contract](../contracts/phase1-compatibility.json).
+Use the exact D-GOV-023 profile for the headless check. Use the
+[D-P10-002 profile](#phase-10-exit-3-acceptance-panel) as the baseline
+for the Transition diagnostic and installed export checks. Each new
+execution needs its applicable authority. General use of the newer profile
+needs qualification and an owner decision. A change of host needs a
+new evidence comparison before reuse.
+
+### Edit Transition and Coin findings
+
+The first [Edit Transition test](#edit-transition-in-the-workbench)
+stopped when `appendMenu` ran before FreeCAD set `__Workbench__`.
+This was an `implementation-defect`. The tested correction moved menu
+registration to Workbench activation.
+
+The next test found the menu item and reported
+`RuntimeError: Edit Transition is disabled` before command execution.
+It read the menu action immediately after it prepared the source.
+The retained result has no live command-state or later menu sample.
+The passing test read the live command state before the menu action.
+Both were available at that first check. The current Edit command
+matches the passing command. The earlier
+failure stays unclassified. The evidence cannot distinguish the live
+command state from a menu refresh condition.
+
+The passing Edit and Create/Edit logs each contain two
+`unknown-coin-view-mode` messages. The code rejected the requested
+mode. The logs have no mode value or callback stage. Edit, save,
+reopen and cleanup passed. The effect on the visible preview is
+unknown. Keep the finding and its original evidence.
+
+One combined installed Transition GUI diagnostic needs the menu state
+before and after a live command-state query and after a normal refresh.
+Record the active App and GUI documents and Workbench at those points.
+Prepare the same 420 mm Exit, edit it to 360 mm, then save, reopen and
+close it. Record the requested Coin mode, operation in progress,
+and visible preview and selection result. A clean result establishes
+non-reproduction in those test conditions.
+
+### Remaining installed export operations
+
+The SET-001 DXF result carries forward for the same prepared input,
+host profile and writer. Its prepared file has SHA-256
+`82b896b3084c80dd5601acc66a81e33d0b14ec8a85c78487c17645659efb270b`.
+The later change shares the format dialog and
+writer availability check. The serializer, plan, dependency manifest
+and publication retain their tested behavior. Exercise the shared
+dialog in these operations. Use one format per operation.
+
+| Workbench command and format | Observation |
+| --- | --- |
+| SET-001 SVG | Verify five SVG files, including the combined files, page dimensions, the dependency manifest, complete publication and cleanup. |
+| SET-001 STL | Verify one STL mesh, the dependency manifest, complete publication and cleanup. |
+| SET-001 STEP | Verify the single solid file and the combined solid file, the dependency manifest, complete publication and cleanup. |
+| XO-001 SVG | Select the reviewed cutting outline in the model tree. Check the cutting file, optional CSV, confirmation, source state, complete publication and cleanup. |
+| XO-001 STEP | Use the same reviewed selection. Check the linked solid file, confirmation, source state, complete publication and cleanup. Leave CSV off. |
+
+These five format operations cover the three remaining SET-001 writers
+and both XO-001 record types. Use the reviewed XO-001 input with SHA-256
+`151c2f7d96cce74b5c3dad30d48e360075e87be5246e0928175d0d1ca280a061`.
+[PR #174](https://github.com/Richard-Gnitnub/tracktemplate/pull/174)
+gives the payload comparison from the D-GOV-023 profile. That receipt
+has no exporter file identities or settings. XO-001 DXF and STL each
+need a run unless independent review can match the input and record
+state, writer and backend, export options, file data and publication
+code on the selected host. Use the cutting profile for DXF and the
+linked solid for STL. If the SET-001 DXF host or writer changes, check
+that result before reuse.
+
+Select the supported host and use the
+[execution-location policy](../VALIDATION.md#validation-execution-location)
+before a FreeCAD run. Keep the paused LMS STEP failure under
+[D-P9-018](#lms-chair-record-and-templot-development-panel).
+[D-P6-008](../history/phase-closeouts/PHASE6_CLOSEOUT.md#phase-6-exit-4-deferral-panel)
+keeps the separate Entry and Exit improvement requirement before beta
+acceptance. This matrix used retained evidence and offline inspection.
+
 <a id="phase-10-set001-export-identity-panel"></a>
 
 ## D-P10-004 SET-001 Workbench export identity panel
