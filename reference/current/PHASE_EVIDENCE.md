@@ -630,7 +630,7 @@ stays Pending.
 | --- | --- | --- |
 | Automated | [PR #363 Standalone CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48847661369/job/150204385304) gave PASS results for 216 checks. The merge commit has the same tree as the commit that CI tested. | Use the PASS results for this source. |
 | Headless | [D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07) gives 52 FreeCADCmd PASS results. The tests used FreeCAD 1.1.4 R45039, Python 3.13.15 and Qt/PySide 6.11.2. The frozen tests for Transition state, persistence, the Coin scene and Edit still use the same source. The same applies to the frozen tests for exact geometry, the exact contract and DXF. | Use the results for the unchanged operations on the same host profile. New imports for export changed the shared API. Do one [Transition persistence check](../../tests/freecad_validate_phase4_transition_persistence.py) on the D-GOV-023 profile. Make sure that the test imports the current API and gives a PASS result after it saves and opens the document again. |
-| GUI | [D-P10-002](#phase-10-exit-3-acceptance-panel) gives the results for direct installation. It also gives the results for installation and update through the Addon Manager with local Git. See [D-P10-005](#phase-10-exit-1-acceptance-panel) for the live Transition and B8 results. | Use the applicable PASS results. This includes the PASS result for the correction to the Validate menu. Use the diagnostic below for the Edit and Coin findings. |
+| GUI | [D-P10-002](#phase-10-exit-3-acceptance-panel) gives the results for direct installation. It also gives the results for installation and update through the Addon Manager with local Git. See [D-P10-005](#phase-10-exit-1-acceptance-panel) for the live Transition and B8 results. | Use the applicable PASS results. This includes the PASS result for the correction to the Validate menu. See the [reviewed Edit and Coin result](#reviewed-edit-transition-and-coin-result) for the test observations and limits. |
 | Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives evidence for each file format and for parity on the previous SET-001 and XO-001 routes. [SET-001 DXF](#set-001-dxf-export-in-the-workbench) gave a PASS result with the installed Addon. [XO-001 Selected Export](#xo-001-selected-export-in-the-workbench) has independent evidence from standalone Python. | Use the file results within the limits for the input and writer. Do the checks below for the changed operations with the installed Addon. |
 | Performance | [D-P9-037](#phase-9b-exit-6-acceptance-panel) gives results for Track 2 cold Edit and for Edit through Validate and DXF. It also gives one reference time for each format on the previous Core Generate route. The source for the measured Track 2 operations stays the same. | Use these results for the same workloads. Before a new test with the installed Addon, define the workload and the comparison. Use the applicable baseline for the comparison. If a new export time is necessary, record the time for each format during its export operation. The previous export times give a baseline. |
 
@@ -642,8 +642,10 @@ profile. The disposition is `environment-or-profile-defect`.
 Compare the host in the evidence with the exact host profile in the
 [compatibility contract](../contracts/phase1-compatibility.json).
 Use the exact D-GOV-023 profile for the headless check.
-Use the [D-P10-002 profile](#phase-10-exit-3-acceptance-panel) as the
-baseline for the Transition diagnostic and the export checks with the installed Addon.
+The Transition diagnostic used the
+[D-P10-002 host profile](#phase-10-exit-3-acceptance-panel).
+Use this host profile as the comparison for the export checks with the
+installed Addon.
 
 Get the applicable authority before each new test. Qualification and
 an owner decision are necessary before general use of the newer profile.
@@ -674,22 +676,56 @@ in progress when the code rejected the mode. Edit, Save, opening the
 document again and cleanup gave PASS results. The effect on the visible
 preview is unknown.
 
-Keep the finding and its original evidence. Use one GUI diagnostic with
-the installed Addon for the Edit and Coin findings.
+Keep the findings and the original evidence.
 
-Record the menu state before the test reads the live command state.
-Record the menu state immediately after the test reads the live command state.
-Record the menu state again after the usual GUI refresh.
-At each check, record the active documents in App and the GUI.
-Record the active Workbench at each check.
+### Reviewed Edit Transition and Coin result
 
-Prepare the same 420 mm Exit. Change the Exit to 360 mm with `Edit Transition`.
-Use `Save`. Open the document again. Close the document.
+On 2026-12-11, one local FreeCAD test of `Edit Transition` gave a PASS
+result. The test used protected `main` at
+`f569d0156dc5ce6ad0572917f5d029e0bd37c6fc` after [PR #364](https://github.com/Richard-Gnitnub/tracktemplate/pull/364).
+The test used the [D-P10-002 host profile](#phase-10-exit-3-acceptance-panel)
+and a private FreeCAD profile for this test only. The memory limit was
+4 GiB. The time limit was five minutes.
 
-Record the requested Coin mode and the operation in progress. Record
-the visible preview and the selection result.
-If the test shows neither finding, record the absence of the findings
-for those test conditions only.
+The test changed the length of the Exit from 420 mm to 360 mm. FreeCAD
+kept the edit as one operation for `Undo`. When FreeCAD opened the file
+again, the Exit kept its identity and its length of 360 mm. The hash of
+the file stayed the same. The test gave PASS results for the removal of
+the preview, the document close operation and process cleanup.
+
+FreeCAD processed the usual GUI events before the first check. The
+`Edit Transition` menu item was available before and after the test
+examined the command state. The item was also available after a GUI
+refresh. The correct App document, GUI document and Workbench were
+active at each check. The earlier menu failure did not occur in this
+test. The cause of the earlier failure is unknown.
+
+The test opened the file again and opened the editor. When the editor
+opened, `TransitionCoinViewProviderFixture.setDisplayMode` rejected two
+requests with an empty string. Each rejection gave
+`unknown-coin-view-mode`. After the two errors, FreeCAD showed the editor.
+The test found the Coin preview node active. The source of the empty
+strings is unknown.
+
+The test recorded the view before the edit. The result does not show
+the effect of the errors on the view. The test used the FreeCAD Selection
+API and did not select the preview with the mouse.
+
+A different runtime probe used no document. It gave a FAIL result because
+the host profile did not match the qualified host profile. The project
+keeps the FAIL result and cleanup evidence for this probe on a different
+device.
+
+The next check in the matrix uses FreeCADCmd to check Transition
+persistence. The host for the GUI test uses different versions of Python
+and Qt/PySide. Use a host with the exact D-GOV-023 profile. Before you do
+the test, get the applicable authority.
+
+The independent review gave `PASS_WITH_LIMITS`. The reviewer examined
+the test result, the test limits and cleanup. The reviewer also compared
+the copies on a different device with the originals. The review receipt
+has SHA-256
+`4da5d53d292b3804e40733113ddf695c5fb218b675c5000474b751b87d5505d7`.
 
 ### Remaining installed export operations
 
