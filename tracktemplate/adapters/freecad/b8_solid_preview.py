@@ -175,6 +175,25 @@ def build_b8_reference_turnout(input_directory, road, verify_source):
     if not callable(verify_source):
         raise TypeError("B8 construction requires live source verification.")
     _require_reviewed_road(road)
+    return _build_b8_reference_turnout(
+        input_directory, verify_source, road=road,
+    )
+
+
+def build_b8_reference_turnout_for_selected_host(
+    input_directory, verify_source,
+):
+    """Build the reviewed reference for a verified live host.
+
+    The caller must verify that the selected host and its current settings
+    match the reviewed B8 source. The saved guides provide its geometry.
+    """
+    if not callable(verify_source):
+        raise TypeError("B8 construction requires live source verification.")
+    return _build_b8_reference_turnout(input_directory, verify_source)
+
+
+def _build_b8_reference_turnout(input_directory, verify_source, *, road=None):
     verify_source()
     checkpoint, specs, plan = read_b8_reference_inputs(input_directory)
     guides = dict(GUIDE_EDGES)
@@ -193,8 +212,11 @@ def build_b8_reference_turnout(input_directory, road, verify_source):
 
     def prepare_layers():
         original = _checkpoint_shapes(checkpoint, specs, CHECKPOINT_SOLID_COUNT)
-        for (name, _count), kind in zip(GUIDE_EDGES, ("rails", "timbers")):
-            _verify_guide(original[guide_indices[name]], _guide(road[kind]))
+        if road is not None:
+            for (name, _count), kind in zip(GUIDE_EDGES, ("rails", "timbers")):
+                _verify_guide(
+                    original[guide_indices[name]], _guide(road[kind]),
+                )
         solid_layers = _solid_layers(rails, timbers)
         actual_counts = tuple(len(shape.Solids) for shape in solid_layers)
         if actual_counts != (rail_count, timber_count):

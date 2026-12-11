@@ -81,6 +81,76 @@ def validate_selected_transition(document):
     return validate_transition_state(state)
 
 
+def _selected_b8_object(document):
+    """Return one raw selected object from the source document."""
+    import FreeCADGui as gui
+
+    selection = gui.Selection.getSelectionEx("*", 0)
+    if len(selection) != 1:
+        raise ValueError("Select one Normal B8 turnout.")
+    obj = getattr(selection[0], "Object", None)
+    if getattr(obj, "Document", None) is not document:
+        raise ValueError("Select a Normal B8 turnout in the active document.")
+    return obj
+
+
+def can_build_selected_b8_turnout(document):
+    """Check the selected intent without reading guides or building solids."""
+    import FreeCAD as app
+
+    from tracktemplate.adapters.freecad.b8_selected_source import (
+        read_selected_b8_intent,
+    )
+
+    if document is None or app.ActiveDocument is not document:
+        return False
+    try:
+        read_selected_b8_intent(document, _selected_b8_object(document))
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return False
+    return True
+
+
+def build_selected_b8_turnout(document, *, command_enabled):
+    """Build a separate reference model for the selected reviewed B8."""
+    import FreeCAD as app
+    import FreeCADGui as gui
+    from PySide6.QtWidgets import QFileDialog
+
+    from tracktemplate.adapters.freecad.b8_selected_source import (
+        snapshot_b8_source,
+    )
+
+    if (
+        document is None or app.ActiveDocument is not document
+        or not command_enabled()
+    ):
+        raise RuntimeError("Build B8 requires the active document and Workbench.")
+    obj = _selected_b8_object(document)
+    source = snapshot_b8_source(document, obj)
+    folder = QFileDialog.getExistingDirectory(
+        gui.getMainWindow(), "Select the reviewed B8 inputs folder", "",
+    )
+    if not folder:
+        return None
+    if app.ActiveDocument is not document:
+        raise RuntimeError("The active document changed during B8 preparation.")
+
+    def verify_source():
+        # The detached builder makes its new document active before commit.
+        if not command_enabled() or _selected_b8_object(document) is not obj:
+            raise RuntimeError("The B8 selection or Workbench changed.")
+        if snapshot_b8_source(document, obj) != source:
+            raise RuntimeError("The B8 record, host or its settings changed.")
+
+    verify_source()
+    from tracktemplate.adapters.freecad.b8_solid_preview import (
+        build_b8_reference_turnout_for_selected_host,
+    )
+
+    return build_b8_reference_turnout_for_selected_host(folder, verify_source)
+
+
 def activate_transition_editing(
     qualification, document=None, *, follow_gui=False
 ):
