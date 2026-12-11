@@ -642,8 +642,10 @@ profile. The disposition is `environment-or-profile-defect`.
 Compare the host in the evidence with the exact host profile in the
 [compatibility contract](../contracts/phase1-compatibility.json).
 Use the exact D-GOV-023 profile for the headless check.
-Use the [D-P10-002 profile](#phase-10-exit-3-acceptance-panel) as the
-baseline for the Transition diagnostic and the export checks with the installed Addon.
+The Transition diagnostic used the
+[D-P10-002 host profile](#phase-10-exit-3-acceptance-panel).
+Use this host profile as the comparison for the export checks with the
+installed Addon.
 
 Get the applicable authority before each new test. Qualification and
 an owner decision are necessary before general use of the newer profile.
@@ -678,40 +680,52 @@ Keep the findings and the original evidence.
 
 ### Reviewed Edit Transition and Coin result
 
-On 2026-12-11, one local FreeCAD test gave a PASS result for
-`Edit Transition` on protected `main` at
+On 2026-12-11, one local FreeCAD test of `Edit Transition` gave a PASS
+result. The test used protected `main` at
 `f569d0156dc5ce6ad0572917f5d029e0bd37c6fc` after [PR #364](https://github.com/Richard-Gnitnub/tracktemplate/pull/364).
-The test used the pinned [D-P10-002 host](#phase-10-exit-3-acceptance-panel)
-with a private profile for this test. The guard applied a limit of
-4 GiB and a time limit of five minutes.
+The test used the [D-P10-002 host profile](#phase-10-exit-3-acceptance-panel)
+and a private FreeCAD profile for this test only. The memory limit was
+4 GiB. The time limit was five minutes.
 
-The test changed the 420 mm Exit to 360 mm in one transaction. The
-reopened document kept the same Exit identity and length. The test
-checked that the saved file kept the same hash after reopen. Preview
-removal, document close and process cleanup gave PASS results.
+The test changed the length of the Exit from 420 mm to 360 mm. FreeCAD
+kept the edit as one operation for `Undo`. When FreeCAD opened the file
+again, the Exit kept its identity and its length of 360 mm. The hash of
+the file stayed the same. The test gave PASS results for the removal of
+the preview, the document close operation and process cleanup.
 
-The Edit menu was enabled before the live command query, after the
-query and after a GUI refresh. The expected App document, GUI document
-and Workbench were active at each check. The earlier disabled menu
-action did not occur in this test. Its cause is unknown.
+FreeCAD processed the usual GUI events before the first check. The
+`Edit Transition` menu item was available before and after the test
+examined the command state. The item was also available after a GUI
+refresh. The correct App document, GUI document and Workbench were
+active at each check. The earlier menu failure did not occur in this
+test. The cause of the earlier failure is unknown.
 
-When the test opened the editor after reopening the document, the
-Coin ViewProvider rejected two empty strings. Both calls gave
-`unknown-coin-view-mode`. The editor was visible and the Coin preview
-node was active after both calls. The viewport capture was from before
-the reopen. The visible effect after reopen and native pointer selection
-stay unverified. The source of the empty strings is unknown.
+The test opened the file again and opened the editor. When the editor
+opened, `TransitionCoinViewProviderFixture.setDisplayMode` rejected two
+requests with an empty string. Each rejection gave
+`unknown-coin-view-mode`. After the two errors, FreeCAD showed the editor.
+The test found the Coin preview node active. The source of the empty
+strings is unknown.
 
-The independent reviewer verified the result, guard limits, cleanup and
-copies on a separate device. The review receipt has SHA-256
+The test recorded the view before the edit. The result does not show
+the effect of the errors on the view. The test used the FreeCAD Selection
+API and did not select the preview with the mouse.
+
+A different runtime probe used no document. It gave a FAIL result because
+the host profile did not match the qualified host profile. The project
+keeps the FAIL result and cleanup evidence for this probe on a different
+device.
+
+The next check in the matrix uses FreeCADCmd to check Transition
+persistence. The host for the GUI test uses different versions of Python
+and Qt/PySide. Use a host with the exact D-GOV-023 profile. Before you do
+the test, get the applicable authority.
+
+The independent review gave `PASS_WITH_LIMITS`. The reviewer examined
+the test result, the test limits and cleanup. The reviewer also compared
+the copies on a different device with the originals. The review receipt
+has SHA-256
 `4da5d53d292b3804e40733113ddf695c5fb218b675c5000474b751b87d5505d7`.
-The separate document-free preflight again found the general profile
-mismatch. Its failure and cleanup evidence are also on the separate device.
-
-The next distinct check is the headless Transition persistence check in
-the matrix. First, identify a host with the exact D-GOV-023 profile.
-The installed test-only host uses a different Python and Qt/PySide
-version. Get the applicable authority before the headless test.
 
 ### Remaining installed export operations
 
