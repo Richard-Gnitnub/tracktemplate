@@ -673,12 +673,23 @@ the first check. The current Edit command is the same as the tested Edit
 command. Both tests with PASS results found an available action at
 the first check.
 
-The offline review gives no failure class for the original failure.
-The failure stays open. If Richard authorises a diagnostic, use the
-original test sequence. Record the active documents, Workbench and
-command availability before and after one GUI refresh. At each check,
-record the state of the retained action and the state of the action
-from a new search.
+On 2026-12-12, one local test used the original 420 mm Exit and the
+original order of operations. The test used protected `main` at
+`a901856a3cc3fef610bab153c8370fb87d26f215` and the same FreeCAD build as
+the [reviewed Edit test](#reviewed-edit-transition-and-coin-result).
+The memory limit was 4 GiB. The time limit was five minutes.
+
+The retained `Edit Transition` action was available and visible at the
+original check. A new search found the same action. The command and
+the action stayed available before and after one GUI refresh. The
+test stopped before it used the command. The test closed the temporary
+document. The cleanup check gave a PASS result.
+
+The independent review gave `PASS_WITH_LIMITS`. The earlier failure
+did not occur. The cause of that failure is unknown. The failure
+stays open. The project keeps both results on a different device.
+The review receipt has SHA-256
+`10b693cb5aa1eb0200ad44b403802d7c6013aeb3f012227c8479b7fd8932d369`.
 
 The logs for Edit and Create/Edit each give a PASS result and contain
 two `unknown-coin-view-mode` messages. The Coin code rejected the mode
