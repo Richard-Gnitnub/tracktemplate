@@ -673,12 +673,25 @@ the first check. The current Edit command is the same as the tested Edit
 command. Both tests with PASS results found an available action at
 the first check.
 
-The offline review gives no failure class for the original failure.
-The failure stays open. If Richard authorises a diagnostic, use the
-original test sequence. Record the active documents, Workbench and
-command availability before and after one GUI refresh. At each check,
-record the state of the retained action and the state of the action
-from a new search.
+On 2026-12-12, one local test used the same sequence to make a
+420 mm Exit in a new document. The test used protected `main` at
+`a901856a3cc3fef610bab153c8370fb87d26f215`. The test used the same exact
+host profile as the [reviewed Edit test](#reviewed-edit-transition-and-coin-result).
+The memory limit was 4 GiB. The time limit was five minutes.
+
+At the initial check, `isEnabled()` and `isVisible()` gave `True` for
+the `QAction` for `Edit Transition`. The test found the same `QAction`
+again. Before and after one more `gui.updateGui()` operation,
+`isActive()` and `isEnabled()` gave `True`.
+
+The test did not start `Edit Transition`. The test closed the document.
+The cleanup check gave a PASS result.
+
+The independent review gave `PASS_WITH_LIMITS`. The previous error did
+not occur in this test. The cause of the previous FAIL result is unknown.
+The finding stays open. The project keeps copies of the two results on
+the backup device. The review receipt has SHA-256
+`10b693cb5aa1eb0200ad44b403802d7c6013aeb3f012227c8479b7fd8932d369`.
 
 The logs for Edit and Create/Edit each give a PASS result and contain
 two `unknown-coin-view-mode` messages. The Coin code rejected the mode
