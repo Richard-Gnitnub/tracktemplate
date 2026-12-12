@@ -64,14 +64,15 @@ The panel examined protected `main` at
 The merge has the same tree as the [PR #380 commit with a PASS result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49023088351/job/150789127968).
 All 222 standalone checks gave PASS results.
 
-Richard chaired the panel and made the decision. Codex presented the
+Richard was the panel chair. He made the decision. Codex presented the
 evidence. An independent QA reviewer examined the evidence and risks.
+
 The recommendation is **Proceed with bounded conditions**.
-The reviewer reported no dissent. The risk review receipt has SHA-256
+The `dissent` list in the risk review receipt is empty. The receipt has SHA-256
 `67e538db77ce8c5fa12a8ab3e4837858d9dd1e97f0e5178703a9a7c7b66dc95e`.
 
-The panel used the [five validation layers](#exit-10-4-offline-validation-matrix)
-and the [installed XO-001 STL result](#installed-xo-001-stl-export).
+The panel examined the results in the [validation matrix](#exit-10-4-offline-validation-matrix).
+It also examined the [installed XO-001 STL result](#installed-xo-001-stl-export).
 The installed SET-001 and XO-001 tests give a result for each format.
 The performance evidence applies to the measured workloads in
 [D-P9-037](#phase-9b-exit-6-acceptance-panel).
@@ -79,18 +80,18 @@ The performance evidence applies to the measured workloads in
 Richard closed the earlier [Edit menu finding](#edit-transition-and-coin-findings)
 after the test did not show the error. The cause of the original FAIL
 result is unknown. This decision uses that owner disposition. Keep the
-two STL harness failures, the Coin warnings and the host profile mismatch.
-Keep the failure of the LMS STEP reload under [D-P9-018](#lms-chair-record-and-templot-development-panel).
+records of the two STL test failures, the Coin warnings and the host profile mismatch.
+Keep the FAIL result for the LMS STEP reload under [D-P9-018](#lms-chair-record-and-templot-development-panel).
 
 Use the existing control ratings, owners and deadlines for all 24
 [open risks](risks.json).
 
 | Condition | Owner and deadline |
 | --- | --- |
-| Use each test result only for its source, input, host profile, writer and workload. Keep the diagnostics and original FAIL results (PR-01, PR-12, PR-16, PR-17, QA-R03). | Phase 10 integration and QA owners, before further use of the evidence. |
-| Keep the original inputs, backup copies, output publication, recovery and rights controls (PR-07, PR-09, PR-13, PR-21). | Export, recovery and provenance owners, before a claim outside the tested output scope. |
-| Supply and review the improvement evidence under D-P6-008 before beta acceptance. Keep the build, feature scope and documentation requirements (PR-15, PR-19, PR-20, QA-R04, QA-R05). | Richard owns D-P6-008 until he assigns delivery. The applicable risk owners keep their recorded deadlines. |
-| Keep the B15 comparison and rollback routes. Apply the applicable authority for new tests, general host qualification, output clearance, beta, release and legacy retirement. | Richard and the applicable scope owners, before each change or acceptance. |
+| Use each test result only for its tested source, input, host profile, export software and workload. Keep the test limits. Keep the diagnostics and original FAIL results (PR-01, PR-12, PR-16, PR-17, QA-R03). | Phase 10 integration and QA owners, before further use of the evidence. |
+| Keep the original inputs and backup copies. Keep the controls for output publication, recovery and rights (PR-07, PR-09, PR-13, PR-21). | Export, recovery and provenance owners, before a claim outside the tested output scope. |
+| Supply and review the improvement evidence under D-P6-008 before beta acceptance. Keep the build, feature scope and documentation requirements (PR-15, PR-19, PR-20, QA-R04, QA-R05). | Richard is the owner of D-P6-008 until he assigns a new owner. The applicable risk owners keep their recorded deadlines. |
+| Keep the B15 comparison and rollback routes. Get the necessary authority for new tests, general host qualification, output clearance, beta acceptance, release and legacy retirement. | Richard and the applicable scope owners, before each change or acceptance. |
 
 <a id="phase-10-exit-1-acceptance-panel"></a>
 
@@ -672,7 +673,7 @@ limits. See the [Exit 10-4 decision](#phase-10-exit-4-acceptance-panel).
 | Automated | [PR #363 Standalone CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48847661369/job/150204385304) gave PASS results for 216 checks. The merge commit has the same tree as the commit that CI tested. | Use the PASS results for this source. |
 | Headless | [D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07) gives 52 FreeCADCmd PASS results. The tests used FreeCAD 1.1.4 R45039, Python 3.13.15 and Qt/PySide 6.11.2. The frozen tests for Transition state, persistence, the Coin scene and Edit still use the same source. The same applies to the frozen tests for exact geometry, the exact contract and DXF. The [FreeCADCmd test](#freecadcmd-test-of-transition-persistence) gave a PASS result for the current API and Transition persistence. | Use the D-GOV-023 results for the unchanged operations on the same host profile. Use the new PASS result only for this row. |
 | GUI | [D-P10-002](#phase-10-exit-3-acceptance-panel) gives the results for direct installation. It also gives the results for installation and update through the Addon Manager with local Git. See [D-P10-005](#phase-10-exit-1-acceptance-panel) for the live Transition and B8 results. | Use the applicable PASS results. This includes the PASS result for the correction to the Validate menu. See the [reviewed Edit and Coin result](#reviewed-edit-transition-and-coin-result) for the test observations and limits. |
-| Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives evidence for the previous SET-001 and XO-001 routes. The installed SET-001 Addon tests gave PASS results for [DXF](#set-001-dxf-export-in-the-workbench), [STL](#installed-set-001-stl-export), [SVG](#installed-set-001-svg-export) and [STEP](#installed-set-001-step-export). The installed XO-001 tests gave PASS results for [SVG and STEP](#installed-xo-001-svg-and-step-exports), [DXF](#installed-xo-001-dxf-export) and [STL](#installed-xo-001-stl-export). | Use each result only for its test file, host and export software. |
+| Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives evidence for the previous SET-001 and XO-001 routes. Tests on SET-001 through the installed Addon gave PASS results for [DXF](#set-001-dxf-export-in-the-workbench), [STL](#installed-set-001-stl-export), [SVG](#installed-set-001-svg-export) and [STEP](#installed-set-001-step-export). Tests on XO-001 through the installed Addon gave PASS results for [SVG and STEP](#installed-xo-001-svg-and-step-exports), [DXF](#installed-xo-001-dxf-export) and [STL](#installed-xo-001-stl-export). | Use each result only for the input, host profile and export software in its test. |
 | Performance | [D-P9-037](#phase-9b-exit-6-acceptance-panel) gives results for Track 2 cold Edit and for Edit through Validate and DXF. It also gives one reference time for each format on the previous Core Generate route. The source for the measured Track 2 operations stays the same. | Use these results for the same workloads. Before a new test with the installed Addon, define the workload and the comparison. Use the applicable baseline for the comparison. If a new export time is necessary, record the time for each format during its export operation. The previous export times give a baseline. |
 
 The subsequent Phase 10 GUI tests used FreeCAD 1.1.4 R45039, Python
@@ -1009,8 +1010,8 @@ different device. The review receipt has SHA-256
 
 ### Installed XO-001 STL export
 
-On 2026-12-12, one installed Workbench test of XO-001 STL gave a PASS
-result. It used protected `main` at
+On 2026-12-12, one test of XO-001 STL in the installed Workbench gave
+a PASS result. It used protected `main` at
 `8b38d206ed6f17c56b860ecea1f709b57b310301`. It used the saved XO-001
 document from the [SVG and STEP tests](#installed-xo-001-svg-and-step-exports)
 and the same FreeCAD build. The memory limit was 4 GiB. The time limit
@@ -1018,19 +1019,23 @@ was five minutes.
 
 The test selected the complete cutting profile and used the linked solid.
 It recorded one call to the installed `Mesh.export`, with an effective
-export deviation of 0.1 mm. It made one binary STL file with CSV off.
-The file contains 9,320 facets. Its SHA-256 and bounds are the same as
-the retained XO-001 STL reference. The Addon file check, publication
-in one directory operation, and cleanup gave PASS results. The source
-and previous output stayed the same.
+export deviation of 0.1 mm. It wrote one binary STL file. CSV was off.
+The `facets` value for the file is 9,320. Its SHA-256 and bounds are the
+same as the retained XO-001 STL reference.
+
+The checks of the Addon files, publication in one directory operation
+and cleanup gave PASS results. The source and previous output stayed
+the same.
 
 Two earlier tests stopped before the export software wrote a file.
-The first test reached the model tree deadline. The second test
-selected the profile, then rejected the temporary solid label.
-Independent review classified both as `fixture-or-harness-defect`.
-In the test with a PASS result, the temporary solid had the suffix
-`001`. The repaired test check accepted that label. The earlier
-delay at the model tree stays unexplained.
+The first test stopped when the model tree check reached its time limit.
+The cause of this failure is unknown. The second test selected the
+profile. It then rejected the temporary solid before the call to
+`Mesh.export`. Independent review classified both failures as
+`fixture-or-harness-defect`.
+
+In the test with a PASS result, FreeCAD added `001` to the end of the
+temporary solid label. The repaired test accepted the label.
 
 Independent review examined the file, export settings, publication,
 cleanup and backup copies. The review receipt has SHA-256
@@ -1726,7 +1731,7 @@ Then stop. Do not merge. Do not start one more outcome.
 | What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
 | Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. |
-| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. For Exit 10-5, review the feature scope for beta. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. For Exit 10-5, review the feature scope for the beta. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 
