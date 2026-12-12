@@ -5052,7 +5052,7 @@ def validate_phase9_closeout_opening_mutations() -> None:
         ),
         "D-P10-001 exact owner authority or panel route drifted",
     )
-    gate = table_row_containing(evidence, "| 10-4 |")
+    gate = table_row_containing(evidence, "| 10-5 |")
     accepted = replace_once(
         evidence, gate, replace_once(gate, "| Pending |", "| Evidenced |"),
     )
@@ -5177,6 +5177,30 @@ def validate_phase10_exit1_acceptance_mutations() -> None:
         "phase10-exit1/acceptance-route-redirected",
         lambda: progress._validate_phase10_opening(wrong_route, opening),
         "Exit 10-1 acceptance status route drifted",
+    )
+
+
+def validate_phase10_exit4_acceptance_mutations() -> None:
+    """Reject wider authority or reuse beyond the reviewed matrix."""
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    record = next(item for item in register["decisions"] if item["id"] == "D-P10-006")
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    changed_authority = replace_once(
+        evidence, f'> {record["authority"]}', "> Accept the beta release.",
+    )
+    expect_rejected(
+        "phase10-exit4/owner-authority-widened",
+        lambda: progress._validate_dp10_006_acceptance(changed_authority, record),
+        "D-P10-006 exact owner authority or panel route drifted",
+    )
+    panel = progress.direct_section_content(evidence, progress.DP10_006_HEADING)
+    widened = replace_once(
+        evidence, panel, panel + "\nGeneral runtime qualification is accepted.\n",
+    )
+    expect_rejected(
+        "phase10-exit4/runtime-scope-widened",
+        lambda: progress._validate_dp10_006_acceptance(widened, record),
+        "D-P10-006 accepted evidence or bounded conditions drifted",
     )
 
 
@@ -10272,6 +10296,7 @@ def main() -> None:
     validate_phase9_closeout_opening_mutations()
     validate_set001_export_scope_mutations()
     validate_phase10_exit1_acceptance_mutations()
+    validate_phase10_exit4_acceptance_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()
