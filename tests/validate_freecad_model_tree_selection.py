@@ -1,5 +1,6 @@
 """Check the guarded model-tree lookup with deterministic Qt doubles."""
 
+from math import isclose
 from pathlib import Path
 import sys
 from types import SimpleNamespace as NS
@@ -173,7 +174,7 @@ class Clock:
             self.after_wait(self)
 
 
-def lookup(trees, clock, observations):
+def lookup(trees, clock, observations, **options):
     qt_widgets = NS(QTreeWidget=Tree)
     qt_core = NS(Qt=NS(MatchFlag=NS(MatchExactly=0, MatchRecursive=64)))
     qt_test = NS(QTest=NS(qWait=clock.wait))
@@ -183,13 +184,13 @@ def lookup(trees, clock, observations):
         return selection.wait_for_model_tree_row(
             window, qt_core, qt_widgets, qt_test, document_label=DOCUMENT,
             object_name=NAME, object_label=LABEL, parent_names=GROUPS,
-            observations=observations,
+            observations=observations, **options,
         )
 
 
-def expect_failure(trees, clock, observations, reason):
+def expect_failure(trees, clock, observations, reason, **options):
     try:
-        lookup(trees, clock, observations)
+        lookup(trees, clock, observations, **options)
     except RuntimeError as error:
         assert str(error) == (
             "Expected one cutting profile row in the visible model tree; "
@@ -329,6 +330,61 @@ def prove_rejection():
     expect_failure([tree], Clock(late), {}, "lookup timed out")
 
 
+def prove_measured_lookup_budget():
+    cases = (
+        (None, 1001, 1, "lookup timed out"),
+        (5, 1001, 1, None),
+        (5, 4999, 1, "lookup timed out"),
+        (5, 1001, 2, "ambiguous row or document"),
+    )
+    for limit, arrival_ms, count, reason in cases:
+        target = Item(LABEL, NAME)
+        rows = (target,) if count == 1 else (target, Item(LABEL, NAME))
+        root = Item(DOCUMENT)
+        tree = Tree(root)
+
+        def deliver(clock):
+            clock.elapsed_ms = arrival_ms
+            root.add_children(rows)
+
+        clock = Clock(deliver)
+        find_items = tree.findItems
+
+        def scan(*args):
+            clock.elapsed_ms += 2
+            return find_items(*args)
+
+        observed = {}
+        options = {} if limit is None else {"lookup_limit_seconds": limit}
+        with patch.object(tree, "findItems", scan):
+            if reason is None:
+                assert lookup([tree], clock, observed, **options) == (
+                    tree, target, root,
+                )
+            else:
+                expect_failure([tree], clock, observed, reason, **options)
+
+        assert clock.waits == [50]
+        assert observed["sample_count"] == 2
+        assert observed["initial"]["eligible_rows"] == 0
+        assert observed["final"]["eligible_rows"] == count
+        if limit is None:
+            assert "timing" not in observed
+            continue
+
+        timing = observed["timing"]
+        assert timing["lookup_limit_seconds"] == limit
+        first, last = timing["samples"]
+        assert first["start_seconds"] == 0
+        assert last["start_seconds"] == arrival_ms / 1000
+        assert all(isclose(sample["elapsed_seconds"], 0.002)
+                   for sample in (first, last))
+        wait, = timing["waits"]
+        assert wait["requested_ms"] == 50
+        assert wait["start_seconds"] == 0.002
+        assert isclose(wait["elapsed_seconds"], arrival_ms / 1000 - 0.002)
+
+
 def main():
     prove_immediate_identity()
     prove_delayed_identity()
@@ -336,6 +392,7 @@ def main():
     prove_parent_wrapper_lifetime()
     prove_ambiguity()
     prove_rejection()
+    prove_measured_lookup_budget()
     print("PASS guarded FreeCAD model-tree selection lookup")
 
 
