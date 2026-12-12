@@ -918,6 +918,38 @@ these FAIL results, the comparison with Qt only and the diagnostics
 from the tests that passed. The PASS results apply to the tested
 formats, fixture and host profile.
 
+### Installed XO-001 DXF export
+
+One local Workbench test gave a PASS result for XO-001 DXF. The test used
+protected `main` at `15426fa3a414d8426495f68c420982ae7762b13b` after
+[PR #377](https://github.com/Richard-Gnitnub/tracktemplate/pull/377).
+The test used the saved XO-001 document from the
+[SVG and STEP tests](#installed-xo-001-svg-and-step-exports).
+It used the same host profile with a memory limit of 4 GiB and a time
+limit of five minutes.
+
+The test selected the complete cutting profile in the model tree. It
+made one DXF with CSV off. The stock `importDXF.export` function called
+`Import.writeDXFObject` once with version 14. The test recorded the
+effective export options.
+
+The DXF contains 2,331 LINE entities in millimetres. The ordered
+coordinates and bounds have the same values as the retained reference.
+The source and previous output stayed the same. The test gave PASS
+results for confirmation, publication in one directory operation,
+document closure and process cleanup.
+
+The two historical DXFs from
+[PR #174](https://github.com/Richard-Gnitnub/tracktemplate/pull/174)
+have the same SHA-256 after replacement of variable header values
+and temporary object names. The historical record gives no exact
+writer identity, export method or GUI options. The new PASS result applies to the
+installed DXF operation on the tested fixture and host profile.
+
+The independent reviewer verified the writer options, geometry,
+cleanup and copies on a different device. The review receipt has SHA-256
+`f3cfbad7699530b1b11bb7e16dfebf129bed350fddf1da7f5b6adddebc17df87`.
+
 ### Remaining installed export operations
 
 For each SET-001 DXF, STL, SVG or STEP result, use the input and host profile
@@ -937,22 +969,21 @@ and STL operations. The tests in
 used the same saved XO-001 document and the D-GOV-023 profile. Each
 export used one request for all selected formats.
 The [installed SVG and STEP tests](#installed-xo-001-svg-and-step-exports)
-give evidence for the same selection and current publication path.
+and the [DXF test](#installed-xo-001-dxf-export) give evidence for the
+same selection and current publication path.
 
 | Format | Evidence that the project keeps | Missing evidence |
 | --- | --- | --- |
-| XO-001 DXF | The comparison gives the same SHA-256 for both DXF files after it replaces variable header values and temporary object names. The old and current routes use the cutting profile. The installed SET-001 DXF test gives evidence for the export software with a different input. | The historical record does not identify the files for the DXF software, its export method or its GUI configuration. The review did not establish equivalence to the installed operation. |
 | XO-001 STL | The two historical binary STL files have the same SHA-256 and contain 9,320 facets. The old and current routes use the linked solid. The installed SET-001 STL test gives evidence for the export software with a different input. | The historical record does not identify the `Mesh` software files or the options for the export. The review did not establish equivalence to the installed operation. |
 
-Each format needs evidence for the installed operation on the selected
-host. If necessary evidence is unavailable for a format, get Richard's
+The STL operation needs evidence on the selected host. Get Richard's
 authority for one test.
 
 Use the same saved XO-001 document and the same selection in the model
-tree. For DXF, use the cutting profile. For STL, use the linked solid.
-Keep CSV off. Record the export software and its options.
+tree. Use the linked solid. Keep CSV off. Record the export software
+and its options.
 
-Compare the output with the retained file for that format. Examine the
+Compare the output with the retained STL file. Examine the
 confirmation, source state, publication in one directory operation and
 cleanup.
 
