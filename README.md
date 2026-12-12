@@ -3,15 +3,17 @@
 TrackTemplate is an in-development FreeCAD-native Workbench for the parametric
 design, visualisation and production of model railway track templates.
 
-Phase 6 is current at 0/5 accepted exits. The project is not yet an installable,
-production-ready Addon and does not claim project-cleared production output or
-completed macro migration.
+See the [project plan](reference/PROJECT_PLAN.md) for the current phase and
+acceptance status.
+
+Use the [operator guide](reference/OPERATOR_GUIDE.md) for the tested
+development Addon procedures.
 
 ## Repository orientation
 
 - [Product vision](reference/PRODUCT_VISION.md)
 - [Current project status](reference/PROJECT_PLAN.md)
-- [Current Phase 6 evidence](reference/current/PHASE_EVIDENCE.md)
+- [Current phase evidence](reference/current/PHASE_EVIDENCE.md)
 - [Capability matrix](reference/CAPABILITY_MATRIX.md)
 - [Architecture](reference/ARCHITECTURE.md)
 - [Engineering policy](reference/ENGINEERING_POLICY.md)
@@ -33,6 +35,3 @@ dependency-direction, frozen-hash, Markdown-link and project-progress controls.
 FreeCAD host, real-GUI, persistence, exact-output and performance checks remain
 separate evidence layers selected from [VALIDATION.md](reference/VALIDATION.md);
 a green standalone CI run does not imply those checks passed.
-
-Installation and operator guidance will be added with the beta Addon packaging
-work. Until then, this README is a repository map rather than a release guide.
