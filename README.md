@@ -6,8 +6,8 @@ design, visualisation and production of model railway track templates.
 See the [project plan](reference/PROJECT_PLAN.md) for the current phase and
 acceptance status.
 
-Use the [operator guide](reference/OPERATOR_GUIDE.md) for the tested
-development Addon procedures.
+Use the [operator guide](reference/OPERATOR_GUIDE.md) for procedures with
+the development Addon.
 
 ## Repository orientation
 
