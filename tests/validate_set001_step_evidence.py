@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Exercise SET-001 STEP evidence with literal files and inert shape values."""
+
+from hashlib import sha256
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+from check_set001_step_evidence import (  # noqa: E402
+    check_step_file,
+    check_step_shape,
+)
+
+
+_INDIVIDUAL = "Curve_Set_001_Track_Template_Compound.step"
+_COMBINED = "Curve_Set_001_Combined_Solid_Assembly.step"
+_REFERENCE = {
+    "solids": 2,
+    "bounds_mm": [[0, 988.296355], [-66, 922.295255], [0, 1]],
+}
+_FIRST_SOLID = b"#1=MANIFOLD_SOLID_BREP('first',#3);"
+_SECOND_SOLID = b"#2=MANIFOLD_SOLID_BREP('second',#4);"
+_STEP = (
+    b"ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('EXAMPLE'));\nENDSEC;\nDATA;\n"
+    + _FIRST_SOLID + b"\n" + _SECOND_SOLID + b"\n"
+    b"#3=CLOSED_SHELL('',());\n#4=CLOSED_SHELL('',());\n"
+    b"ENDSEC;\nEND-ISO-10303-21;\n"
+)
+
+
+def _inert_shape(*, bounds=None, solids=2, valid=True, empty=False):
+    axes = _REFERENCE["bounds_mm"] if bounds is None else bounds
+    box = SimpleNamespace(**{
+        name: coordinate
+        for names, limits in zip(
+            (("XMin", "XMax"), ("YMin", "YMax"), ("ZMin", "ZMax")), axes,
+            strict=True,
+        )
+        for name, coordinate in zip(names, limits, strict=True)
+    })
+    return SimpleNamespace(
+        isNull=lambda: empty, isValid=lambda: valid,
+        Solids=[object() for _ in range(solids)], BoundBox=box,
+    )
+
+
+class CheckStepEvidence(unittest.TestCase):
+    """Keep output inspection independent from the native writer and reader."""
+
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.folder = Path(scratch.name)
+
+    def _inspect(self, payload, name=_INDIVIDUAL):
+        path = self.folder / name
+        path.write_bytes(payload)
+        return check_step_file(path)
+
+    def test_both_filenames_and_content_identity(self):
+        for name in (_INDIVIDUAL, _COMBINED):
+            with self.subTest(name=name):
+                self.assertEqual(self._inspect(_STEP, name), {
+                    "bytes": len(_STEP),
+                    "sha256": sha256(_STEP).hexdigest(),
+                    "solid_entities": 2,
+                })
+        self.assertFalse(
+            {"FreeCAD", "Part", "Mesh", "PySide6", "tracktemplate"}
+            & sys.modules.keys()
+        )
+
+    def test_exact_regular_files(self):
+        target = self.folder / "different.step"
+        target.write_bytes(_STEP)
+        with self.assertRaisesRegex(ValueError, "regular SET-001 STEP file"):
+            check_step_file(target)
+        linked = self.folder / _INDIVIDUAL
+        linked.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, "regular SET-001 STEP file"):
+            check_step_file(linked)
+
+    def test_incomplete_envelope_or_record(self):
+        for payload, diagnostic in (
+            (b"arbitrary bytes", "Part 21 envelope"),
+            (_STEP.replace(b"END-ISO-10303-21;", b""), "Part 21 envelope"),
+            (_STEP + b"unexpected data", "Part 21 envelope"),
+            (_STEP.replace(b"DATA;", b""), "HEADER and DATA"),
+            (_STEP.replace(b"ENDSEC;\nDATA;", b"DATA;"), "HEADER and DATA"),
+            (_STEP.replace(b"FILE_SCHEMA", b"OTHER_HEADER"), "HEADER and DATA"),
+            (_STEP.replace(b"#3=CLOSED_SHELL", b"CLOSED_SHELL"), "record"),
+            (_STEP.replace(b"'first'", b"'broken"), "unfinished"),
+            (_STEP.replace(b"DATA;", b"DATA; /* unfinished"), "unfinished"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    self._inspect(payload)
+
+    def test_only_actual_solid_declarations(self):
+        fake = (
+            b"#2=PRODUCT('''; #9=MANIFOLD_SOLID_BREP('',#4);',());"
+            b" /* #8=MANIFOLD_SOLID_BREP('',#5); */"
+        )
+        self.assertEqual(
+            self._inspect(_STEP.replace(b"DATA;", b"DATA;" + fake.replace(
+                b"#2=PRODUCT", b"#5=PRODUCT",
+            )))["solid_entities"],
+            2,
+        )
+        for data in (
+            _STEP.replace(_SECOND_SOLID, fake),
+            _STEP.replace(_SECOND_SOLID, b"#2=MANIFOLD_SOLID_BREP();"),
+            _STEP.replace(_SECOND_SOLID, b""),
+            _STEP.replace(_SECOND_SOLID, _SECOND_SOLID + _SECOND_SOLID),
+            _STEP.replace(
+                _SECOND_SOLID,
+                _SECOND_SOLID + b"#5=MANIFOLD_SOLID_BREP('',#4);",
+            ),
+        ):
+            with self.subTest():
+                with self.assertRaisesRegex(ValueError, "solid"):
+                    self._inspect(data)
+
+    def test_readback_shape_and_tolerance(self):
+        self.assertEqual(check_step_shape(_inert_shape(), _REFERENCE),
+                         _REFERENCE)
+        within_tolerance = [[-0.05, 988.346355], [-66, 922.295255], [0, 1]]
+        result = check_step_shape(_inert_shape(bounds=within_tolerance),
+                                  _REFERENCE)
+        self.assertEqual(result["bounds_mm"], within_tolerance)
+        outside_tolerance = [[-0.05000001, 988.296355],
+                             [-66, 922.295255], [0, 1]]
+        with self.assertRaisesRegex(ValueError, "bounds differ"):
+            check_step_shape(_inert_shape(bounds=outside_tolerance), _REFERENCE)
+
+    def test_invalid_readback_and_reference(self):
+        for shape, diagnostic in (
+            (_inert_shape(empty=True), "empty or invalid"),
+            (_inert_shape(valid=False), "empty or invalid"),
+            (_inert_shape(solids=1), "contain two solids"),
+            (_inert_shape(bounds=[[0, 0], [0, 2], [0, 1]]), "nonempty"),
+            (_inert_shape(bounds=[[0, float("nan")], [0, 2], [0, 1]]), "finite"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    check_step_shape(shape, _REFERENCE)
+        with self.assertRaisesRegex(ValueError, "three STEP bounding axes"):
+            check_step_shape(_inert_shape(), {"solids": 2, "bounds_mm": []})
+        with self.assertRaisesRegex(ValueError, "reference must describe two"):
+            check_step_shape(_inert_shape(), {**_REFERENCE, "solids": 2.0})
+
+
+if __name__ == "__main__":
+    unittest.main()
