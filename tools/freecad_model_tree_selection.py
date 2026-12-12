@@ -71,21 +71,45 @@ def _reveal_parent_path(tree, parent, names, observations):
 
 def wait_for_model_tree_row(window, qt_core, qt_widgets, qt_test, *,
                             document_label, object_name, object_label,
-                            parent_names, observations):
+                            parent_names, observations,
+                            lookup_limit_seconds=None):
     """Return the tree, visible row and its document root without selecting.
 
     Keep the document-root wrapper alive while using the row. PySide links
     descendant wrappers to their parents while inspecting the ancestry.
+    An explicit limit records sample and wait times in seconds from the
+    start of the lookup.
     """
-    deadline = monotonic() + _LOOKUP_LIMIT_SECONDS
+    timing = None
+    limit = _LOOKUP_LIMIT_SECONDS
+    if lookup_limit_seconds is not None:
+        try:
+            limit = float(lookup_limit_seconds)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError("Expected a finite positive lookup limit") from error
+        if not 0 < limit < float("inf"):
+            raise ValueError("Expected a finite positive lookup limit")
+        timing = {"lookup_limit_seconds": limit, "samples": [], "waits": []}
+        observations["timing"] = timing
+
+    started = monotonic()
+    deadline = started + limit
     flags = qt_core.Qt.MatchFlag
     match = flags.MatchExactly | flags.MatchRecursive
     observations.update(sample_count=0, expanded_depths=[])
     while True:
-        roots, candidates, counts = _sample(
-            window, qt_widgets.QTreeWidget, match, document_label,
-            object_name, object_label,
-        )
+        sample_started = monotonic() if timing is not None else None
+        try:
+            roots, candidates, counts = _sample(
+                window, qt_widgets.QTreeWidget, match, document_label,
+                object_name, object_label,
+            )
+        finally:
+            if timing is not None:
+                timing["samples"].append({
+                    "start_seconds": sample_started - started,
+                    "elapsed_seconds": monotonic() - sample_started,
+                })
         if observations["sample_count"] == 0:
             observations["initial"] = counts
         observations["final"] = counts
@@ -100,7 +124,17 @@ def wait_for_model_tree_row(window, qt_core, qt_widgets, qt_test, *,
             (tree, root), = roots
             _reveal_parent_path(tree, root, parent_names, observations)
 
-        remaining_ms = int((deadline - monotonic()) * 1000)
-        if remaining_ms <= 0:
+        remaining = deadline - monotonic()
+        wait_ms = int(min(_POLL_INTERVAL_MS / 1000, remaining) * 1000)
+        if wait_ms <= 0:
             raise RuntimeError(f"{_ROW_ERROR}; lookup timed out")
-        qt_test.QTest.qWait(min(_POLL_INTERVAL_MS, remaining_ms))
+        wait_started = monotonic() if timing is not None else None
+        try:
+            qt_test.QTest.qWait(wait_ms)
+        finally:
+            if timing is not None:
+                timing["waits"].append({
+                    "start_seconds": wait_started - started,
+                    "elapsed_seconds": monotonic() - wait_started,
+                    "requested_ms": wait_ms,
+                })
