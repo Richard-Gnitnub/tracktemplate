@@ -845,25 +845,32 @@ The PASS result applies to the tested SVG operation and host profile.
 ### Installed SET-001 STEP export
 
 One Workbench test gave a PASS result for STEP with the installed Addon from
-commit `61ed1aa8a1ad42236102e7ec663be1d95a65b000`. The test used the same
-copied SET-001 input as the DXF, STL and SVG tests. The project owner
-authorised one test on the pinned FreeCAD 1.1.4 R45039 build. The memory
+commit `61ed1aa8a1ad42236102e7ec663be1d95a65b000`. The test used a
+copy of the SET-001 input file from the DXF, STL and SVG tests. The test
+used FreeCAD 1.1.4 R45039. The project owner gave approval for one test
+on this host profile. The memory
 limit was 4 GiB. The time limit was five minutes.
 
-The test selected STEP with CSV off and used the command once. The command
-used `Part.export` to write `Curve_Set_001_Track_Template_Compound.step`
-and `Curve_Set_001_Combined_Solid_Assembly.step`. The test read both files
-with `Part.Shape().read()`. Each readback gave a valid shape with two
-solids. Each bound matched its reference value within 0.05 mm.
+The test selected STEP with the CSV option off. The test used the command
+once. The command used the FreeCAD function `Part.export` to write
+`Curve_Set_001_Track_Template_Compound.step` and
+`Curve_Set_001_Combined_Solid_Assembly.step`.
 
-The two STEP files and the dependency manifest became available in one
-directory operation that prevented replacement. The manifest contained the
+The test read both files with `Part.Shape().read()`. The `isValid()` check
+gave a PASS result for each shape. Each shape contained two solids. For
+each axis, the minimum and maximum coordinates were less than 0.05 mm
+from their reference values.
+
+The command made the two STEP files and the dependency manifest available
+in one directory operation. The operation prevented replacement of an
+existing directory. The manifest contained the
 correct SHA-256 for each STEP file. The copy of the input file and the
 previous output stayed the same. The test left no open documents. The guard
 gave a PASS result for process cleanup.
 
-The independent reviewer checked the STEP files, readback, bounds,
-manifest, directory operation and cleanup. The reviewer compared the
+The independent reviewer examined both STEP files and the results of the
+shape and coordinate checks. The reviewer checked the manifest, directory
+operation and cleanup. The reviewer compared the
 evidence with its copies on a different device. The independent review
 receipt has SHA-256
 `dbf3608e5d111b80c007076afb7913aac15222e2605125ee8541bde9bf4803a6`.
@@ -873,7 +880,7 @@ The PASS result applies to the tested STEP operation and host profile.
 
 For each SET-001 DXF, STL, SVG or STEP result, use the input and host profile
 from that test. Use the software that wrote the output. The four tests used
-the same input file. The SHA-256 of this file is
+copies of the same input file. The SHA-256 of this file is
 `82b896b3084c80dd5601acc66a81e33d0b14ec8a85c78487c17645659efb270b`.
 
 The subsequent change uses the same format dialog and the same check
