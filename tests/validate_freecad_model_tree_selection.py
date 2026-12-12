@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace as NS
 from unittest.mock import patch
+from weakref import WeakValueDictionary
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,6 +95,67 @@ class Tree:
         item.deferred = ()
 
 
+class BorrowedItem:
+    """Model wrapper ownership separately from the native tree rows."""
+
+    def __init__(self, tree, row):
+        self.tree = tree
+        self.row = row
+        self.valid = True
+        self.children = set()
+
+    def _require_valid(self):
+        if not self.valid:
+            raise RuntimeError("Borrowed item wrapper was invalidated")
+
+    def text(self, column):
+        self._require_valid()
+        return self.row.text(column)
+
+    def isHidden(self):
+        self._require_valid()
+        return self.row.isHidden()
+
+    def parent(self):
+        self._require_valid()
+        if self.row.owner is None:
+            return None
+        parent = self.tree.wrap(self.row.owner)
+        parent.children.add(self)
+        return parent
+
+    def _invalidate(self):
+        self.valid = False
+        self._invalidate_children()
+
+    def _invalidate_children(self):
+        for child in self.children:
+            child._invalidate()
+
+    def __del__(self):
+        self._invalidate_children()
+
+
+class BorrowedItemTree(Tree):
+    def __init__(self, *roots):
+        super().__init__(*roots)
+        self.wrappers = WeakValueDictionary()
+
+    def wrap(self, row):
+        wrapper = self.wrappers.get(row)
+        if wrapper is None or not wrapper.valid:
+            wrapper = BorrowedItem(self, row)
+            self.wrappers[row] = wrapper
+        return wrapper
+
+    def topLevelItem(self, index):
+        return self.wrap(super().topLevelItem(index))
+
+    def findItems(self, name, flags, column):
+        return [self.wrap(row) for row in
+                super().findItems(name, flags, column)]
+
+
 class Clock:
     def __init__(self, after_wait=None):
         self.elapsed_ms = 0
@@ -143,7 +205,7 @@ def prove_immediate_identity():
     tree = Tree(root, Item("Other document", children=(Item(LABEL, NAME),)))
     clock = Clock()
     observed = {}
-    assert lookup([tree], clock, observed) == (tree, target)
+    assert lookup([tree], clock, observed) == (tree, target, root)
     assert clock.waits == tree.expansions == []
     assert observed["sample_count"] == 1
     assert observed["initial"] == observed["final"] == {
@@ -163,7 +225,7 @@ def prove_delayed_identity():
 
     observed = {}
     clock = Clock(publish)
-    assert lookup([tree], clock, observed) == (tree, target)
+    assert lookup([tree], clock, observed) == (tree, target, root)
     assert clock.waits == [50, 50]
     assert observed["initial"]["eligible_rows"] == 0
     assert observed["final"]["eligible_rows"] == 1
@@ -181,11 +243,31 @@ def prove_lazy_groups():
     root = Item(DOCUMENT, expanded=False, deferred=(branch, unrelated))
     tree = Tree(root)
     observed = {}
-    assert lookup([tree], Clock(), observed) == (tree, target)
+    assert lookup([tree], Clock(), observed) == (tree, target, root)
     assert tree.expansions == [root, *parents]
     assert observed["expanded_depths"] == [0, 1, 2, 3]
     assert observed["initial"]["eligible_rows"] == 0
     assert observed["final"]["eligible_rows"] == 1
+
+
+def prove_parent_wrapper_lifetime():
+    target = Item(LABEL, NAME)
+    group = Item("Host integration", GROUPS[-1], children=(target,))
+    root = Item(DOCUMENT, children=(group,))
+    tree = BorrowedItemTree(root)
+    clock = Clock()
+
+    # Keeping only the former pair drops the parent wrapper chain.
+    old_tree, old_row = lookup([tree], clock, {})[:2]
+    assert old_tree is tree and not old_row.valid
+    assert tree.roots[0].child(0).child(0) is target
+
+    selected_tree, row, document_root = lookup([tree], clock, {})
+    assert selected_tree is tree and row is not old_row
+    assert document_root is tree.topLevelItem(0)
+    assert row.text(2) == NAME
+    assert row.parent().parent() is document_root
+    assert clock.waits == []
 
 
 def prove_ambiguity():
@@ -251,6 +333,7 @@ def main():
     prove_immediate_identity()
     prove_delayed_identity()
     prove_lazy_groups()
+    prove_parent_wrapper_lifetime()
     prove_ambiguity()
     prove_rejection()
     print("PASS guarded FreeCAD model-tree selection lookup")

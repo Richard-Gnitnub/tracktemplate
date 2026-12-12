@@ -39,7 +39,7 @@ def _sample(window, widget_type, match, document_label, name, label):
             root = _visible_root(row)
             if (row.text(0) == label and row.text(2) == name
                     and any(root is doc for doc in document_rows)):
-                candidates.append((tree, row))
+                candidates.append((tree, row, root))
 
     counts = {
         "trees": len(trees),
@@ -72,7 +72,11 @@ def _reveal_parent_path(tree, parent, names, observations):
 def wait_for_model_tree_row(window, qt_core, qt_widgets, qt_test, *,
                             document_label, object_name, object_label,
                             parent_names, observations):
-    """Find one visible row and record the lookup without selecting it."""
+    """Return the tree, visible row and its document root without selecting.
+
+    Keep the document-root wrapper alive while using the row. PySide links
+    descendant wrappers to their parents while inspecting the ancestry.
+    """
     deadline = monotonic() + _LOOKUP_LIMIT_SECONDS
     flags = qt_core.Qt.MatchFlag
     match = flags.MatchExactly | flags.MatchRecursive
