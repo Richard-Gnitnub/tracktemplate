@@ -631,7 +631,7 @@ stays Pending.
 | Automated | [PR #363 Standalone CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/48847661369/job/150204385304) gave PASS results for 216 checks. The merge commit has the same tree as the commit that CI tested. | Use the PASS results for this source. |
 | Headless | [D-GOV-023](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#d-gov-023-exact-freecad-114-host-qualification--2026-10-07) gives 52 FreeCADCmd PASS results. The tests used FreeCAD 1.1.4 R45039, Python 3.13.15 and Qt/PySide 6.11.2. The frozen tests for Transition state, persistence, the Coin scene and Edit still use the same source. The same applies to the frozen tests for exact geometry, the exact contract and DXF. The [FreeCADCmd test](#freecadcmd-test-of-transition-persistence) gave a PASS result for the current API and Transition persistence. | Use the D-GOV-023 results for the unchanged operations on the same host profile. Use the new PASS result only for this row. |
 | GUI | [D-P10-002](#phase-10-exit-3-acceptance-panel) gives the results for direct installation. It also gives the results for installation and update through the Addon Manager with local Git. See [D-P10-005](#phase-10-exit-1-acceptance-panel) for the live Transition and B8 results. | Use the applicable PASS results. This includes the PASS result for the correction to the Validate menu. See the [reviewed Edit and Coin result](#reviewed-edit-transition-and-coin-result) for the test observations and limits. |
-| Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives evidence for each file format and for parity on the previous SET-001 and XO-001 routes. [SET-001 DXF](#set-001-dxf-export-in-the-workbench) and [SET-001 STL](#installed-set-001-stl-export) gave PASS results with the installed Addon. [XO-001 Selected Export](#xo-001-selected-export-in-the-workbench) has independent evidence from standalone Python. | Use the file results within the limits for the input and writer. Do the checks below for the changed operations with the installed Addon. |
+| Export | [D-P9-039](#phase-9b-exit-1-acceptance-panel) gives evidence for each file format and for parity on the previous SET-001 and XO-001 routes. The Workbench tests gave PASS results for [SET-001 DXF](#set-001-dxf-export-in-the-workbench), [SET-001 STL](#installed-set-001-stl-export) and [SET-001 SVG](#installed-set-001-svg-export) with the installed Addon. [XO-001 Selected Export](#xo-001-selected-export-in-the-workbench) has independent evidence from standalone Python. | Use the file results within the limits for the input and writer. Do the checks below for the changed operations with the installed Addon. |
 | Performance | [D-P9-037](#phase-9b-exit-6-acceptance-panel) gives results for Track 2 cold Edit and for Edit through Validate and DXF. It also gives one reference time for each format on the previous Core Generate route. The source for the measured Track 2 operations stays the same. | Use these results for the same workloads. Before a new test with the installed Addon, define the workload and the comparison. Use the applicable baseline for the comparison. If a new export time is necessary, record the time for each format during its export operation. The previous export times give a baseline. |
 
 The subsequent Phase 10 GUI tests used FreeCAD 1.1.4 R45039, Python
@@ -809,10 +809,43 @@ their review receipts.
 
 The PASS result applies to the tested STL operation and host profile.
 
+### Installed SET-001 SVG export
+
+One Workbench test gave a PASS result for SVG with the installed Addon from
+commit `9954b8ac4608f9837388957453904b09d91278ec`. The test used a
+copy of the SET-001 input file from the DXF and STL tests. The test used
+FreeCAD 1.1.4 R45039. The project owner gave approval for one test on
+this host profile.
+The memory limit was 4 GiB. The time limit was five minutes.
+
+The test selected SVG with CSV off. The test used the command once. The
+command used the FreeCAD function `importSVG.export` to write five SVG files.
+Two files were `Curve_Set_001_Combined_Cutting_Profiles.svg` and
+`Curve_Set_001_Combined_Engraving.svg`.
+
+In each file, 1 unit in the `viewBox` was equal to 1 mm. The first two
+`viewBox` values were 0. The difference between each dimension and its
+reference value was less than 0.05 mm.
+
+The command made the five SVG files and the dependency manifest available
+in one directory operation. The operation prevented replacement of an
+existing directory. The manifest contained the correct SHA-256 for each
+SVG file.
+
+The copy of the input file and the previous output stayed the same. The
+test left no open documents. The guard gave a PASS result for process cleanup.
+
+The independent reviewer checked the dimensions, manifest, directory
+operation and cleanup. The reviewer compared the evidence with its copies
+on a different device.
+The independent review receipt has SHA-256
+`75c05ac3350b42c8554557559a17531edd74d6dbe469544381b2d0514b7b3b86`.
+The PASS result applies to the tested SVG operation and host profile.
+
 ### Remaining installed export operations
 
-For each SET-001 DXF or STL result, use the tested input, host profile and
-writer. The two tests used the same input file. The SHA-256 of this file is
+For each SET-001 DXF, STL or SVG result, use the input and host profile
+from that test. Use the software that wrote the output. The three tests used the same input file. The SHA-256 of this file is
 `82b896b3084c80dd5601acc66a81e33d0b14ec8a85c78487c17645659efb270b`.
 
 The subsequent change uses the same format dialog and the same check
@@ -822,13 +855,12 @@ Use the shared dialog in these operations. Use one format for each operation.
 
 | Workbench command and format | Observation |
 | --- | --- |
-| SET-001 SVG | Make sure that the output contains the five SVG files, with the combined files. Examine the page dimensions and the dependency manifest. Make sure that the complete output set becomes available. Examine the cleanup result. |
 | SET-001 STEP | Make sure that the output contains the single solid file and the combined solid file. Examine the dependency manifest. Make sure that the complete output set becomes available. Examine the cleanup result. |
 | XO-001 SVG | Select `XO-001 Integrated Cutting Profile` in the model tree. Examine the file for the cutting profile and the optional CSV file. Examine the confirmation and the source state. Make sure that the complete output set becomes available. Examine the cleanup result. |
 | XO-001 STEP | Use the same selection. Do not select the CSV option. Examine the file for the linked solid. Examine the confirmation and the source state. Make sure that the complete output set becomes available. Examine the cleanup result. |
 
-The four operations use the two remaining SET-001 writers and the two
-XO-001 record types. Use the XO-001 input from the review with SHA-256
+One operation uses the software that writes the SET-001 STEP files.
+The other two operations use the two XO-001 record types. Use the XO-001 input from the review with SHA-256
 `151c2f7d96cce74b5c3dad30d48e360075e87be5246e0928175d0d1ca280a061`.
 [PR #174](https://github.com/Richard-Gnitnub/tracktemplate/pull/174)
 gives the comparison of the payloads from the D-GOV-023 profile.
