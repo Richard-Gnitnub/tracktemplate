@@ -609,7 +609,7 @@ def validate_documentation_profile(
             'accepts Exit 9B-3 for the turnout software in the test conditions',
             'If work on the software shows that a check is necessary for a new condition, add a test',
             'Keep the record of the remaining checks under [D-P9-019]',
-            'For Exit 10-5, review the feature scope for beta',
+            'For Exit 10-5, review the feature scope for the beta',
             'Preserve the LMS model and its evidence with a FAIL result',
             'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
             'The B8 assembly and the checks on B and C',

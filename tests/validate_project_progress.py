@@ -1399,7 +1399,7 @@ def _validate_owner_view(plan: str) -> None:
         'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
         'The B8 assembly and the checks on B and C',
         'Keep the C10 baseline and the TO-001 and XO-001 regression tests',
-        'For Exit 10-5, review the feature scope for beta',
+        'For Exit 10-5, review the feature scope for the beta',
     ):
         _require(
             fragment in owner_view,
@@ -1411,7 +1411,7 @@ def _validate_owner_view(plan: str) -> None:
         'bea766dd9230d6f0dd04ec84cbd1c54d0257ffd9854a99affbd40d2d77166acd',
         '71030a1fdbdbc15423fa655c1c354faa3406debc84d376a611e73b98c2ccb688',
         '136a7ac1d3bb9ae17536147d713a4ffecca63dc3d770ddb604fd0338af165e83',
-        '38652bd7300a75a24317cd4a2e17951ca6cd6d38d03f396d0b52f7b7f0256851',
+        '28a84dbbb40d21b930494f3960545cfc2b3b44a3130dc13f0b78298d96d24a8c',
     )
     for row, digest in zip(rows, expected_row_digests):
         _require(
@@ -8482,7 +8482,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (29, 'D-P10-003', 'bdec8414faa4462c19dd45abe316b7f5857175455c6559e2b37675c1afe936f5'),
         (30, 'D-P10-004', '78ff8615b6905f6154aa4e5be90e08de3d8e028d62f02b7e13c4362dc342d497'),
         (31, 'D-P10-005', '474bf6466258489a667a7f0af3b95b7587a99227edd2f895e052d0ca8c407f07'),
-        (32, 'D-P10-006', 'cdf1d82759c21c90bd6f2aae7e1ad1748162f01695bfaed6426b5e3e90d705e2'),
+        (32, 'D-P10-006', '54563a9462dd1e8e2a7ab60bbf07c175b552bbec86b6557e9675157d0ec63638'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8780,7 +8780,7 @@ def _validate_dp10_006_acceptance(evidence: str, record: dict) -> None:
     )
     _require(
         hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
-        == "a1bc84afc129fd0b946e0be643695634ca67553bda011ccef4b775a7c99e706d",
+        == "1a7a710f7bd6d806c4dc87109098f4fcecd3a90f334ef3562253a9a9d266e14b",
         "D-P10-006 accepted evidence or bounded conditions drifted",
     )
 
