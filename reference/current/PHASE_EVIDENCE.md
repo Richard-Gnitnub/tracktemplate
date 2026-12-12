@@ -660,23 +660,34 @@ stopped because FreeCAD called `appendMenu` before it set `__Workbench__`.
 This was an `implementation-defect`. After the tested correction,
 FreeCAD registered the menu when it activated the Workbench.
 
-The next test found the menu item. The test read the menu action
-immediately after it prepared the source. The test reported `RuntimeError: Edit Transition is disabled`
-before it used the command. The result does not show the live command
-state or the menu state after the first check.
+The next test found the menu action before it created the document.
+After it created the document and called `gui.updateGui()`, it checked
+the same action. The test reported `RuntimeError: Edit Transition is disabled`
+before it used the command. The result gives no data for the active
+document and Workbench or for command availability. It gives no data
+from a second search for the menu action.
 
 The test with a PASS result read the live command state before it read
 the menu action. The command and the menu action were both available at
 the first check. The current Edit command is the same as the tested Edit
-command. The previous failure stays unclassified. The evidence does not
-show whether the cause was the live command state or a menu refresh condition.
+command. Both tests with PASS results found an available action at
+the first check.
+
+The offline review gives no failure class for the original failure.
+The failure stays open. If Richard authorises a diagnostic, use the
+original test sequence. Record the active documents, Workbench and
+command availability before and after one GUI refresh. At each check,
+record the state of the retained action and the state of the action
+from a new search.
 
 The logs for Edit and Create/Edit each give a PASS result and contain
 two `unknown-coin-view-mode` messages. The Coin code rejected the mode
 that it received. The logs do not give the mode value or the operation
-in progress when the code rejected the mode. Edit, Save, opening the
-document again and cleanup gave PASS results. The effect on the visible
-preview is unknown.
+in progress when the code rejected the mode. The effect on the
+visible preview is unknown.
+
+The edit and the save gave PASS results. The check to open the document
+again and the cleanup check also gave PASS results.
 
 Keep the findings and the original evidence.
 
@@ -876,6 +887,37 @@ receipt has SHA-256
 `dbf3608e5d111b80c007076afb7913aac15222e2605125ee8541bde9bf4803a6`.
 The PASS result applies to the tested STEP operation and host profile.
 
+### Installed XO-001 SVG and STEP exports
+
+Two local tests used the same saved XO-001 document. Its SHA-256 is
+`151c2f7d96cce74b5c3dad30d48e360075e87be5246e0928175d0d1ca280a061`.
+Each test used the [Edit test host profile](#reviewed-edit-transition-and-coin-result).
+Each test had a memory limit of 4 GiB and a time limit of five minutes.
+
+| Format | Tested source | Reviewed result |
+| --- | --- | --- |
+| SVG | `099ed60fee78e414e29bd290f97ce47a95e08b45` | PASS. The test made one SVG with five closed cutting paths at 1:1 scale and a CSV inventory. The inventory identifies the cutting profile and records `Skipped` for the solid. |
+| STEP | `2459d40f1934069afa5010b7e8e3d64957d628fc` | PASS. The test made one STEP file for the linked solid with CSV off. FreeCAD read three valid solids from the file. The measured bounds were within ±0.05 mm of the bounds from the source and the reference. |
+
+Each test used a left mouse button event to select the complete cutting
+profile in the model tree. The reviewers examined the confirmation and
+the publication of the files in one directory operation. They also
+examined process cleanup. The source and previous output stayed the
+same. The reviewers compared the results with copies on a different
+device.
+The independent review receipts have these SHA-256 values.
+
+- SVG `b06a5b631b4c84c802ab8106255c7b3265b2821c64939e841fbc0c37fbd6bc8b`
+- STEP `34cffef5f1463a44add96e025ddc9e85046d515d11d9a14d4998476c7a1f5621`
+
+Two earlier SVG tests stopped before export. The first test did not
+find the row in the model tree. The second test stopped when the model
+tree item became unavailable during the selection check. Independent
+review classified both failures as `fixture-or-harness-defect`. Keep
+these FAIL results, the comparison with Qt only and the diagnostics
+from the tests that passed. The PASS results apply to the tested
+formats, fixture and host profile.
+
 ### Remaining installed export operations
 
 For each SET-001 DXF, STL, SVG or STEP result, use the input and host profile
@@ -884,31 +926,38 @@ copies of the same input file. The SHA-256 of this file is
 `82b896b3084c80dd5601acc66a81e33d0b14ec8a85c78487c17645659efb270b`.
 
 The subsequent change uses the same format dialog and the same check
-for the availability of the writer. The serializer, export plan,
-dependency manifest and output publication keep their tested behaviour.
+for the availability of the export software. The serializer, export
+plan, dependency manifest and output publication keep their tested
+behaviour.
 Use the shared dialog in these operations. Use one format for each operation.
 
-| Workbench command and format | Observation |
-| --- | --- |
-| XO-001 SVG | Select `XO-001 Integrated Cutting Profile` in the model tree. Examine the file for the cutting profile and the optional CSV file. Examine the confirmation and the source state. Make sure that the complete output set becomes available. Examine the cleanup result. |
-| XO-001 STEP | Use the same selection. Do not select the CSV option. Examine the file for the linked solid. Examine the confirmation and the source state. Make sure that the complete output set becomes available. Examine the cleanup result. |
-
-The two operations use the two XO-001 record types. Use the XO-001 input
-from the review with SHA-256
-`151c2f7d96cce74b5c3dad30d48e360075e87be5246e0928175d0d1ca280a061`.
+The offline review examined the available evidence for the XO-001 DXF
+and STL operations. The tests in
 [PR #174](https://github.com/Richard-Gnitnub/tracktemplate/pull/174)
-gives the comparison of the payloads from the D-GOV-023 profile.
-The receipt does not give the identities or settings of the exporter files.
+used the same saved XO-001 document and the D-GOV-023 profile. Each
+export used one request for all selected formats.
+The [installed SVG and STEP tests](#installed-xo-001-svg-and-step-exports)
+give evidence for the same selection and current publication path.
 
-For each of XO-001 DXF and STL, an independent review can compare the
-evidence with the operation on the selected host. Compare the input,
-record state, writer, backend, export options, file data and code for
-output publication. If the review cannot show that these are the same,
-do the applicable operation. For DXF, use the cutting profile.
-For STL, use the linked solid.
+| Format | Evidence that the project keeps | Missing evidence |
+| --- | --- | --- |
+| XO-001 DXF | The comparison gives the same SHA-256 for both DXF files after it replaces variable header values and temporary object names. The old and current routes use the cutting profile. The installed SET-001 DXF test gives evidence for the export software with a different input. | The historical record does not identify the files for the DXF software, its export method or its GUI configuration. The review did not establish equivalence to the installed operation. |
+| XO-001 STL | The two historical binary STL files have the same SHA-256 and contain 9,320 facets. The old and current routes use the linked solid. The installed SET-001 STL test gives evidence for the export software with a different input. | The historical record does not identify the `Mesh` software files or the options for the export. The review did not establish equivalence to the installed operation. |
 
-If the SET-001 DXF host or writer changes, do a check of that result
-before you use it again.
+Each format needs evidence for the installed operation on the selected
+host. If necessary evidence is unavailable for a format, get Richard's
+authority for one test.
+
+Use the same saved XO-001 document and the same selection in the model
+tree. For DXF, use the cutting profile. For STL, use the linked solid.
+Keep CSV off. Record the export software and its options.
+
+Compare the output with the retained file for that format. Examine the
+confirmation, source state, publication in one directory operation and
+cleanup.
+
+If the SET-001 DXF host or export software changes, do a check of that
+result before you use it again.
 
 Select the supported host before you start FreeCAD. Before the test,
 follow the [execution-location policy](../VALIDATION.md#validation-execution-location).
