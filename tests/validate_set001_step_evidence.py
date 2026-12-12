@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise SET-001 STEP evidence with literal files and inert shape values."""
+"""Exercise SET-001 and XO-001 STEP evidence with literals and inert shapes."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -13,8 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from check_set001_step_evidence import (  # noqa: E402
+    XO001_STEP_BASENAME,
     check_step_file,
     check_step_shape,
+    check_xo001_step_files,
+    check_xo001_step_shape,
 )
 
 
@@ -32,6 +35,12 @@ _STEP = (
     b"#3=CLOSED_SHELL('',());\n#4=CLOSED_SHELL('',());\n"
     b"ENDSEC;\nEND-ISO-10303-21;\n"
 )
+_THIRD_SOLID = b"#5=MANIFOLD_SOLID_BREP('third',#6);\n#6=CLOSED_SHELL('',());\n"
+_XO_STEP = _STEP.replace(b"#3=CLOSED_SHELL", _THIRD_SOLID + b"#3=CLOSED_SHELL")
+_XO_REFERENCE = {
+    "solids": 3,
+    "bounds_mm": [[0, 988.296323], [-66, 922.295255], [0, 1]],
+}
 
 
 def _inert_shape(*, bounds=None, solids=2, valid=True, empty=False):
@@ -154,6 +163,79 @@ class CheckStepEvidence(unittest.TestCase):
             check_step_shape(_inert_shape(), {"solids": 2, "bounds_mm": []})
         with self.assertRaisesRegex(ValueError, "reference must describe two"):
             check_step_shape(_inert_shape(), {**_REFERENCE, "solids": 2.0})
+
+    def test_xo001_one_exact_step_and_no_csv(self):
+        self.assertEqual(XO001_STEP_BASENAME,
+                         "Straight_Integrated_managed_crossover_Set_001_"
+                         "Integrated_Crossover_Template_01.step")
+        with self.assertRaisesRegex(ValueError, "one XO-001 STEP file"):
+            check_xo001_step_files(self.folder)
+        path = self.folder / XO001_STEP_BASENAME
+        path.write_bytes(_XO_STEP)
+        self.assertEqual(check_xo001_step_files(self.folder), {
+            "bytes": len(_XO_STEP),
+            "sha256": sha256(_XO_STEP).hexdigest(),
+            "solid_entities": 3,
+        })
+        (self.folder / "unexpected_manifest.csv").write_text("unexpected\n")
+        with self.assertRaisesRegex(ValueError, "one XO-001 STEP file"):
+            check_xo001_step_files(self.folder)
+
+    def test_xo001_only_accepts_regular_step_with_three_declarations(self):
+        folder = self.folder / "publication"
+        folder.mkdir()
+        path = folder / XO001_STEP_BASENAME
+        target = self.folder / "target.step"
+        target.write_bytes(_XO_STEP)
+        path.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, "regular XO-001 STEP file"):
+            check_xo001_step_files(folder)
+        path.unlink()
+        for data, diagnostic in (
+            (_STEP, "three XO-001 STEP solid declarations"),
+            (_XO_STEP.replace(b"END-ISO-10303-21;", b""), "Part 21 envelope"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                path.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    check_xo001_step_files(folder)
+
+    def test_xo001_readback_matches_retained_and_linked_bounds(self):
+        source_bounds = _XO_REFERENCE["bounds_mm"]
+        source = _inert_shape(bounds=source_bounds, solids=3)
+        tolerance_bounds = [[-0.05, 988.296323], *source_bounds[1:]]
+        readback = _inert_shape(bounds=tolerance_bounds, solids=3)
+        self.assertEqual(check_xo001_step_shape(readback, source, _XO_REFERENCE), {
+            "source": _XO_REFERENCE,
+            "readback": {"solids": 3, "bounds_mm": tolerance_bounds},
+        })
+        outside = [[-0.05000001, 988.296323], *source_bounds[1:]]
+        with self.assertRaisesRegex(ValueError, "readback bounds differ"):
+            check_xo001_step_shape(
+                _inert_shape(bounds=outside, solids=3), source, _XO_REFERENCE,
+            )
+        opposite = [[0.05, 988.296323], *source_bounds[1:]]
+        with self.assertRaisesRegex(ValueError, "against the linked solid"):
+            check_xo001_step_shape(
+                readback, _inert_shape(bounds=opposite, solids=3), _XO_REFERENCE,
+            )
+
+    def test_xo001_rejects_invalid_source_readback_and_reference(self):
+        source_bounds = _XO_REFERENCE["bounds_mm"]
+        shape = _inert_shape(bounds=source_bounds, solids=3)
+        shifted = _inert_shape(bounds=[[0, 989], *source_bounds[1:]], solids=3)
+        for readback, source, diagnostic in (
+            (shape, _inert_shape(empty=True), "source shape is empty or invalid"),
+            (_inert_shape(valid=False), shape, "readback shape is empty or invalid"),
+            (shape, _inert_shape(), "source must contain three solids"),
+            (_inert_shape(solids=0), shape, "readback must contain three solids"),
+            (shape, shifted, "source bounds differ"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    check_xo001_step_shape(readback, source, _XO_REFERENCE)
+        with self.assertRaisesRegex(ValueError, "reference must describe three"):
+            check_xo001_step_shape(shape, shape, {**_XO_REFERENCE, "solids": 3.0})
 
 
 if __name__ == "__main__":

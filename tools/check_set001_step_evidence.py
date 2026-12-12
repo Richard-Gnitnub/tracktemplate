@@ -1,4 +1,4 @@
-"""Check STEP containers and readback evidence for the two SET-001 files."""
+"""Check STEP containers and readback evidence for SET-001 and XO-001."""
 
 from collections.abc import Mapping
 from decimal import Decimal
@@ -12,7 +12,12 @@ STEP_FILES = frozenset({
     "Curve_Set_001_Combined_Solid_Assembly.step",
     "Curve_Set_001_Track_Template_Compound.step",
 })
+XO001_STEP_BASENAME = (
+    "Straight_Integrated_managed_crossover_Set_001_"
+    "Integrated_Crossover_Template_01.step"
+)
 _EXPECTED_SOLIDS = 2
+_XO001_SOLIDS = 3
 _REFERENCE_TOLERANCE_MM = Decimal("0.05")
 _TEXT = re.compile(rb"/\*.*?\*/|'(?:[^']|'')*'", re.DOTALL)
 _ENTITY = re.compile(rb"#([0-9]+)\s*=\s*(.+)", re.DOTALL)
@@ -26,6 +31,29 @@ def check_step_file(path):
     path = Path(path)
     if path.name not in STEP_FILES or path.is_symlink() or not path.is_file():
         raise ValueError("Expected a regular SET-001 STEP file")
+    evidence = _step_file_evidence(path)
+    if evidence["solid_entities"] != _EXPECTED_SOLIDS:
+        raise ValueError("Expected two STEP solid declarations")
+    return evidence
+
+
+def check_xo001_step_files(directory):
+    """Check the one regular STEP file in a publication with CSV disabled."""
+    directory = Path(directory)
+    if (directory.is_symlink() or not directory.is_dir()
+            or {entry.name for entry in directory.iterdir()}
+            != {XO001_STEP_BASENAME}):
+        raise ValueError("Expected one XO-001 STEP file and no other output")
+    path = directory / XO001_STEP_BASENAME
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular XO-001 STEP file")
+    evidence = _step_file_evidence(path)
+    if evidence["solid_entities"] != _XO001_SOLIDS:
+        raise ValueError("Expected three XO-001 STEP solid declarations")
+    return evidence
+
+
+def _step_file_evidence(path):
     content = path.read_bytes()
     # Remove text and comments before looking for section or entity names.
     # An entity name inside a header string is not a solid declaration.
@@ -58,8 +86,6 @@ def check_step_file(path):
             if entity_id in solid_ids:
                 raise ValueError("The STEP DATA section repeats a solid record")
             solid_ids.add(entity_id)
-    if len(solid_ids) != _EXPECTED_SOLIDS:
-        raise ValueError("Expected two STEP solid declarations")
     return {
         "bytes": len(content), "sha256": sha256(content).hexdigest(),
         "solid_entities": len(solid_ids),
@@ -79,6 +105,26 @@ def _decimal_bounds(bounds):
     return result
 
 
+def _shape_bounds(shape):
+    box = shape.BoundBox
+    return [
+        [float(box.XMin), float(box.XMax)],
+        [float(box.YMin), float(box.YMax)],
+        [float(box.ZMin), float(box.ZMax)],
+    ]
+
+
+def _check_bounds(actual_bounds, reference, subject):
+    for actual_axis, expected_axis in zip(
+        _decimal_bounds(actual_bounds), reference, strict=True,
+    ):
+        if any(
+            abs(actual - target) > _REFERENCE_TOLERANCE_MM
+            for actual, target in zip(actual_axis, expected_axis, strict=True)
+        ):
+            raise ValueError(f"{subject} bounds differ from the reference")
+
+
 def check_step_shape(shape, expected):
     """Check valid two-solid readback and its bounds in millimetres."""
     if (not isinstance(expected, Mapping)
@@ -91,18 +137,32 @@ def check_step_shape(shape, expected):
     solids = len(shape.Solids)
     if solids != _EXPECTED_SOLIDS:
         raise ValueError("The STEP readback must contain two solids")
-    box = shape.BoundBox
-    bounds = [
-        [float(box.XMin), float(box.XMax)],
-        [float(box.YMin), float(box.YMax)],
-        [float(box.ZMin), float(box.ZMax)],
-    ]
-    for actual_axis, expected_axis in zip(
-        _decimal_bounds(bounds), reference, strict=True,
-    ):
-        if any(
-            abs(actual - target) > _REFERENCE_TOLERANCE_MM
-            for actual, target in zip(actual_axis, expected_axis, strict=True)
-        ):
-            raise ValueError("STEP readback bounds differ from the reference")
+    bounds = _shape_bounds(shape)
+    _check_bounds(bounds, reference, "STEP readback")
     return {"solids": solids, "bounds_mm": bounds}
+
+
+def check_xo001_step_shape(readback, source, expected):
+    """Compare the linked solid and STEP readback to the retained reference."""
+    if (not isinstance(expected, Mapping)
+            or type(expected.get("solids")) is not int
+            or expected["solids"] != _XO001_SOLIDS):
+        raise ValueError("The XO-001 STEP reference must describe three solids")
+    reference = _decimal_bounds(expected.get("bounds_mm"))
+    evidence = {}
+    for role, shape in (("source", source), ("readback", readback)):
+        subject = f"XO-001 STEP {role}"
+        if shape.isNull() or not shape.isValid():
+            raise ValueError(f"The {subject} shape is empty or invalid")
+        solids = len(shape.Solids)
+        if solids != _XO001_SOLIDS:
+            raise ValueError(f"The {subject} must contain three solids")
+        bounds = _shape_bounds(shape)
+        _check_bounds(bounds, reference, subject)
+        evidence[role] = {"solids": solids, "bounds_mm": bounds}
+    _check_bounds(
+        evidence["readback"]["bounds_mm"],
+        _decimal_bounds(evidence["source"]["bounds_mm"]),
+        "XO-001 STEP readback against the linked solid",
+    )
+    return evidence
