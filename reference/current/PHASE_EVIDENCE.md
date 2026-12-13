@@ -399,6 +399,41 @@ The review receipt has SHA-256
 `93ee861fa68396bab4ba87607ee51652cf4bb9f87e6647aea047f3c198c45851`.
 The [acceptance panel](#phase-10-exit-3-acceptance-panel) used this result.
 
+<a id="phase-10-private-addon-first-start"></a>
+
+## Private provisional Addon first start
+
+One local FreeCAD start on 2026-12-13 gave a PASS result for the
+[documented direct installation and first start](../OPERATOR_GUIDE.md#first-start).
+The test used a private profile, a 4 GiB memory limit and a 5 min time
+limit. The host had the same Flatpak app and platform commits and runtime
+versions as the [D-P10-002 installation tests](#phase-10-exit-3-acceptance-panel).
+
+The private Addon used source commit
+`d30d2569e945c64646ee6f3dfd9d97bf28cd8ff7` from protected source
+`953d33ce368a8be4a273eb15c70e6970361c1922`. The embedded compatibility
+contract had one additional profile for this test. The other 157 files had
+the same data as the protected source. The installed manifest SHA-256 was
+`6109fd3f469db01c809812251cb1cea5327ce9d6a95e431349118f4521bacf5f`.
+
+The Workbench selector activated **TrackTemplate (Development)** once.
+The normal startup used the embedded profile. The installed
+**TrackTemplate** menu contained the **Edit Transition** command.
+FreeCAD opened and closed one copy of the saved 360 mm Exit. Its identity,
+state hash and saved length agreed with the input. The fixture and the
+desktop profile had the same data before and after the test. The guard
+confirmed process cleanup.
+
+The independent review verified all 20 result files on a separate device.
+The review receipt SHA-256 is
+`fa6fd81f1faa2d885cd1f0eb04477f8bf3ded3777c59bad123644e26683b808e`.
+The result archive SHA-256 is
+`417a49fa61c1590752454d9003e4f32e6b71c9d51a4244e649169facc048d77e`.
+The retained diagnostics include a GTK module message and a Qt session
+message. Use this result only for this private package, direct first start
+and exact host. Host admission needs a separate decision. Exit 10-5 stays
+Pending.
+
 ## Create Transition in the Workbench
 
 `Create Transition` calculates one Entry or Exit transition from the input
