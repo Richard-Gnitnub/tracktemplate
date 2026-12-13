@@ -7,7 +7,9 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 
@@ -24,6 +26,8 @@ def _write_validator(path, marker_name, exit_code, output_statement):
             (
                 "import pathlib",
                 "import sys",
+                "import time",
+                "time.sleep(0.02)",
                 output_statement,
                 f"pathlib.Path({marker_name!r}).write_text(",
                 "    'ran\\n', encoding='utf-8'",
@@ -33,6 +37,159 @@ def _write_validator(path, marker_name, exit_code, output_statement):
             )
         ),
         encoding="utf-8",
+    )
+
+
+def _git(root, *arguments):
+    environment = {
+        name: value for name, value in os.environ.items() if not name.startswith("GIT_")
+    }
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "-c",
+            f"core.hooksPath={os.devnull}",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=TrackTemplate Test",
+            "-c",
+            "user.email=test@example.invalid",
+            *arguments,
+        ],
+        check=True,
+        capture_output=True,
+        env=environment,
+        text=True,
+    ).stdout.strip()
+
+
+def _stage(root, path, content):
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    _git(root, "add", "--", path)
+
+
+def _impact(root, event, event_data, checkout):
+    event_path = root / ".git" / "test-event.json"
+    event_path.write_text(json.dumps(event_data), encoding="utf-8")
+    return runner.build_change_impact(
+        root,
+        {
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_EVENT_PATH": str(event_path),
+            "GITHUB_SHA": checkout,
+        },
+    )
+
+
+def _assert_full_review(impact, commands, changed_paths):
+    if (
+        impact["mode"] != "report_only"
+        or impact["status"] != "full_review"
+        or impact["workbench_commands"] != commands
+        or impact["changed_paths"] != changed_paths
+        or not impact["reason"]
+    ):
+        raise AssertionError(f"Uncertain impact did not recommend full review: {impact}")
+
+
+def _validate_change_impact(root):
+    commands = [
+        "Create Transition",
+        "Edit Transition",
+        "Validate Transition",
+        "Create B8 Turnout",
+        "Build B8 Reference Turnout",
+        "Core Generate SET-001",
+        "Selected Export XO-001",
+    ]
+    root.mkdir()
+    _git(root, "init", "--initial-branch=main")
+    _stage(root, "README.md", "Original documentation\n")
+    _git(root, "commit", "-m", "Initial fixture tree")
+    initial = _git(root, "rev-parse", "HEAD")
+    _stage(root, "README.md", "Updated documentation\n")
+    _git(root, "commit", "-m", "Documentation change")
+    base = _git(root, "rev-parse", "HEAD")
+    docs = _impact(root, "push", {"before": initial, "after": base}, base)
+    if (
+        docs["mode"] != "report_only"
+        or docs["status"] != "mapped"
+        or docs["base_commit"] != initial
+        or docs["checkout_commit"] != base
+        or docs["checkout_tree"] != _git(root, "rev-parse", "HEAD^{tree}")
+        or docs["changed_paths"] != ["README.md"]
+        or docs["workbench_commands"]
+    ):
+        raise AssertionError(f"Docs-only push impact is incorrect: {docs}")
+
+    _git(root, "switch", "-c", "topic", initial)
+    transition = "tracktemplate/ui/transition_parameter_editor.py"
+    _stage(root, transition, "# Sole change in the topic tree\n")
+    _git(root, "commit", "-m", "Transition change")
+    topic = _git(root, "rev-parse", "HEAD")
+    _git(root, "switch", "main")
+    _git(root, "merge", "--no-ff", "--no-commit", "topic")
+    b8 = "tracktemplate/adapters/freecad/b8_selected_source.py"
+    _stage(root, b8, "# Additional change in the tested merge tree\n")
+    _git(root, "commit", "-m", "Combine with tested merge content")
+    merge = _git(root, "rev-parse", "HEAD")
+    pr_event = {"pull_request": {"base": {"sha": base}, "head": {"sha": topic}}}
+    pr = _impact(root, "pull_request", pr_event, merge)
+    if (
+        pr["status"] != "mapped"
+        or pr["base_commit"] != base
+        or pr["checkout_commit"] != merge
+        or pr["checkout_tree"] != _git(root, "rev-parse", "HEAD^{tree}")
+        or pr["changed_paths"] != sorted((b8, transition))
+        or pr["workbench_commands"] != commands[:5]
+    ):
+        raise AssertionError(f"PR impact did not use the tested merge tree: {pr}")
+
+    previous = merge
+    for path, expected_commands in (
+        ("tracktemplate/adapters/freecad/set001_source.py", commands[5:6]),
+        ("tracktemplate/adapters/freecad/xo001_source.py", commands[6:]),
+        ("tracktemplate/ui/export_format.py", commands[5:]),
+        ("tracktemplate/freecad_composition.py", commands),
+    ):
+        _stage(root, path, "# Workflow input changed\n")
+        _git(root, "commit", "-m", "Workflow change")
+        checkout = _git(root, "rev-parse", "HEAD")
+        impact = _impact(root, "push", {"before": previous, "after": checkout}, checkout)
+        if (
+            impact["changed_paths"] != [path]
+            or impact["workbench_commands"] != expected_commands
+        ):
+            raise AssertionError(f"Incorrect workflow impact for {path}: {impact}")
+        previous = checkout
+
+    _stage(root, "unclassified.py", "# Unclassified change\n")
+    _git(root, "commit", "-m", "Unknown change")
+    unknown = _git(root, "rev-parse", "HEAD")
+    _assert_full_review(
+        _impact(root, "push", {"before": previous, "after": unknown}, unknown),
+        commands,
+        ["unclassified.py"],
+    )
+    for impact in (
+        _impact(root, "push", {"before": base, "after": merge}, unknown),
+        _impact(root, "push", {"before": "HEAD~1", "after": unknown}, unknown),
+        _impact(root, "pull_request", {"pull_request": []}, unknown),
+        runner.build_change_impact(root, {}),
+    ):
+        _assert_full_review(impact, commands, None)
+    (root / "untracked.txt").write_text("Unverified input\n", encoding="utf-8")
+    _assert_full_review(
+        _impact(root, "push", {"before": previous, "after": unknown}, unknown),
+        commands,
+        None,
     )
 
 
@@ -124,6 +281,8 @@ def validate():
         for result in (failure, success):
             if result["command"][0] != sys.executable:
                 raise AssertionError("retained validator command is incorrect")
+            if type(result["elapsed_ms"]) is not int or result["elapsed_ms"] <= 0:
+                raise AssertionError("retained validator elapsed time is invalid")
             log_path = fixture_root / result["log"]
             raw_output = log_path.read_bytes()
             if result["output_bytes"] != len(raw_output):
@@ -167,6 +326,9 @@ def validate():
         manifest = json.loads((fixture_root / manifest_path).read_text())
         if manifest["summary"] != expected or manifest["results"] != results:
             raise AssertionError("retained manifest does not index the full run")
+        impact = manifest["change_impact"]
+        if impact["mode"] != "report_only" or impact["status"] != "full_review":
+            raise AssertionError("retained manifest did not report missing Git context")
 
         try:
             runner.run_validators(
@@ -180,6 +342,8 @@ def validate():
             pass
         else:
             raise AssertionError("runner accepted the repository root as a log")
+
+        _validate_change_impact(fixture_root / "git-impact")
 
     print("Standalone validation runner contract passed")
 
