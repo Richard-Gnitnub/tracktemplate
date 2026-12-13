@@ -310,11 +310,11 @@ def _create_entry(work, sealed):
     stage._write_new(profile / "user.cfg", USER_CONFIG.encode())
     stage._write_new(profile / "system.cfg", SYSTEM_CONFIG.encode())
     macro = work / "private/check-xo001-svg.FCMacro"
+    # The checkout would shadow the installed Addon on FreeCAD's search path.
     stage._write_new(macro, (
         "import runpy\nimport sys\n"
         "from pathlib import Path\n"
         "sys.dont_write_bytecode = True\n"
-        f"sys.path.insert(0, {str(ROOT)!r})\n"
         f"runpy.run_path({str(ENTRY)!r})['start'](Path({str(sealed)!r}))\n"
     ).encode())
     return macro

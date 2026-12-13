@@ -6,6 +6,7 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import signal
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from tempfile import TemporaryDirectory
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import hosted_xo001_svg_gui as entry
 
@@ -221,6 +222,23 @@ class HostedXo001Controls(unittest.TestCase):
             ):
                 with self.subTest(changes=changes), self.assertRaises(ValueError):
                     hosted._host(dict(environ, **changes))
+
+    def test_native_macro_preserves_addon_import_order(self):
+        sealed = self.root / "stage"
+        (sealed / "profile").mkdir(parents=True)
+        (self.root / "private").mkdir()
+        addon = sealed / staging.ADDON_ROOT
+        search_path = [str(addon), *sys.path]
+        start = Mock()
+        macro = hosted._create_entry(self.root, sealed)
+
+        with (patch.object(sys, "path", search_path.copy()),
+              patch("runpy.run_path", return_value={"start": start}) as load):
+            run_path(str(macro))
+            self.assertEqual(sys.path, search_path)
+
+        load.assert_called_once_with(str(hosted.ENTRY))
+        start.assert_called_once_with(sealed)
 
     def test_native_entry_verifies_bytes_and_claims_once(self):
         fixture = self.root / "input.FCStd"
