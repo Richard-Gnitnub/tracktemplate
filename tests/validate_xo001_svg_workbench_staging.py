@@ -33,9 +33,9 @@ def identity(data):
     return {"bytes": len(data), "sha256": sha256(data).hexdigest()}
 
 
-def expect_rejection(destination, inputs, error_type):
+def expect_rejection(destination, inputs, error_type, *, operation=staging.stage):
     try:
-        staging.stage(ROOT, destination, **inputs)
+        operation(ROOT, destination, **inputs)
     except error_type:
         return
     raise AssertionError(f"Unexpectedly staged {destination.name}")
@@ -83,10 +83,74 @@ def verify_packet(destination, record, fixture, reference, stock, installed_mani
         assert not (destination / name).exists(), name
 
 
+def verify_rebind(root, staged, record):
+    transfer = root / "transfer"
+    rebound = root / "rebound"
+    rejected = root / "rebind-rejected"
+    names = ("input.FCStd", (ADDON / CONTRACT).as_posix(), "stage-manifest.json")
+    inputs = {name: (staged / name).read_bytes() for name in names}
+    for name, payload in inputs.items():
+        target = transfer / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+    manifest = transfer / "stage-manifest.json"
+    assert b"private_note" not in inputs[manifest.name]
+    digest = sha256(inputs[manifest.name]).hexdigest()
+
+    assert staging.rebind(ROOT, rebound, transfer=transfer,
+                          stage_manifest_sha256=digest) == record
+    assert all((transfer / name).read_bytes() == payload for name, payload in inputs.items())
+    assert {path.relative_to(rebound) for path in rebound.rglob("*")} == {
+        path.relative_to(staged) for path in staged.rglob("*")
+    }
+    for expected in staged.rglob("*"):
+        actual = rebound / expected.relative_to(staged)
+        assert not actual.is_symlink()
+        if expected.is_file():
+            assert actual.read_bytes() == expected.read_bytes()
+        else:
+            assert actual.is_dir()
+
+    def reject(expected_digest=digest):
+        expect_rejection(
+            rejected, {"transfer": transfer, "stage_manifest_sha256": expected_digest},
+            ValueError, operation=staging.rebind,
+        )
+        assert not rejected.exists()
+
+    reject("0" * 64)
+    extra = transfer / "raw-reference.json"
+    extra.write_bytes(b"Raw reference must stay local.\n")
+    reject()
+    extra.unlink()
+    for name in names[:2]:
+        target = transfer / name
+        original = inputs[name]
+        target.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+        reject()
+        target.write_bytes(original)
+    fixture = transfer / "input.FCStd"
+    fixture.unlink()
+    fixture.symlink_to(staged / fixture.name)
+    reject()
+    fixture.unlink()
+    fixture.write_bytes(inputs[fixture.name])
+    for change in (
+        {"xo_svg_reference": {"closed_paths": 5, "svg_size_mm": [101.25, 103.5]}},
+        {"execution_authorised": True},
+    ):
+        altered = (json.dumps({**record, **change}, indent=2, sort_keys=True) + "\n").encode()
+        manifest.write_bytes(altered)
+        reject(sha256(altered).hexdigest())
+
+
 def validate():
     fixture = b"Literal fixture for the offline check.\n"
     reference = {"closed_paths": 5, "svg_size_mm": [101.25, 102.5]}
-    reference_bytes = json.dumps({"xo_svg_reference": reference}).encode()
+    reference_bytes = json.dumps({
+        "xo_svg_reference": reference,
+        "private_note": "Raw reference must stay local.",
+    }).encode()
     contract = b'{"test_only":true}\n'
     payloads = {"fixture": fixture, "reference": reference_bytes, "test_contract": contract}
 
@@ -110,10 +174,14 @@ def validate():
             REFERENCE_IDENTITY=identity(reference_bytes),
             TEST_CONTRACT_IDENTITY=identity(contract),
             INSTALLED_MANIFEST_SHA256=sha256(installed).hexdigest(),
+            SVG_REFERENCE_SHA256=sha256(
+                (json.dumps(reference, indent=2, sort_keys=True) + "\n").encode()
+            ).hexdigest(),
         ):
             destination = root / "staged"
             record = staging.stage(ROOT, destination, **inputs)
             verify_packet(destination, record, fixture, reference, stock, installed, contract)
+            verify_rebind(root, destination, record)
             expect_rejection(destination, inputs, FileExistsError)
             assert (destination / "input.FCStd").read_bytes() == fixture
 
