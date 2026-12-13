@@ -72,8 +72,8 @@ class EvidenceTests(unittest.TestCase):
         raw = initial_receipt()
         self.assertEqual(evidence.project(raw), raw)
 
-    def test_exit_length_tolerance_includes_both_bounds(self):
-        for length in (359.99, 360.01):
+    def test_exit_length_uses_retained_tolerance_on_both_sides(self):
+        for length in (359.999999995, 360.000000005):
             with self.subTest(length=length):
                 raw = observed_receipt()
                 raw["after"]["transition_length_mm"] = length
@@ -109,8 +109,10 @@ class EvidenceTests(unittest.TestCase):
         for section, key, value in (
             ("after", "revised_signature", evidence.OLD_SIGNATURE),
             ("after", "revised_red_pixels", True),
-            ("after", "transition_length_mm", 360.011),
+            ("after", "transition_length_mm", 359.99999998),
+            ("after", "transition_length_mm", 360.00000002),
             ("after", "transition_length_mm", float("nan")),
+            ("after", "transition_length_mm", 10**1000),
             ("before", "crop", [1250, 100, 640, 480]),
             ("before", "revised_center", [1024, 102]),
             ("after", "revised_swaps", 3),

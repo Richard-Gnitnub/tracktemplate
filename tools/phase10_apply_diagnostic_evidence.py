@@ -1,9 +1,11 @@
 """Project one Apply observation into the approved metadata-only receipt."""
 
+from tracktemplate.domain.alignment import GEOMETRY_TOLERANCE
+
+
 SCOPE = "D-P10-008"
 EXIT_ID = "SET-001/curve-track/2/transition/exit"
-EXIT_LENGTH_MM = 360.0
-EXIT_OBSERVATION_TOLERANCE_MM = 0.01
+EXIT_LENGTH_MM = 360
 OLD_SIGNATURE = "sha256:33a6440534108f193780fab7ea21e93411ebb18172306a4f1b5ec278c6ac7ced"
 REVISED_SIGNATURE = "sha256:39f375f499e3c280a500cb184ec41d0cbaf67f1a8cefaa4307a4e0a88ffc7eb3"
 INCOMPLETE = frozenset({
@@ -41,11 +43,9 @@ SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 960
 
 
 def exit_length_matches(length_mm):
-    """Check the nominal Exit length for the diagnostic observation."""
+    """Use the retained geometry tolerance for the diagnostic Exit length."""
     return type(length_mm) in (int, float) and (
-        EXIT_LENGTH_MM - EXIT_OBSERVATION_TOLERANCE_MM
-        <= length_mm
-        <= EXIT_LENGTH_MM + EXIT_OBSERVATION_TOLERANCE_MM
+        abs(length_mm - EXIT_LENGTH_MM) <= GEOMETRY_TOLERANCE
     )
 
 

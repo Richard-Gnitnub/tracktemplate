@@ -228,7 +228,7 @@ class ScreenWitnessTests(TestCase):
 
     def test_revised_length_outside_observation_tolerance_blocks_screen_read(self):
         fixture = Fixture()
-        fixture.new.analysis.transition_length_mm = 360.011
+        fixture.new.analysis.transition_length_mm = 360.00000002
         witness = fixture.build()
         fixture.revise(witness)
         with self.assertRaisesRegex(WitnessUnavailable, "revised-state-unconfirmed"):
