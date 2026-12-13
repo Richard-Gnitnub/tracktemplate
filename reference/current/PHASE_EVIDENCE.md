@@ -50,6 +50,64 @@ The five criteria below are from the
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Evidenced — owner-accepted 2026-12-12 under [D-P10-006](#phase-10-exit-4-acceptance-panel) |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
 
+<a id="phase-10-dp6-edit-diagnostic-host-panel"></a>
+
+## D-P10-008 Host for the Apply-to-visible-update diagnostic
+
+On 2026-12-13, Richard gave authority to prepare this diagnostic for the
+specified FreeCAD 1.1.4 host profile. Get a new owner decision before you
+start FreeCAD for this diagnostic.
+
+> I approve the pinned FreeCAD 1.1.4 build for the D-P6-008 Apply-to-visible-update diagnostic only. Record the Level 3 decision, reuse PR #50 and get independent review. No FreeCAD run yet.
+
+Richard was the panel chair. Richard made the decision. Codex gave the
+evidence from protected `main` commit
+`05ee4b6259f61331205eff874f45b32a201440f3`.
+The independent reviewer was `/root/dp6_scope_review`. The reviewer
+examined the evidence and risks.
+The recommendation is **Proceed with bounded conditions**. The panel
+agrees. The risk review receipt has SHA-256
+`c73319abe21fb38651dd2ac1571b013ef7c49ba87b4fa7cca1beb6447ac0d494`.
+
+Use Flatpak FreeCAD `1.1.4 R45039` on x86_64, with CPython `3.13.16`,
+Qt and PySide `6.11.3`, OpenCASCADE `7.8.1`, and SIM Coin `4.0.10`.
+The FreeCAD source commit is `4fd3bf320d9566a27e60069fc8387448aaa3a094`.
+The app commit is
+`b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811`.
+The KDE Platform 6.11 commit is
+`2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d`.
+The panel used the [first-start evidence](#phase-10-private-addon-first-start).
+The panel compared the installed commit IDs with the IDs in the evidence.
+
+Use the [PR #50 workload](../benchmarks/2026-08-16-phase6-freecad-1.1.3-transition-pipeline-performance.md).
+Change the selected Exit from 420 mm to 360 mm. Keep the Entry at 300 mm.
+Keep the full Edit, Validate and Export journey. Keep the warm reuse checks.
+Keep the two calls that process GUI events. Keep the checks for state,
+Undo and preview. Keep the checks for exact geometry, DXF, manifest
+and cleanup.
+
+Measure the time from the click on Apply until you can see the new
+preview for the Exit. Record the time for the input events. Record the
+time for the changes to the state and preview. Record the time for the
+GUI events after Apply.
+
+Show that the preview on the screen is correct for the new Exit state.
+If you cannot show this, record an `INCOMPLETE` result. Record the
+instrumentation overhead. Record the unattributed remainder.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Freeze the test entry, source, inputs, host profile and evidence rules. Get a new owner decision under the [execution policy](../VALIDATION.md#validation-execution-location). | Richard and the Phase 10 integration owner, before a run. |
+| Keep the full journey. Keep the PR #50 checks. Get an independent review of the diagnostic result (PR-15, QA-R03, QA-R04). | Performance and QA owners, before using a result. |
+| Use the specified host profile for this diagnostic only (PR-20). Keep the [performance evidence host rules](../PERFORMANCE_SOP.md#phase-6-performance-host-boundary). | Richard and the Phase 10 integration owner, for this decision. |
+
+Keep the risk states and control effectiveness. Keep the results and
+stopped directions in the [Phase 6 record](../history/phase-closeouts/PHASE6_CLOSEOUT.md#d-gov-011-completed-materiality-prerequisite).
+Use the applicable decisions for host admission, performance comparisons
+and product changes. Use the applicable decisions for budgets and release.
+D-P6-008 stays Deferred — unmet.
+Phase 10 stays Open at 4/5. Exit 10-5 stays Pending.
+
 <a id="phase-10-beta-feature-freeze-panel"></a>
 
 ## D-P10-007 Phase 10 beta feature freeze panel
