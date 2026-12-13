@@ -1423,6 +1423,7 @@ def start_display(work, *, timeout_seconds=None):
         timeout_seconds = display_limits(stage, workload).timeout_seconds
     deadline_text = {
         190: '3min 10s',
+        400: '6min 40s',
         1000: '16min 40s',
         7300: '2h 1min 40s',
     }

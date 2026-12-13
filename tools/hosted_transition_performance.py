@@ -21,9 +21,11 @@ from tests import hosted_transition_performance_gui_sample as entry  # noqa: E40
 from tools import freecad_validation_guard as guard  # noqa: E402
 from tools import hosted_l1_gui_install as installer  # noqa: E402
 from tools import hosted_l1_gui_validation as gui  # noqa: E402
+from tools import phase10_apply_diagnostic_evidence as diagnostic_evidence  # noqa: E402
 from tools import phase6_transition_pipeline_performance as profile  # noqa: E402
 
 SOURCE_REF = "refs/heads/codex/9b6-hosted-measurement"
+DIAGNOSTIC_REF = "refs/heads/agent/phase10-apply-diagnostic"
 REPOSITORY = "Richard-Gnitnub/tracktemplate"
 ENV_PREFIX = "TRACKTEMPLATE_PHASE9B6_"
 RESERVE = 8192 * 1024**2
@@ -34,7 +36,10 @@ HOST_IDENTITY = {
     "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_REF": SOURCE_REF,
     "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
 }
-STAGES = {"readiness": (1, 90, 190), "measure": (3, 300, 1000)}
+STAGES = {
+    "readiness": (1, 90, 190), "measure": (3, 300, 1000),
+    entry.DIAGNOSTIC_STAGE: (1, 300, 400),
+}
 RUNTIME = {
     "profile_id": entry.HOST_PROFILE_ID,
     "freecad_app_commit": gui.original.OBSERVATION_APP_COMMIT,
@@ -44,6 +49,7 @@ INSTALL_SCRIPT = installer.INSTALL_SCRIPT.replace(
     gui.original.APP_COMMIT, RUNTIME["freecad_app_commit"],
 ).replace(gui.original.RUNTIME_COMMIT, RUNTIME["kde_runtime_commit"])
 HANDLING = {"public_evidence": "measurement-metadata-only", "retention_days": 30}
+DIAGNOSTIC_HANDLING = {"public_evidence": "apply-diagnostic-metadata-only", "retention_days": 30}
 LIMITS = {
     "job_minutes": 45, "install_seconds": 570, "memory_reserve_bytes": RESERVE,
     "available_before_launch_bytes": AVAILABLE_BEFORE_LAUNCH,
@@ -81,15 +87,26 @@ def _matches(record, expected):
     )
 
 
+def execution_scope(stage):
+    """Return the distinct runtime, handling and limits for one reviewed stage."""
+    count, seconds, display_seconds = STAGES[stage]
+    diagnostic = stage == entry.DIAGNOSTIC_STAGE
+    return {
+        "scope_id": entry.DIAGNOSTIC_SCOPE if diagnostic else entry.SCOPE_ID,
+        "runtime": dict(RUNTIME, profile_id=entry.DIAGNOSTIC_HOST_PROFILE_ID) if diagnostic else RUNTIME,
+        "handling": DIAGNOSTIC_HANDLING if diagnostic else HANDLING,
+        "sample_count": count,
+        "limits": dict(LIMITS, freecad_seconds=seconds, display_seconds=display_seconds,
+                       job_minutes=30 if diagnostic else LIMITS["job_minutes"]),
+    }
+
+
 def validate_control(record, *, stage, commit, run_id):
     """Accept only exact-scope owner authority and independently checked inputs."""
     require(stage in STAGES and _sha(commit, 40) and _id(run_id), "Run identity differs")
-    count, seconds, display_seconds = STAGES[stage]
     expected = {
-        "schema_version": 1, "scope_id": entry.SCOPE_ID, "stage": stage,
+        **execution_scope(stage), "schema_version": 1, "stage": stage,
         "source_commit": commit, "execution_authorized": True,
-        "runtime": RUNTIME, "handling": HANDLING, "sample_count": count,
-        "limits": dict(LIMITS, freecad_seconds=seconds, display_seconds=display_seconds),
     }
     hashes = {"owner_decision_sha256", "source_review_sha256", "preservation_sha256"}
     require(
@@ -100,8 +117,8 @@ def validate_control(record, *, stage, commit, run_id):
         "Reviewed execution control differs",
     )
     ready = record["readiness"]
-    if stage == "readiness":
-        require(ready is None, "Readiness cannot reuse another execution")
+    if stage != "measure":
+        require(ready is None, "This stage cannot reuse another execution")
         return
     expected_ready = {
         "status": "PASS", "scope_id": entry.SCOPE_ID, "source_commit": commit,
@@ -157,9 +174,14 @@ def _host_description():
 
 
 def _check_host(environ):
+    stage = environ[ENV_PREFIX + "STAGE"]
+    require(stage in STAGES, "Invalid stage")
+    host_identity = dict(HOST_IDENTITY, GITHUB_REF=DIAGNOSTIC_REF) if (
+        stage == entry.DIAGNOSTIC_STAGE
+    ) else HOST_IDENTITY
     require(
         os.getuid() != 0 and os.uname().machine == "x86_64"
-        and all(environ.get(k) == v for k, v in HOST_IDENTITY.items())
+        and all(environ.get(k) == v for k, v in host_identity.items())
         and not any(environ.get(name, "").lower() in ("1", "true") for name in (
             "RUNNER_DEBUG", "ACTIONS_STEP_DEBUG", "ACTIONS_RUNNER_DEBUG",
         )),
@@ -177,8 +199,7 @@ def _check_host(environ):
     ).strip()
     require(sha == actual, "Execution commit differs")
     run_id = environ["GITHUB_RUN_ID"]
-    stage = environ[ENV_PREFIX + "STAGE"]
-    require(_id(run_id) and stage in STAGES, "Invalid run or stage")
+    require(_id(run_id), "Invalid run identity")
     runner_temp = Path(environ["RUNNER_TEMP"])
     require(runner_temp.is_absolute() and runner_temp.resolve(strict=True) == runner_temp,
             "Runner directory differs")
@@ -194,7 +215,10 @@ def _read_json(path):
 def _prepare(work, identity):
     require(_host_memory()["MemAvailable"] >= AVAILABLE_BEFORE_LAUNCH,
             "Host memory reserve absent")
-    record = json.loads(os.environ[ENV_PREFIX + "CONTROL"])
+    control = "TRACKTEMPLATE_PHASE10_APPLY_CONTROL" if (
+        identity["stage"] == entry.DIAGNOSTIC_STAGE
+    ) else ENV_PREFIX + "CONTROL"
+    record = json.loads(os.environ[control])
     validate_control(record, **identity)
     work.mkdir(mode=0o700)
     (work / "private").mkdir(mode=0o700)
@@ -207,7 +231,7 @@ def _sample_config(directory, identity, number):
     (directory / "output").mkdir(mode=0o700)
     config = directory / "config.json"
     gui.write(config, {
-        "schema_version": 1, "scope_id": entry.SCOPE_ID,
+        "schema_version": 1, "scope_id": execution_scope(identity["stage"])["scope_id"],
         "stage": identity["stage"], "source_commit": identity["commit"],
         "run_id": identity["run_id"], "sample": number,
     })
@@ -340,9 +364,9 @@ def _cycle_metrics(cycle):
     }
 
 
-def _project_sample(sample, number, started, finished):
+def _project_sample(sample, number, started, finished, *, expected_host=entry.EXPECTED_HOST):
     """Publish only validated scalar results for the synthetic fixture."""
-    identity = profile.validate_sample(sample, expected_host=entry.EXPECTED_HOST)
+    identity = profile.validate_sample(sample, expected_host=expected_host)
     cold = sample["end_to_end"]
     output = cold["export"]["output"]
     size = {kind: output[kind]["size_bytes"] for kind in ("dxf", "manifest")}
@@ -424,6 +448,7 @@ def _guard_clearance(directory, receipt):
 
 def _run(work, identity):
     count, seconds, display_seconds = STAGES[identity["stage"]]
+    diagnostic = identity["stage"] == entry.DIAGNOSTIC_STAGE
     assessment = {"status": "FAIL", "samples": [], "process_guards": [],
                   "display_cleanup": False, "failure": "display-start"}
     raw_samples = []
@@ -519,7 +544,12 @@ def _run(work, identity):
                     sample = _read_json(directory / "sample.json")
                     assessment["failure"] = "gui-projection"
                     try:
-                        projected = _project_sample(sample, number, started, finished)
+                        expected_host = entry.DIAGNOSTIC_EXPECTED_HOST if diagnostic else entry.EXPECTED_HOST
+                        projected = _project_sample(
+                            sample, number, started, finished, expected_host=expected_host,
+                        )
+                        if diagnostic:
+                            projected["apply_diagnostic"] = diagnostic_evidence.project(sample["apply_diagnostic"])
                     except (KeyError, TypeError, ValueError, RuntimeError) as error:
                         kind, component, line = entry.diagnostic_error(error)
                         proof["projection_failure"] = {
@@ -617,12 +647,15 @@ def _finalize(work, identity, control):
         and all(all(row[key] for key in ("cleanup", "deadline_clear", "process_clear"))
                 for row in final_guards)
     )
+    status = "PASS" if passed else "FAIL"
+    if passed and identity["stage"] == entry.DIAGNOSTIC_STAGE:
+        status = assessment["samples"][0]["apply_diagnostic"]["status"]
     report = {
-        "schema_version": 1, "scope_id": entry.SCOPE_ID, "attempt": 1,
+        "schema_version": 1, "scope_id": control["scope_id"], "attempt": 1,
         "stage": identity["stage"], "source_commit": identity["commit"],
-        "run_id": identity["run_id"], "status": "PASS" if passed else "FAIL",
+        "run_id": identity["run_id"], "status": status,
         "enters_measurement_series": passed and identity["stage"] == "measure",
-        "runtime": RUNTIME, "limits": control["limits"], "handling": HANDLING,
+        "runtime": control["runtime"], "limits": control["limits"], "handling": control["handling"],
         "control_sha256": gui.digest(work / "control.json"),
         "host": _host_description(),
         "install_step": install_step, "run_step": run_step, "installer": installed,
@@ -658,7 +691,7 @@ def main():
     if action == "run":
         started = int(os.environ[ENV_PREFIX + "JOB_STARTED"])
         elapsed = time.time() - started
-        require(0 <= elapsed <= 45 * 60 - STAGES[stage][2] - 120,
+        require(0 <= elapsed <= control["limits"]["job_minutes"] * 60 - STAGES[stage][2] - 120,
                 "Insufficient job time for display and finalization")
         _run(work, identity)
     if action == "finalize":
@@ -674,7 +707,8 @@ def main():
     if action == "outcome":
         with tarfile.open(work / "evidence.tar") as archive:
             report = json.load(archive.extractfile("result.json"))
-        return 0 if report["status"] == "PASS" else 1
+        success = "OBSERVED" if stage == entry.DIAGNOSTIC_STAGE else "PASS"
+        return 0 if report["status"] == success else 1
     return 0
 
 
