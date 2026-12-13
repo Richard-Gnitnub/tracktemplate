@@ -387,6 +387,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-dp6-edit-diagnostic-host-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-dp6-edit-diagnostic-host-panel"
+    },
+    {
+      "id": "D-P10-009",
+      "decided_on": "2026-12-13",
+      "status": "Accepted",
+      "decision": "Richard gives acceptance for the measured time of the Entry/Exit edit in this test. The D-P6-008 improvement condition for this edit is no longer necessary before beta acceptance. Exit 10-5 stays Pending.",
+      "authority": "I approve accepting the measured responsiveness for the tested Entry/Exit edit and closing D-P6-008 now. Record the Level 3 decision using the evidence we already have. Keep beta acceptance separate. No more runs.",
+      "exclusions": "Keep the original improvement criterion and results in the Phase 6 closeout. Keep the general checks, budgets, comparison and recovery routes. Keep the qualification that needs more than one test in Phase 11. Use different decisions for host qualification, beta acceptance, release and output clearance. Phase 10 is Open at 4/5. Phase 11 stays Not started.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-entry-exit-response-acceptance-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-entry-exit-response-acceptance-panel"
     }
 
   ]

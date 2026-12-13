@@ -414,17 +414,15 @@ def validate_exit4_deferral_mutations() -> None:
             "D-P6-008 changed architecture invariant 8",
         ),
         (
-            "beta-deadline-waived",
-            "obligation stays mandatory before Phase 10 beta acceptance",
-            "obligation becomes optional after Phase 10 beta acceptance",
+            "closure-widened",
+            "The D-P6-008 improvement condition for this edit is no longer necessary before beta acceptance.",
+            "Improvement is no longer necessary for any workload before beta acceptance.",
             "D-P6-008 architecture sequence exception drifted",
         ),
         (
-            "budget-substituted-for-improvement",
-            "Numerical budgets or improvement on another workload do not "
-            "give the required\nevidence for this obligation",
-            "Numerical budgets or improvement on another workload give "
-            "the required evidence for this obligation",
+            "per-slice-checks-removed",
+            "Keep the usual correctness and performance checks for each slice",
+            "Remove the correctness and performance checks for later slices",
             "D-P6-008 architecture sequence exception drifted",
         ),
     ):
@@ -443,8 +441,8 @@ def validate_exit4_deferral_mutations() -> None:
             architecture,
             replace_once(
                 modularisation,
-                "does not\ncomplete Stage M4 or authorise Stage M5 "
-                "implementation",
+                "The exit condition for Stage M4 stays in effect. Implementation of Stage M5\n"
+                "requires a different owner decision",
                 "completes Stage M4 and authorises Stage M5 implementation",
             ),
         ),
@@ -487,7 +485,9 @@ def validate_exit4_deferral_mutations() -> None:
             "D-P6-008 panel exact owner decision drifted or was relocated",
         )
 
-    risks = json.loads(read("reference/current/risks.json"))["risks"]
+    risks = json.loads(read(
+        "reference/history/phase-closeouts/PHASE8_RISKS.json"
+    ))["risks"]
     frozen_risks = json.loads(read(
         "reference/history/phase-closeouts/PHASE5_RISKS.json"
     ))["risks"]
@@ -512,6 +512,20 @@ def validate_exit4_deferral_mutations() -> None:
                 progress._validate_exit4_deferral_risk(value, previous)
             ),
             "D-P6-008 performance risk drifted: " + risk_id + "/" + field,
+        )
+
+    current = read("reference/current/PHASE_EVIDENCE.md")
+    record = json.loads(read("reference/current/gate-decisions.json"))["decisions"][-1]
+    response = progress.direct_section_content(current, progress.DP10_009_HEADING)
+    for name, before, after in (
+        ("timing-precision-inflated", "0.078386519 s", "0.0078386519 s"),
+        ("beta-acceptance-invented", "Exit 10-5 stays Pending.", "Exit 10-5 is accepted."),
+    ):
+        mutated = replace_once(current, response, replace_once(response, before, after))
+        expect_rejected(
+            "edit-response/" + name,
+            lambda value=mutated: progress._validate_dp10_009_edit_response(value, record),
+            "D-P10-009 measured acceptance or bounded conditions drifted",
         )
 
 
@@ -6887,8 +6901,8 @@ def validate_documentation_profile_mutations() -> None:
     owner_view_row = table_row_containing(plan, "| Limitations/findings |")
     inflated_view = replace_once(
         owner_view_row,
-        "D-P6-008 stays Deferred — unmet",
-        "D-P6-008 is complete",
+        "This acceptance applies only to the Entry/Exit edit in the test conditions",
+        "This acceptance applies to every workload",
     )
     expect_rejected(
         "tt-doc/owner-view-status-contradiction",
@@ -6896,7 +6910,7 @@ def validate_documentation_profile_mutations() -> None:
             replace_once(plan, owner_view_row, inflated_view)
         ),
         "project-plan owner view lost or contradicted: "
-        "D-P6-008 stays Deferred — unmet",
+        "This acceptance applies only to the Entry/Exit edit in the test conditions",
     )
     owner_view_authority = replace_once(
         plan,
@@ -6911,7 +6925,7 @@ def validate_documentation_profile_mutations() -> None:
     plan_status = paragraph_containing(plan, "Status: **Phase 9A is closed")
     widened_status = replace_once(
         plan_status,
-        "D-P6-008 stays Deferred — unmet",
+        "Under D-P10-009, the D-P6-008 improvement condition for the tested Entry/Exit edit is no longer necessary",
         "waive the improvement obligation for every workload",
     )
     expect_rejected(
@@ -6919,7 +6933,7 @@ def validate_documentation_profile_mutations() -> None:
         lambda: progress._validate_plan_shape(
             replace_once(plan, plan_status, widened_status)
         ),
-        "the carried D-P6-008 obligation is missing",
+        "the D-P10-009 bounded closure is missing",
     )
 
     closeout_cases = (
@@ -6931,12 +6945,12 @@ def validate_documentation_profile_mutations() -> None:
         (
             "reference-scope-promoted", "| Limitations/findings |",
             "All previous acceptance limits", "No previous acceptance limits",
-            "All previous acceptance limits and all 24 risk duties stay",
+            "All previous acceptance limits apply",
         ),
         (
             "risk-duties-removed", "| Limitations/findings |",
-            "all 24 risk duties", "no risk duties",
-            "All previous acceptance limits and all 24 risk duties stay",
+            "The 24 risks stay open", "All risks close",
+            "The 24 risks stay open",
         ),
         (
             "production-conditions-waived", "| Limitations/findings |",
