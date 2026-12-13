@@ -7,9 +7,12 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import pathlib
+import re
 import subprocess
 import sys
+import time
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -19,6 +22,185 @@ RECOVERY_VALIDATOR = "validate_recovery_controls.py"
 DEFAULT_LOG_ROOT = pathlib.Path("benchmark-output") / "standalone-validation"
 FAILURE_EXCERPT_BYTES = 4096
 MANIFEST_NAME = "manifest.json"
+TRANSITION_COMMANDS = ("Create Transition", "Edit Transition", "Validate Transition")
+B8_COMMANDS = ("Create B8 Turnout", "Build B8 Reference Turnout")
+SET001_COMMAND = ("Core Generate SET-001",)
+XO001_COMMAND = ("Selected Export XO-001",)
+EXPORT_COMMANDS = SET001_COMMAND + XO001_COMMAND
+WORKBENCH_COMMANDS = TRANSITION_COMMANDS + B8_COMMANDS + EXPORT_COMMANDS
+WORKBENCH_PATHS = (
+    ((), (
+        "README.md",
+        "reference/OPERATOR_GUIDE.md",
+        "reference/current/PHASE_EVIDENCE.md",
+        "reference/ste-review-state.json",
+    )),
+    (WORKBENCH_COMMANDS, (
+        "reference/contracts/phase1-compatibility.json",
+        "tools/build_development_addon.py",
+        "tools/development_addon/*",
+        "tools/development_addon/freecad/tracktemplate_dev/*.py",
+        "tracktemplate/bootstrap.py",
+        "tracktemplate/freecad_composition.py",
+        "tests/freecad_validate_development_workbench.py",
+        "tests/validate_development_addon_build.py",
+        "tests/validate_development_workbench_command.py",
+    )),
+    (TRANSITION_COMMANDS, (
+        "tracktemplate/adapters/freecad/transition_exact.py",
+        "tracktemplate/adapters/freecad/transition_state.py",
+        "tracktemplate/presentation/transition_coin.py",
+        "tracktemplate/presentation/transition_coin_attachment.py",
+        "tracktemplate/presentation/transition_coin_viewprovider.py",
+        "tracktemplate/presentation/transition_preview.py",
+        "tracktemplate/ui/transition_creation.py",
+        "tracktemplate/ui/transition_editing_lifecycle.py",
+        "tracktemplate/ui/transition_parameter_editor.py",
+        "tests/freecad_gui_validate_development_transition_editor.py",
+        "tests/validate_development_transition_creation.py",
+        "tests/validate_development_transition_creation_gui_driver.py",
+        "tests/validate_development_transition_validation.py",
+        "tests/validate_phase5_transition_edit_command.py",
+        "tests/validate_phase5_transition_editing_lifecycle.py",
+    )),
+    (B8_COMMANDS, (
+        "tracktemplate/adapters/freecad/b8_*.py",
+        "tracktemplate/application/b8_*.py",
+        "tests/validate_b8_*.py",
+    )),
+    (EXPORT_COMMANDS, (
+        "tracktemplate/adapters/export/core_layout_set.py",
+        "tracktemplate/adapters/freecad/core_export_document.py",
+        "tracktemplate/adapters/freecad/core_generated_export.py",
+        "tracktemplate/application/core_export_set.py",
+        "tracktemplate/application/selected_export_set.py",
+        "tracktemplate/ui/export_format.py",
+    )),
+    (SET001_COMMAND, (
+        "tracktemplate/adapters/freecad/set001_export.py",
+        "tracktemplate/adapters/freecad/set001_source.py",
+        "tracktemplate/ui/set001_export.py",
+        "tests/validate_set001_*.py",
+        "tools/check_set001_*_evidence.py",
+    )),
+    (XO001_COMMAND, (
+        "tracktemplate/adapters/freecad/xo001_export.py",
+        "tracktemplate/adapters/freecad/xo001_source.py",
+        "tracktemplate/ui/xo001_export.py",
+        "tests/validate_xo001_*.py",
+        "tools/check_xo001_*_evidence.py",
+    )),
+)
+
+
+def _git(root, *arguments):
+    return subprocess.run(
+        ("git", "--no-replace-objects", "--no-optional-locks",
+         "-c", "core.fsmonitor=false", *arguments),
+        cwd=root,
+        env={key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=5,
+    ).stdout
+
+
+def _full_sha(value):
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[0-9a-f]{40}", value) is not None
+        and value != "0" * 40
+    )
+
+
+def _event_commits(event, payload):
+    if event == "push":
+        return payload["before"], payload["after"]
+    pull_request = payload["pull_request"]
+    return pull_request["base"]["sha"], pull_request["head"]["sha"]
+
+
+def _commands_for_paths(paths):
+    affected = set()
+    unmapped = []
+    for path in paths:
+        absolute_path = pathlib.PurePosixPath("/" + path)
+        matches = [
+            commands
+            for commands, patterns in WORKBENCH_PATHS
+            if any(absolute_path.match("/" + pattern) for pattern in patterns)
+        ]
+        if not matches:
+            unmapped.append(path)
+        for commands in matches:
+            affected.update(commands)
+    if unmapped:
+        affected.update(WORKBENCH_COMMANDS)
+    return [command for command in WORKBENCH_COMMANDS if command in affected], unmapped
+
+
+def build_change_impact(root, environ):
+    """Describe the tested tree's impact without selecting work to execute."""
+    event = environ.get("GITHUB_EVENT_NAME")
+    report = {
+        "mode": "report_only",
+        "status": "full_review",
+        "reason": "checkout_unavailable",
+        "event": event if event in ("pull_request", "push", "workflow_dispatch") else None,
+        "checkout_commit": None,
+        "checkout_tree": None,
+        "base_commit": None,
+        "event_head_commit": None,
+        "changed_paths": None,
+        "unmapped_paths": [],
+        "workbench_commands": list(WORKBENCH_COMMANDS),
+    }
+    try:
+        checkout, tree = _git(root, "rev-parse", "HEAD", "HEAD^{tree}").decode("ascii").split()
+        if not (_full_sha(checkout) and _full_sha(tree)):
+            return report
+        report.update(checkout_commit=checkout, checkout_tree=tree)
+
+        report["reason"] = "event_unavailable"
+        if event not in ("pull_request", "push") or "GITHUB_EVENT_PATH" not in environ:
+            return report
+        with pathlib.Path(environ["GITHUB_EVENT_PATH"]).open(encoding="utf-8") as stream:
+            base, head = _event_commits(event, json.load(stream))
+
+        report["reason"] = "commit_mismatch"
+        if not (_full_sha(base) and _full_sha(head)):
+            return report
+        report.update(base_commit=base, event_head_commit=head)
+        if (environ.get("GITHUB_SHA", checkout) != checkout
+                or (event == "push" and head != checkout)):
+            return report
+        _git(root, "merge-base", "--is-ancestor", base, checkout)
+        if event == "pull_request":
+            _git(root, "merge-base", "--is-ancestor", head, checkout)
+
+        report["reason"] = "checkout_dirty"
+        if _git(root, "status", "--porcelain=v1", "--untracked-files=normal"):
+            return report
+
+        report["reason"] = "diff_unavailable"
+        changed = _git(
+            root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+            "--name-only", "-z", base, checkout, "--",
+        )
+        paths = sorted(os.fsdecode(path) for path in changed.split(b"\0") if path)
+    except (KeyError, OSError, RecursionError, TypeError, ValueError, subprocess.SubprocessError):
+        return report
+
+    commands, unmapped = _commands_for_paths(paths)
+    report.update(
+        status="full_review" if unmapped else "mapped",
+        reason="unmapped_paths" if unmapped else None,
+        changed_paths=paths,
+        unmapped_paths=unmapped,
+        workbench_commands=commands,
+    )
+    return report
 
 
 def discover_validators(root=ROOT):
@@ -152,6 +334,7 @@ def run_validators(
             path.name,
         )
         with log_path.open("wb") as log:
+            started_ns = time.monotonic_ns()
             completed = subprocess.run(
                 command,
                 cwd=root,
@@ -159,8 +342,10 @@ def run_validators(
                 stderr=subprocess.STDOUT,
                 check=False,
             )
+            elapsed_ms = (time.monotonic_ns() - started_ns) // 1_000_000
         result = {
             "command": command,
+            "elapsed_ms": elapsed_ms,
             "exit_code": completed.returncode,
             "log": _display_path(log_path, root),
             "output_bytes": log_path.stat().st_size,
@@ -186,10 +371,13 @@ def build_summary(profile, results):
     }
 
 
-def write_manifest(*, root, log_directory, profile, results, summary):
+def write_manifest(*, root, log_directory, profile, results, summary, change_impact=None):
     """Write the complete validator result index beside the retained logs."""
     manifest_path = pathlib.Path(log_directory) / MANIFEST_NAME
     manifest = {
+        "change_impact": (
+            build_change_impact(root, os.environ) if change_impact is None else change_impact
+        ),
         "profile": profile,
         "results": results,
         "schema": 1,
@@ -219,6 +407,7 @@ def main(argv=None):
     if not validators:
         parser.error("no tests/validate_*.py validators were found")
 
+    change_impact = build_change_impact(ROOT, os.environ)
     log_directory = default_run_directory()
     results = run_validators(
         root=ROOT,
@@ -233,6 +422,7 @@ def main(argv=None):
         profile=arguments.profile,
         results=results,
         summary=summary,
+        change_impact=change_impact,
     )
     summary = {
         **summary,
