@@ -16,6 +16,7 @@ on:
           - rea-bc-straight
           - rea-b8-rail-ends
           - c12-bc
+          - xo001-svg
       stage:
         description: Separately admitted GUI stage
         required: true
@@ -30,6 +31,10 @@ on:
         default: false
       c12_dispatch_sha:
         description: Reviewed dispatch commit for the C12 X7-C BC check
+        required: false
+        type: string
+      xo001_dispatch_sha:
+        description: Reviewed dispatch commit for the XO-001 SVG check
         required: false
         type: string
 
@@ -586,3 +591,121 @@ jobs:
           set -euo pipefail
           umask 077
           timeout 10s python3 tools/hosted_l1_gui_validation.py finish >/dev/null 2>&1
+
+  xo001-svg-gui:
+    if: >-
+      inputs.workload == 'xo001-svg' && inputs.stage == 'gui' &&
+      inputs.lifecycle_diagnostic == false &&
+      inputs.xo001_dispatch_sha == github.sha &&
+      github.ref == 'refs/heads/agent/xo001-svg-hosted' &&
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      XO001_DISPATCH_SHA: ${{ inputs.xo001_dispatch_sha }}
+    steps:
+      - name: Record the XO-001 job start
+        timeout-minutes: 1
+        run: echo "L1_JOB_START_SECONDS=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the reviewed XO-001 launcher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Bind the approved XO-001 run
+        id: xo001_prepare
+        timeout-minutes: 2
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 -B tools/hosted_xo001_svg_validation.py prepare
+
+      - name: Install the exact reviewed FreeCAD runtime
+        id: xo001_install
+        timeout-minutes: 10
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 -B tools/hosted_xo001_svg_validation.py install >/dev/null 2>&1
+
+      - name: Verify the public fixture and rebuild the pinned Addon
+        id: xo001_acquire
+        timeout-minutes: 2
+        env:
+          XO001_READ_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 -B tools/hosted_xo001_svg_validation.py acquire >/dev/null 2>&1
+
+      - name: Check one XO-001 SVG and CSV export
+        id: xo001_run
+        timeout-minutes: 7
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 -B tools/hosted_xo001_svg_validation.py run >/dev/null 2>&1
+
+      - name: Verify cleanup and seal XO-001 evidence
+        id: xo001_finish
+        if: always() && steps.xo001_prepare.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          XO001_INSTALL_OUTCOME: ${{ steps.xo001_install.outcome }}
+          XO001_ACQUIRE_OUTCOME: ${{ steps.xo001_acquire.outcome }}
+          XO001_RUN_OUTCOME: ${{ steps.xo001_run.outcome }}
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 -B tools/hosted_xo001_svg_validation.py finish >/dev/null 2>&1
+
+      - name: Preserve the allowlisted XO-001 evidence
+        id: xo001_upload
+        if: always() && steps.xo001_finish.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xo001-svg-evidence-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/publication.tar
+
+      - name: Wait for XO-001 artifact visibility
+        id: xo001_visibility
+        if: always() && steps.xo001_upload.outcome == 'success'
+        timeout-minutes: 1
+        run: sleep 2
+
+      - name: Read back the exact XO-001 evidence
+        id: xo001_readback
+        if: always() && steps.xo001_visibility.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.xo001_upload.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/downloaded
+
+      - name: Require complete XO-001 proof and preservation
+        if: always() && steps.xo001_prepare.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          XO001_FINISH: ${{ steps.xo001_finish.outcome }}
+          XO001_UPLOAD: ${{ steps.xo001_upload.outcome }}
+          XO001_READBACK: ${{ steps.xo001_readback.outcome }}
+          XO001_ARTIFACT_ID: ${{ steps.xo001_upload.outputs.artifact-id }}
+        run: |
+          umask 077
+          ulimit -c 0
+          python3 -B tools/hosted_xo001_svg_validation.py outcome >/dev/null 2>&1
