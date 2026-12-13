@@ -58,6 +58,15 @@
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
+      "accepted_blob": "sha1:aec1c829cb319356028ab81643819f5df56cd6d9",
+      "accepted_sha256": "sha256:79edb28bd4a668880f0433116c1a3c49bc0a8a020e462653888d15d70e9a5120",
+      "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
+      "lifecycle_status": "locked",
+      "path": "README.md",
+      "review_receipt": "sha256:54dd871916960cd55d5b6b07105beece0fc9c0e23511e27671d67d73aee809be",
+      "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
+    },
+    {
       "accepted_blob": "sha1:4bcf60c5763a4e7670183a2182358c5e476691c7",
       "accepted_sha256": "sha256:da7446637d29bd91c61c7098b04f7df09a229e5a4d3634af77288c28f2c4e839",
       "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
@@ -118,6 +127,15 @@
       "lifecycle_status": "locked",
       "path": "reference/MODULARISATION_PLAN.md",
       "review_receipt": "sha256:345706370d73aae95b41fc8f4b72041d25175514592c3a6465c4c83d31b5e627",
+      "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
+    },
+    {
+      "accepted_blob": "sha1:bc800171d916ce8e96c5ce67a9fb830b0469b9b3",
+      "accepted_sha256": "sha256:e6f8ef041c4bd903bc1bfa88f4e7e15b5ece07da8f97b8742a128a78f4bc2913",
+      "issue9_source": "sha256:d1f4ea9e7cd6e46b47aa9057209f99e78c0e9cfc4e27a5b07895b05c1a166431",
+      "lifecycle_status": "locked",
+      "path": "reference/OPERATOR_GUIDE.md",
+      "review_receipt": "sha256:54dd871916960cd55d5b6b07105beece0fc9c0e23511e27671d67d73aee809be",
       "review_result": "APPROVED_WITH_EXACT_CORRECTIONS"
     },
     {
