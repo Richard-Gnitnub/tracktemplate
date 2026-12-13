@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 sys.dont_write_bytecode = True
 
 from tests.hosted_l1_gui_suite import validate_gl  # noqa: E402
-from tests.hosted_xo001_svg_gui import RUNTIME_CHECKS  # noqa: E402
+from tests.hosted_xo001_svg_gui import MODAL_MARKER, MODAL_STATES, RUNTIME_CHECKS  # noqa: E402
 from tools import check_xo001_svg_evidence as checker  # noqa: E402
 from tools import freecad_validation_guard as guard  # noqa: E402
 from tools import hosted_c12_bc_validation as controls  # noqa: E402
@@ -64,6 +64,10 @@ EXPORT_LIMIT = 4 * 1024**2
 EXPORTS = {checker.SVG_BASENAME, checker.CSV_BASENAME}
 READINESS_SENTINEL = b"TRACKTEMPLATE_XO001_HOST_READY"
 RESULT_SENTINEL = stage.SENTINEL.encode()
+DRIVER_STAGES = {
+    "verify-installed-addon", "open-reviewed-source", "trigger-svg-once",
+    "verify-svg-and-csv", "complete",
+}
 STAGE_ERRORS = (*controls.STAGE_ERRORS, AssertionError, URLError)
 PREPARE_FAILURES = {
     "First-attempt hosted XO-001 job required": "host-identity",
@@ -463,16 +467,43 @@ def _run_gui(work, assessment):
     require(assessment["display_cleanup"] is True, "Display cleanup unproved")
 
 
+def _last_marker(lines, prefix, codes):
+    marker = prefix.encode("ascii")
+    labels = {code.encode("ascii"): code for code in codes}
+    for line in reversed(lines):
+        if line.startswith(marker) and line[len(marker):] in labels:
+            return labels[line[len(marker):]]
+    return None
+
+
+def _guard_progress(path):
+    result = {}
+    try:
+        size = controls._regular(path).st_size
+        with path.open("rb") as stream:
+            stream.seek(max(0, size - REPORT_LIMIT))
+            lines = stream.read(REPORT_LIMIT).splitlines()
+    except STAGE_ERRORS:
+        return result
+    for field, prefix, codes in (
+        ("driver_checkpoint", "TRACKTEMPLATE_XO001_SVG_STAGE=", DRIVER_STAGES),
+        ("last_modal_sample", MODAL_MARKER, MODAL_STATES),
+    ):
+        label = _last_marker(lines, prefix, codes)
+        if label is not None:
+            result[field] = label
+    return result
+
+
 def _diagnostic(work):
     sealed = work / "private/stage"
-    bounded = {}
+    guard_dir = work / "private/guard"
+    bounded = _guard_progress(guard_dir / "stdout")
     entry_stages = {"inputs", "runtime", "window", "renderer", "cleanup", "driver",
                     "complete"}
-    driver_stages = {"verify-installed-addon", "open-reviewed-source",
-                     "trigger-svg-once", "verify-svg-and-csv", "complete"}
     for filename, name, allowed in (
         ("host-readiness.json", "entry_stage", entry_stages),
-        ("result.json", "driver_stage", driver_stages),
+        ("result.json", "driver_stage", DRIVER_STAGES),
     ):
         try:
             result = controls._read(sealed / filename)
@@ -485,7 +516,7 @@ def _diagnostic(work):
         except STAGE_ERRORS:
             pass
     try:
-        receipt = controls._read(work / "private/guard/result.json")
+        receipt = controls._read(guard_dir / "result.json")
         if receipt.get("failure_reason") in shared.GUARD_FAILURES:
             bounded["guard_failure"] = receipt["failure_reason"]
         exit_status = receipt.get("process_exit")

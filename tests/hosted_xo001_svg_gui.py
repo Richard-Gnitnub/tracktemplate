@@ -40,6 +40,12 @@ ERROR_CLASSES = (
     ValueError,
 )
 READY = "TRACKTEMPLATE_XO001_HOST_READY"
+MODAL_MARKER = "TRACKTEMPLATE_XO001_ACTIVE_MODAL="
+MODAL_STATES = {
+    "none", "popup", "export-format", "export-confirmation", "export-result",
+    "export-message", "folder-picker",
+    "other-message", "other-dialog", "other-modal", "unavailable",
+}
 
 
 def _require(passed, message):
@@ -134,6 +140,43 @@ def _renderer(app, gui, qt):
     return evidence
 
 
+def _modal_state(qt):
+    dialog = qt.QtWidgets.QApplication.activeModalWidget()
+    if dialog is None:
+        return "popup" if qt.QtWidgets.QApplication.activePopupWidget() else "none"
+    if isinstance(dialog, qt.QtWidgets.QFileDialog):
+        return "folder-picker"
+    export = dialog.windowTitle() == "Selected Export XO-001"
+    if isinstance(dialog, qt.QtWidgets.QMessageBox):
+        if not export:
+            return "other-message"
+        return {
+            "Export the selected XO-001 files?": "export-confirmation",
+            "Export complete. Files: 2": "export-result",
+        }.get(dialog.text(), "export-message")
+    if isinstance(dialog, qt.QtWidgets.QDialog):
+        return "export-format" if export else "other-dialog"
+    return "other-modal"
+
+
+def _observe_modals(qt):
+    """Retain changes in dialog class without recording its text or values."""
+    previous = None
+
+    def sample():
+        nonlocal previous
+        try:
+            state = _modal_state(qt)
+        except RuntimeError:
+            state = "unavailable"
+        if state != previous:
+            os.write(1, (MODAL_MARKER + state + "\n").encode("ascii"))
+            previous = state
+        qt.QtCore.QTimer.singleShot(1000, sample)
+
+    qt.QtCore.QTimer.singleShot(0, sample)
+
+
 def start(stage: Path):
     """Queue one renderer probe and the existing XO-001 SVG check."""
     stage = Path(stage)
@@ -177,6 +220,7 @@ def start(stage: Path):
             receipt["stage"] = "driver"
             sys.path.insert(0, str(stage))
             driver = stage / "validate_xo001_svg_workbench.py"
+            _observe_modals(qt)
             run_path(str(driver))["start"](stage, scope)
             receipt.update(status="PASS", stage="complete")
         except Exception as error:

@@ -383,6 +383,58 @@ class HostedXo001Controls(unittest.TestCase):
                 profile=alias,
             )
 
+    def test_timed_out_driver_retains_only_known_stdout_breadcrumbs(self):
+        work = self.root / "work"
+        guard_dir = work / "private" / "guard"
+        guard_dir.mkdir(parents=True)
+        (guard_dir / "stdout").write_bytes(
+            b"TRACKTEMPLATE_XO001_SVG_STAGE=verify-installed-addon\n"
+            b"TRACKTEMPLATE_XO001_ACTIVE_MODAL=none\n"
+            b"TRACKTEMPLATE_XO001_SVG_STAGE=trigger-svg-once\n"
+            b"TRACKTEMPLATE_XO001_ACTIVE_MODAL=other-message\n"
+            b"TRACKTEMPLATE_XO001_ACTIVE_MODAL=/private/fixture\n"
+            b"TRACKTEMPLATE_XO001_SVG_STAGE=unrecognised-checkpoint\n"
+        )
+        (guard_dir / "result.json").write_text(
+            '{"failure_reason":"deadline-exceeded","process_exit":-9}', encoding="utf-8",
+        )
+        self.assertEqual(hosted._diagnostic(work), {
+            "driver_checkpoint": "trigger-svg-once",
+            "last_modal_sample": "other-message",
+            "guard_failure": "deadline-exceeded",
+            "process_exit": -9,
+        })
+
+    def test_modal_classification_does_not_expose_dialog_title(self):
+        class Dialog:
+            def windowTitle(self):
+                return "/private/operator-document"
+
+        class ExportDialog(Dialog):
+            def windowTitle(self):
+                return "Selected Export XO-001"
+
+        class MessageBox(Dialog):
+            pass
+
+        class FileDialog(Dialog):
+            pass
+
+        selection = SimpleNamespace(dialog=None, popup=None)
+        widgets = SimpleNamespace(QDialog=Dialog, QMessageBox=MessageBox, QFileDialog=FileDialog,
+                                  QApplication=SimpleNamespace(
+                                      activeModalWidget=lambda: selection.dialog,
+                                      activePopupWidget=lambda: selection.popup,
+                                  ))
+        for dialog, expected in (
+            (None, "none"), (ExportDialog(), "export-format"), (MessageBox(), "other-message"),
+            (FileDialog(), "folder-picker"), (Dialog(), "other-dialog"),
+        ):
+            selection.dialog = dialog
+            self.assertEqual(entry._modal_state(SimpleNamespace(QtWidgets=widgets)), expected)
+        selection.dialog, selection.popup = None, object()
+        self.assertEqual(entry._modal_state(SimpleNamespace(QtWidgets=widgets)), "popup")
+
     def test_readiness_requires_one_sentinel_and_live_software_renderer(self):
         receipt = {
             "schema_version": 1, "status": "PASS", "stage": "complete",
