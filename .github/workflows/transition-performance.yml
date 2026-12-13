@@ -10,6 +10,7 @@ on:
         options:
           - readiness
           - measure
+          - apply-diagnostic
 
 permissions:
   contents: read
@@ -21,13 +22,15 @@ concurrency:
 jobs:
   transition-performance:
     if: >-
-      (inputs.stage == 'readiness' || inputs.stage == 'measure') &&
       github.repository == 'Richard-Gnitnub/tracktemplate' &&
       github.event.repository.private == false &&
-      github.ref == 'refs/heads/codex/9b6-hosted-measurement' &&
-      github.run_attempt == 1
+      github.run_attempt == 1 &&
+      (((inputs.stage == 'readiness' || inputs.stage == 'measure') &&
+      github.ref == 'refs/heads/codex/9b6-hosted-measurement') ||
+      (inputs.stage == 'apply-diagnostic' &&
+      github.ref == 'refs/heads/agent/phase10-apply-diagnostic'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.stage == 'apply-diagnostic' && 30 || 45 }}
     defaults:
       run:
         shell: bash
@@ -50,6 +53,7 @@ jobs:
         timeout-minutes: 2
         env:
           TRACKTEMPLATE_PHASE9B6_CONTROL: ${{ vars.TRACKTEMPLATE_PHASE9B6_CONTROL }}
+          TRACKTEMPLATE_PHASE10_APPLY_CONTROL: ${{ vars.TRACKTEMPLATE_PHASE10_APPLY_CONTROL }}
         run: |
           umask 077
           ulimit -c 0
@@ -86,7 +90,7 @@ jobs:
         if: always() && steps.finalize.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: phase9b6-transition-performance-${{ github.run_id }}
+          name: ${{ inputs.stage == 'apply-diagnostic' && 'phase10-apply-diagnostic' || 'phase9b6-transition-performance' }}-${{ github.run_id }}
           retention-days: 30
           if-no-files-found: error
           path: ${{ runner.temp }}/l1-gui-${{ github.run_id }}/evidence.tar

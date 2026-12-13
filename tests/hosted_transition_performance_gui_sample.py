@@ -1,4 +1,4 @@
-"""Run one isolated GUI sample for the scoped 9B-6 measurement."""
+"""Run one isolated GUI sample for a reviewed transition workload."""
 
 import configparser
 from contextlib import redirect_stdout
@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SCOPE_ID = "9B-6-transition-performance"
 HOST_PROFILE_ID = "linux-x86_64-flatpak-freecad-1.1.4-9b6-transition-performance"
 EXPECTED_HOST = HOST_PROFILE_ID, "1.1.4"
+DIAGNOSTIC_STAGE = "apply-diagnostic"
+DIAGNOSTIC_SCOPE = "D-P10-008"
+DIAGNOSTIC_HOST_PROFILE_ID = "linux-x86_64-flatpak-freecad-1.1.4-dp6-apply-visible"
+DIAGNOSTIC_EXPECTED_HOST = DIAGNOSTIC_HOST_PROFILE_ID, "1.1.4"
 SUCCESS = "TRACKTEMPLATE_PHASE9B6_SAMPLE_PASSED"
 FAILURE = "TRACKTEMPLATE_PHASE9B6_SAMPLE_ERROR="
 GUI_READY_SECONDS = 60
@@ -32,6 +36,8 @@ TRACE_COMPONENTS = {
     "tests/freecad_gui_profile_phase6_transition_pipeline.py": "pipeline",
     "tests/freecad_gui_profile_phase5_transition_interaction_range.py": "interaction",
     "tests/hosted_l1_gui_suite.py": "renderer",
+    "tests/phase10_apply_visible_probe.py": "apply-probe",
+    "tests/phase10_apply_screen_witness.py": "apply-screen",
     "tools/hosted_transition_performance.py": "controller",
     "tools/phase6_transition_pipeline_performance.py": "validation",
     "tracktemplate/bootstrap.py": "runtime",
@@ -84,15 +90,17 @@ def _inputs(config_path, config_sha256):
         and config.keys() == CONFIG_KEYS
         and type(config["schema_version"]) is int
         and config["schema_version"] == 1
-        and config["scope_id"] == SCOPE_ID
-        and config["stage"] in ("readiness", "measure")
         and type(config["source_commit"]) is str
         and re.fullmatch("[0-9a-f]{40}", config["source_commit"])
         and type(config["run_id"]) is str
         and re.fullmatch("[0-9]+", config["run_id"])
         and type(config["sample"]) is int
-        and 1 <= config["sample"] <= 3
-        and (config["stage"] != "readiness" or config["sample"] == 1),
+        and (
+            (config["scope_id"], config["stage"], config["sample"])
+            in ((SCOPE_ID, "readiness", 1), (DIAGNOSTIC_SCOPE, DIAGNOSTIC_STAGE, 1))
+            or (config["scope_id"] == SCOPE_ID and config["stage"] == "measure"
+                and 1 <= config["sample"] <= 3)
+        ),
         "Sample configuration is outside the scope",
     )
     expected_environment = {
@@ -115,10 +123,10 @@ def _inputs(config_path, config_sha256):
         and not sample.exists() and not sample.is_symlink(),
         "Sample requires fresh private output and evidence locations",
     )
-    return output, sample
+    return output, sample, config["stage"]
 
 
-def _qualification(bootstrap, instance=Path("/.flatpak-info")):
+def _qualification(bootstrap, instance=Path("/.flatpak-info"), *, profile_id=HOST_PROFILE_ID):
     from tools.hosted_l1_gui_validation import REA_B8_RUNTIME_FIELDS
     from tools.hosted_native_geometry_pilot import OBSERVATION_APP_COMMIT, OBSERVATION_RUNTIME_COMMIT
 
@@ -136,14 +144,14 @@ def _qualification(bootstrap, instance=Path("/.flatpak-info")):
     )
     runtime = bootstrap.runtime_record()
     contract = {"runtime_baseline": {"qualified_profiles": [{
-        "profile_id": HOST_PROFILE_ID,
+        "profile_id": profile_id,
         "exact_match": REA_B8_RUNTIME_FIELDS,
     }]}}
     evaluation = bootstrap.evaluate_runtime(runtime, contract)
     _require(
         evaluation["status"] == "qualified"
-        and evaluation["matched_profile_id"] == HOST_PROFILE_ID,
-        "FreeCAD runtime differs from the scoped measurement profile",
+        and evaluation["matched_profile_id"] == profile_id,
+        "FreeCAD runtime differs from the scoped profile",
     )
     return {
         "schema_version": 1,
@@ -161,10 +169,12 @@ def _run(config_path, config_sha256, app, *, macro_started):
     from tools.phase6_transition_pipeline_performance import validate_sample
     from tracktemplate import bootstrap
 
-    output, destination = _inputs(config_path, config_sha256)
+    output, destination, stage = _inputs(config_path, config_sha256)
     _require(not sys.flags.optimize, "The scoped sample requires its runtime assertions")
     _require(app.GuiUp and _empty(app), "An isolated GUI with no open documents is required")
-    qualification = _qualification(bootstrap)
+    diagnostic = stage == DIAGNOSTIC_STAGE
+    expected_host = DIAGNOSTIC_EXPECTED_HOST if diagnostic else EXPECTED_HOST
+    qualification = _qualification(bootstrap, profile_id=expected_host[0])
 
     os.environ["TRACKTEMPLATE_REPO"] = str(ROOT)
     from tests import freecad_gui_profile_phase6_transition_pipeline as sample_probe
@@ -176,9 +186,22 @@ def _run(config_path, config_sha256, app, *, macro_started):
     )
     try:
         with redirect_stdout(StringIO()):
-            sample = sample_probe.validate(output, qualification=qualification)
+            if diagnostic:
+                from tests import phase10_apply_visible_probe as observe
+
+                _require(
+                    Path(observe.__file__).resolve() == ROOT / "tests/phase10_apply_visible_probe.py",
+                    "The Apply observer was loaded outside the exact source checkout",
+                )
+                sample, receipt = observe.measure_pipeline(
+                    sample_probe, output, qualification, validate_sample,
+                )
+                sample["apply_diagnostic"] = receipt
+            else:
+                sample = sample_probe.validate(output, qualification=qualification)
         _require(_empty(app), "The sample did not close its document")
-        validate_sample(sample, expected_host=EXPECTED_HOST)
+        if not diagnostic:
+            validate_sample(sample, expected_host=expected_host)
     finally:
         # The session was empty before the fixture. Any residual documents are ours.
         for name in tuple(app.listDocuments()):

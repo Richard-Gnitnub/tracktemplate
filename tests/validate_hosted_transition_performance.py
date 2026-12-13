@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tests import validate_phase6_transition_pipeline_performance as fixtures  # noqa: E402
+from tests import validate_phase10_apply_diagnostic_evidence as diagnostic_fixtures  # noqa: E402
 from tools import hosted_transition_performance as hosted  # noqa: E402
 from tools import phase5_transition_representative_workload as workload  # noqa: E402
 from tracktemplate.ui import transition_parameter_editor as editor  # noqa: E402
@@ -38,15 +39,12 @@ def _reject(action):
 
 
 def _control(stage="measure"):
-    count, seconds, display_seconds = hosted.STAGES[stage]
     return {
-        "schema_version": 1, "scope_id": hosted.entry.SCOPE_ID, "stage": stage,
+        **copy.deepcopy(hosted.execution_scope(stage)), "schema_version": 1, "stage": stage,
         "source_commit": COMMIT, "execution_authorized": True,
-        "runtime": copy.deepcopy(hosted.RUNTIME), "handling": copy.deepcopy(hosted.HANDLING),
-        "sample_count": count, "owner_decision_sha256": DIGEST, "source_review_sha256": DIGEST,
+        "owner_decision_sha256": DIGEST, "source_review_sha256": DIGEST,
         "preservation_sha256": DIGEST, "ci_run_id": "21",
-        "limits": dict(hosted.LIMITS, freecad_seconds=seconds, display_seconds=display_seconds),
-        "readiness": None if stage == "readiness" else {
+        "readiness": None if stage != "measure" else {
             "status": "PASS", "scope_id": hosted.entry.SCOPE_ID, "source_commit": COMMIT,
             "archive_readback_verified": True, "cleanup": True,
             "archive_sha256": DIGEST, "independent_review_sha256": DIGEST,
@@ -70,6 +68,73 @@ def _controls():
         _reject(lambda: hosted.validate_control(dict(_control(), **fields), **IDENTITY))
     assert hosted.INSTALL_SCRIPT.count(hosted.RUNTIME["freecad_app_commit"]) == 1
     assert hosted.INSTALL_SCRIPT.count(hosted.RUNTIME["kde_runtime_commit"]) == 1
+
+
+def _diagnostic_control():
+    stage = hosted.entry.DIAGNOSTIC_STAGE
+    identity = dict(IDENTITY, stage=stage)
+    record = _control(stage)
+    hosted.validate_control(record, **identity)
+    assert record["scope_id"] == "D-P10-008"
+    assert record["sample_count"] == 1 and record["readiness"] is None
+    assert record["limits"]["freecad_seconds"] == 300
+    assert record["limits"]["job_minutes"] == 30
+    assert record["limits"]["freecad_memory_mib"] == 4096
+    assert record["runtime"]["freecad_app_commit"] == (
+        "b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811"
+    )
+    assert record["runtime"]["kde_runtime_commit"] == (
+        "2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d"
+    )
+    for fields in (
+        {"scope_id": hosted.entry.SCOPE_ID}, {"handling": hosted.HANDLING},
+        {"readiness": _control()["readiness"]}, {"runtime": hosted.RUNTIME},
+        {"sample_count": 2}, {"source_commit": "c" * 40},
+        {"limits": dict(record["limits"], job_minutes=45)},
+    ):
+        _reject(lambda: hosted.validate_control(dict(record, **fields), **identity))
+    _reject(lambda: hosted.validate_control(record, **IDENTITY))
+
+
+def _diagnostic_display_deadline(work):
+    (work / "evidence").mkdir(parents=True)
+    group = work / "cgroup"
+    group.mkdir()
+    for name, value in hosted.gui.display_kernel_limits().items():
+        (group / name).write_text(value)
+    commands = []
+
+    def launch(argv, **_options):
+        if argv[0] == "xauth":
+            Path(argv[2]).touch()
+        else:
+            commands.append(argv)
+
+    def display_path(name):
+        if name == "/tmp/.X99-lock":
+            return SimpleNamespace(exists=lambda: False)
+        if name == "/tmp/.X11-unix/X99":
+            return SimpleNamespace(exists=lambda: bool(commands))
+        return Path(name)
+
+    state = {
+        "InvocationID": "b" * 32, "ControlGroup": "fake", "MainPID": "42",
+        "ActiveState": "active", "RuntimeMaxUSec": "6min 40s",
+        "TimeoutStopUSec": "5s", "KillMode": "control-group", "Restart": "no",
+    }
+    with (
+        patch.dict(os.environ, GITHUB_RUN_ID=IDENTITY["run_id"]),
+        patch.object(hosted.gui, "Path", side_effect=display_path),
+        patch.object(hosted.gui.native, "command", return_value=""),
+        patch.object(hosted.gui.subprocess, "run", side_effect=launch),
+        patch.object(hosted.gui, "_display_show", return_value=state),
+        patch.object(hosted.gui, "_display_group", return_value=group),
+    ):
+        deadline = hosted.STAGES[hosted.entry.DIAGNOSTIC_STAGE][2]
+        _reject(lambda: hosted.gui.start_display(work, timeout_seconds=deadline + 1))
+        owner = hosted.gui.start_display(work, timeout_seconds=deadline)
+    assert owner["invocation"] == state["InvocationID"]
+    assert len(commands) == 1 and "--property=RuntimeMaxSec=400" in commands[0]
 
 
 def _display_handoff(work):
@@ -296,8 +361,8 @@ def _hosted_viewport_handoff():
     assert not actions and not observers
 
 
-def _sample(timing):
-    sample = fixtures._sample(0, *hosted.entry.EXPECTED_HOST)
+def _sample(timing, expected_host=hosted.entry.EXPECTED_HOST):
+    sample = fixtures._sample(0, *expected_host)
     sample["setup"] = {
         "fixture": fixtures._measurement(0),
         "select_and_open_dialog": fixtures._measurement(1),
@@ -364,7 +429,7 @@ def _resources():
     _reject(lambda: hosted._resource_summary([live, removed, live], 4096, 128))
 
 
-def _exercise_run(work, stage, *, fail=False, bad_marker=False):
+def _exercise_run(work, stage, *, fail=False, bad_marker=False, diagnostic=None):
     evidence = work / "evidence"
     evidence.mkdir()
     (work / "private").mkdir()
@@ -388,7 +453,12 @@ def _exercise_run(work, stage, *, fail=False, bad_marker=False):
             "error": MARKER,
         }
         if not fail:
-            hosted.gui.write(directory / "sample.json", _sample((monotonic(), monotonic())))
+            stamp = monotonic(), monotonic()
+            sample = _sample(stamp)
+            if stage == hosted.entry.DIAGNOSTIC_STAGE:
+                sample = _sample(stamp, hosted.entry.DIAGNOSTIC_EXPECTED_HOST)
+                sample["apply_diagnostic"] = diagnostic
+            hosted.gui.write(directory / "sample.json", sample)
             prefix = "Unterminated progress" if bad_marker else ""
             (guard / "stdout").write_text(prefix + hosted.entry.SUCCESS + "\n")
             (guard / "measurements.jsonl").write_text(json.dumps(row) + "\n")
@@ -402,8 +472,8 @@ def _exercise_run(work, stage, *, fail=False, bad_marker=False):
                 },
             )
         hosted.gui.write(guard / "result.json", receipt)
-        diagnostic = f"{hosted.entry.FAILURE}RuntimeError,worker,123\n" if fail else ""
-        (guard / "stderr").write_text(diagnostic + MARKER)
+        worker_error = f"{hosted.entry.FAILURE}RuntimeError,worker,123\n" if fail else ""
+        (guard / "stderr").write_text(worker_error + MARKER)
         return receipt
 
     failed = fail or bad_marker
@@ -433,12 +503,16 @@ def _exercise_run(work, stage, *, fail=False, bad_marker=False):
         else:
             hosted._run(work, identity)
             assert launcher.call_count == count
-        assert hosted._finalize(work, identity, control) == ("FAIL" if failed else "PASS")
+        expected_status = "FAIL" if failed else "PASS"
+        if diagnostic is not None:
+            expected_status = diagnostic["status"]
+        assert hosted._finalize(work, identity, control) == expected_status
     with tarfile.open(work / "evidence.tar") as archive:
         assert archive.getnames() == ["result.json"]
         raw = archive.extractfile("result.json").read()
     assert MARKER.encode() not in raw
     report = json.loads(raw)
+    assert report["status"] == expected_status
     assert report["enters_measurement_series"] is (stage == "measure" and not failed)
     assert report["installer"]["cleanup"]
     assert report["final_process_cleanup"][0]["receipt_present"]
@@ -467,15 +541,19 @@ def _exercise_run(work, stage, *, fail=False, bad_marker=False):
             assert report["assessment"]["summary"]["warm_observation_count"] == 9
         else:
             assert "summary" not in report["assessment"]
+        if diagnostic is not None:
+            assert report["assessment"]["samples"][0]["apply_diagnostic"] == diagnostic
 
 
 def main():
     _controls()
+    _diagnostic_control()
     _hosted_viewport_handoff()
     _projection()
     _resources()
     with TemporaryDirectory(prefix="tt-phase9b6-offline-") as path:
         _display_handoff(Path(path))
+        _diagnostic_display_deadline(Path(path) / "diagnostic-display")
         _startup_evidence(Path(path) / "startup")
         _sample_channel(Path(path) / "channel")
         for name, stage, fail in (
@@ -485,6 +563,10 @@ def main():
             work = Path(path) / name
             work.mkdir()
             _exercise_run(work, stage, fail=fail)
+        for diagnostic in (diagnostic_fixtures.initial_receipt(), diagnostic_fixtures.observed_receipt()):
+            work = Path(path) / diagnostic["status"]
+            work.mkdir()
+            _exercise_run(work, hosted.entry.DIAGNOSTIC_STAGE, diagnostic=diagnostic)
         bad_marker = Path(path) / "bad-marker"
         bad_marker.mkdir()
         _exercise_run(bad_marker, "readiness", bad_marker=True)
