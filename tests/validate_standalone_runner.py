@@ -156,6 +156,8 @@ def _validate_change_impact(root):
     for path, expected_commands in (
         ("tracktemplate/adapters/freecad/set001_source.py", commands[5:6]),
         ("tracktemplate/adapters/freecad/xo001_source.py", commands[6:]),
+        ("tests/validate_freecad_model_tree_selection.py", commands[6:]),
+        ("tools/freecad_model_tree_selection.py", commands[6:]),
         ("tracktemplate/ui/export_format.py", commands[5:]),
         ("tracktemplate/freecad_composition.py", commands),
     ):
@@ -164,7 +166,9 @@ def _validate_change_impact(root):
         checkout = _git(root, "rev-parse", "HEAD")
         impact = _impact(root, "push", {"before": previous, "after": checkout}, checkout)
         if (
-            impact["changed_paths"] != [path]
+            impact["status"] != "mapped"
+            or impact["changed_paths"] != [path]
+            or impact["unmapped_paths"]
             or impact["workbench_commands"] != expected_commands
         ):
             raise AssertionError(f"Incorrect workflow impact for {path}: {impact}")

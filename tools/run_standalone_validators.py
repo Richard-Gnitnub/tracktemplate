@@ -87,8 +87,10 @@ WORKBENCH_PATHS = (
         "tracktemplate/adapters/freecad/xo001_export.py",
         "tracktemplate/adapters/freecad/xo001_source.py",
         "tracktemplate/ui/xo001_export.py",
+        "tests/validate_freecad_model_tree_selection.py",
         "tests/validate_xo001_*.py",
         "tools/check_xo001_*_evidence.py",
+        "tools/freecad_model_tree_selection.py",
     )),
 )
 
