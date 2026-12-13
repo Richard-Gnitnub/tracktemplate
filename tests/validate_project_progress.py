@@ -1527,6 +1527,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ('D-P10-005', 'bda2e609dcc375031b5c3bfdf414aa85339511b1f5502ae4220b848e843414c9'),
         ('D-P10-006', 'ccc4080c13d59c33ef0ac12056de330feff30132f603a320d7bb6509ffe138b2'),
         ('D-P10-007', '89638087ebb41dcb3d7f055be32e55c6a04407f826446e0ea90f4884fd165e73'),
+        ('D-P10-008', '6fe95b5b792f1da18d1d2e919599f190b634e70c3236fd91fe673ef5cdb8a2cd'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8436,13 +8437,13 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         set(document) == set(archive)
         and document["schema_version"] == 1
         and document["current_phase"] == 10
-        and document["updated_on"] == "2026-12-12",
+        and document["updated_on"] == "2026-12-13",
         "Phase 10 current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 34
+        and len(records) == 35
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8495,6 +8496,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (31, 'D-P10-005', '474bf6466258489a667a7f0af3b95b7587a99227edd2f895e052d0ca8c407f07'),
         (32, 'D-P10-006', '54563a9462dd1e8e2a7ab60bbf07c175b552bbec86b6557e9675157d0ec63638'),
         (33, 'D-P10-007', 'd8dd8841ea12eb1acf634027ec790a0b198f04608b82cdd021ce5fdba05b461c'),
+        (34, 'D-P10-008', 'dd0f3dad66f96ed20009bd2101f78e573a0395128a50f1bb77c76c87e6d5f1e1'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8819,6 +8821,27 @@ def _validate_dp10_007_feature_freeze(evidence: str, record: dict) -> None:
         hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
         == "198455a41644e45012cb9e819164ffbc4937be38d50a54a622d6a2a76a61f8f3",
         "D-P10-007 accepted evidence or bounded conditions drifted",
+    )
+
+
+def _validate_dp10_008_apply_diagnostic(evidence: str, record: dict) -> None:
+    """Bind the approved host and diagnostic boundaries to the owner record."""
+    anchor = 'phase-10-dp6-edit-diagnostic-host-panel'
+    heading = "D-P10-008 Host for the Apply-to-visible-update diagnostic"
+    target = f"reference/current/PHASE_EVIDENCE.md#{anchor}"
+    marker = f'<a id="{anchor}"></a>'
+    panel = direct_section_content(evidence, heading)
+    _require(
+        evidence.count(marker) == 1
+        and f"{marker}\n\n## {heading}\n" in evidence
+        and record["evidence"] == record["panel_record"] == target
+        and _blockquote_paragraphs(panel) == [_semantic_text(record["authority"])],
+        "D-P10-008 exact owner authority or panel route drifted",
+    )
+    _require(
+        hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
+        == "143bc54dfad204f8328231f07e2238759af7111b4344f32fdb8398ca10491ac4",
+        "D-P10-008 host pins, evidence or diagnostic boundaries drifted",
     )
 
 
@@ -9851,7 +9874,7 @@ def _validate_decisions(plan: str) -> None:
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
         "It contains decisions D-GOV-024 to D-GOV-026. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
-        "It also contains D-P10-004, D-P10-005, D-P10-006 and D-P10-007."
+        "It also contains D-P10-004, D-P10-005, D-P10-006, D-P10-007 and D-P10-008."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
@@ -9874,7 +9897,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-P9-032",
            "D-P9-033", "D-P9-036", "D-P9-037", "D-P9-038", "D-P9-039", "D-P9-040",
            "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
-           "D-P10-005", "D-P10-006", "D-P10-007",
+           "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008",
            "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
@@ -11671,6 +11694,10 @@ def main() -> None:
     _validate_dp10_007_feature_freeze(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][33],
+    )
+    _validate_dp10_008_apply_diagnostic(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][34],
     )
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))
