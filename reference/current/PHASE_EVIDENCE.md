@@ -401,38 +401,43 @@ The [acceptance panel](#phase-10-exit-3-acceptance-panel) used this result.
 
 <a id="phase-10-private-addon-first-start"></a>
 
-## Private provisional Addon first start
+## First start of the test Addon
 
 One local FreeCAD start on 2026-12-13 gave a PASS result for the
 [documented direct installation and first start](../OPERATOR_GUIDE.md#first-start).
-The test used a private profile, a 4 GiB memory limit and a 5 min time
-limit. The host had the same Flatpak app and platform commits and runtime
-versions as the [D-P10-002 installation tests](#phase-10-exit-3-acceptance-panel).
+The test used isolated FreeCAD user data. The memory limit was 4 GiB.
+The time limit was 5 min. The Flatpak app commit, platform commit and
+bundled stack were the same as in the
+[D-P10-002 installation tests](#phase-10-exit-3-acceptance-panel).
 
-The private Addon used source commit
-`d30d2569e945c64646ee6f3dfd9d97bf28cd8ff7` from protected source
-`953d33ce368a8be4a273eb15c70e6970361c1922`. The embedded compatibility
-contract had one additional profile for this test. The other 157 files had
-the same data as the protected source. The installed manifest SHA-256 was
+The test Addon used Git commit
+`d30d2569e945c64646ee6f3dfd9d97bf28cd8ff7`. The parent commit is
+`953d33ce368a8be4a273eb15c70e6970361c1922` on protected `main`.
+The compatibility contract in the Addon had one more host profile for the test.
+The other 157 Addon files had the same data as the files in the parent commit.
+The SHA-256 of the installed manifest was
 `6109fd3f469db01c809812251cb1cea5327ce9d6a95e431349118f4521bacf5f`.
 
-The Workbench selector activated **TrackTemplate (Development)** once.
-The normal startup used the embedded profile. The installed
-**TrackTemplate** menu contained the **Edit Transition** command.
-FreeCAD opened and closed one copy of the saved 360 mm Exit. Its identity,
-state hash and saved length agreed with the input. The fixture and the
-desktop profile had the same data before and after the test. The guard
-confirmed process cleanup.
+The test used the Workbench selector to activate **TrackTemplate (Development)** one time.
+The Workbench used the host profile from the compatibility contract in the Addon.
+The **TrackTemplate** menu had the **Edit Transition** command.
 
-The independent review verified all 20 result files on a separate device.
-The review receipt SHA-256 is
+FreeCAD opened and closed one copy of the 360 mm Exit. The identity,
+`state_sha256` value and length of the Exit agreed with the input. The
+fixture and the FreeCAD configuration and Addon files for the usual user
+session had the same data before and after the test.
+The runtime guard gave proof of process cleanup.
+
+The independent review included a check of all 20 result files on a different device.
+The SHA-256 of the review receipt is
 `fa6fd81f1faa2d885cd1f0eb04477f8bf3ded3777c59bad123644e26683b808e`.
-The result archive SHA-256 is
+The SHA-256 of the file that contains the test results is
 `417a49fa61c1590752454d9003e4f32e6b71c9d51a4244e649169facc048d77e`.
-The retained diagnostics include a GTK module message and a Qt session
-message. Use this result only for this private package, direct first start
-and exact host. Host admission needs a separate decision. Exit 10-5 stays
-Pending.
+The test results include a GTK module message and a Qt session message.
+
+This result applies only to the direct first start of this test Addon on
+this host profile. The project owner must give approval for host
+qualification. Phase exit 10-5 stays `Pending`.
 
 ## Create Transition in the Workbench
 
