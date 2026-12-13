@@ -6,9 +6,12 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -75,6 +78,45 @@ class HostedXo001Controls(unittest.TestCase):
         self.assertEqual(result["summary_errors"]["run"], "unreadable")
         self.assertTrue(all(result["cleanup"].values()))
         self.assertFalse(evidence.exists())
+
+    def test_finish_projects_a_large_successful_installer_receipt(self):
+        evidence = self.root / "evidence"
+        evidence.mkdir()
+        (self.root / "private").mkdir()
+        sample = {
+            "memory.current": "1024", "memory.peak": "2048",
+            "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0",
+            "memory.swap.current": "0",
+            "memory.pressure": ("some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+                                "full avg10=0.00 avg60=0.00 avg300=0.00 total=0"),
+            "cpu.stat": "usage_usec 3000", "pids.current": "1",
+            "cgroup.events": "populated 1", "cgroup.procs": "100",
+            "monotonic_seconds": 0.5,
+        }
+        summary = {
+            "status": "PASS", "cleanup": True, "exit_status": 0,
+            "elapsed_seconds": 91.0,
+            "resources": {"memory_peak_bytes": 2048, "cpu_usage_usec": 3000,
+                          "tasks_peak": 1, "samples": 183},
+        }
+        receipt = evidence / "installer-result.json"
+        hosted.installer._write(receipt, {**summary, "samples": [sample] * 183})
+        self.assertGreater(receipt.stat().st_size, hosted.REPORT_LIMIT)
+        self.assertLessEqual(receipt.stat().st_size, 1024**2)
+        hosted.controls._installed(self.root)
+
+        cleanup = {"installer": True, "display": True, "freecad": True, "scratch": False}
+        with (patch.object(hosted, "_cleanup_proof", return_value=cleanup),
+              patch.dict(os.environ, XO001_INSTALL_OUTCOME="success",
+                         XO001_ACQUIRE_OUTCOME="skipped", XO001_RUN_OUTCOME="skipped")):
+            hosted._finish(self.root, {"run_id": "123"})
+        with tarfile.open(self.root / hosted.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), ["result.json"])
+            self.assertLessEqual(archive.getmember("result.json").size, hosted.REPORT_LIMIT)
+            with archive.extractfile("result.json") as report:
+                result = json.load(report)
+        self.assertEqual(result["installer"], summary)
+        self.assertIsNone(result["summary_errors"]["install"])
 
     def make_archive(self, parts):
         archive = self.root / "public.tar"
@@ -202,6 +244,23 @@ class HostedXo001Controls(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 entry._stage_scope(self.root)
 
+    def test_runtime_failure_retains_only_the_rejected_check_name(self):
+        work = self.root / "work"
+        stage = work / "private" / "stage"
+        profile = stage / "profile"
+        profile.mkdir(parents=True)
+        env = {key: str(profile / value) for key, value in entry.PROFILE_ENV.items()}
+        env["XDG_CONFIG_HOME"] = "/unwanted-flatpak-default/config"
+        receipt = {"stage": "runtime", "error_class": "RuntimeError"}
+        with patch.dict(os.environ, env), self.assertRaises(RuntimeError):
+            entry._runtime(stage, None, receipt)
+        (stage / "host-readiness.json").write_text(json.dumps(receipt), encoding="utf-8")
+        self.assertEqual(hosted._diagnostic(work), {
+            "entry_stage": "runtime",
+            "entry_error_class": "RuntimeError",
+            "runtime_check": "env-XDG_CONFIG_HOME",
+        })
+
     def test_guard_arguments_bind_the_staged_profile_and_drop_ambient_secrets(self):
         sealed = self.root / "stage"
         profile = sealed / "profile"
@@ -229,6 +288,100 @@ class HostedXo001Controls(unittest.TestCase):
             "--system-cfg", str(profile / "system.cfg"), str(macro),
         ])
         self.assertEqual(hosted.guard._payload_command(args)[-5:], args[-5:])
+
+    def _isolated_xdg_profile(self):
+        profile = self.root / "isolated profile's directory"
+        profile.mkdir()
+        paths = {
+            key: str(profile / hosted.PROFILE_ENV[key])
+            for key in hosted.XDG_VARS
+        }
+        for path in paths.values():
+            Path(path).mkdir()
+        return profile, paths
+
+    def _observe_xdg_gate(self, guarded, defaults):
+        """Release only a stopped shell whose payload is an inert probe."""
+        arguments = guarded[guarded.index(hosted.guard.APP_ID) + 1:]
+        self.assertEqual(arguments[-2], "FreeCAD")
+        arguments[-2:-1] = [
+            sys.executable, "-I", "-B", "-c",
+            "import json, os, sys; print(json.dumps(["
+            "{key: os.environ[key] for key in "
+            "('XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_CACHE_HOME')}, "
+            "os.environ['PRESERVE'], sys.argv[1]]))",
+        ]
+        with subprocess.Popen(
+            ["/bin/sh", *arguments], env={**defaults, "PRESERVE": "same"},
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) as child:
+            try:
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    pid, status = os.waitpid(child.pid, os.WNOHANG | os.WUNTRACED)
+                    if pid:
+                        if not os.WIFSTOPPED(status):
+                            child.returncode = os.waitstatus_to_exitcode(status)
+                            self.fail("Gate exited without stopping")
+                        self.assertEqual(os.WSTOPSIG(status), signal.SIGSTOP)
+                        break
+                    time.sleep(0.01)
+                else:
+                    self.fail("Gate did not stop")
+                self.assertEqual(child.stdout.readline(), hosted.guard.READY)
+                child.send_signal(signal.SIGCONT)
+                stdout, stderr = child.communicate(timeout=3)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=3)
+        return child.returncode, stdout, stderr
+
+    def test_xdg_handoff_exports_paths_after_the_sandbox_sets_defaults(self):
+        profile, paths = self._isolated_xdg_profile()
+        defaults = {key: f"/flatpak-default/{key}" for key in paths}
+        argument = "literal proof with spaces"
+        argv = [
+            "flatpak", "run",
+            *(f"--env={key}={path}" for key, path in paths.items()),
+            hosted.guard.APP_ID, argument,
+        ]
+        builder = hosted.guard._payload_command
+        baseline = builder(argv)
+        corrected = hosted._xdg_payload_command(builder, argv, profile=profile)
+        self.assertEqual(hosted.guard._payload_command(argv), baseline)
+        for command, expected in ((baseline, defaults), (corrected, paths)):
+            status, stdout, stderr = self._observe_xdg_gate(command, defaults)
+            self.assertEqual((status, stderr), (0, ""))
+            released, evidence = stdout.splitlines(keepends=True)
+            self.assertEqual(released, hosted.guard.RELEASED)
+            self.assertEqual(json.loads(evidence), [expected, "same", argument])
+        Path(paths["XDG_CACHE_HOME"]).rmdir()
+        status, stdout, stderr = self._observe_xdg_gate(corrected, defaults)
+        self.assertEqual((status, stdout), (125, ""))
+        self.assertIn("The isolated XDG directory is unavailable", stderr)
+
+    def test_xdg_handoff_rejects_ambiguous_paths_and_wrong_entry(self):
+        profile, paths = self._isolated_xdg_profile()
+        options = [f"--env={key}={path}" for key, path in paths.items()]
+        builder = hosted.guard._payload_command
+        for wrong in (
+            options[1:], options + [options[0]],
+            ["--env=XDG_CONFIG_HOME=/wrong", *options[1:]],
+            ["--command=FreeCADCmd", *options],
+        ):
+            with self.subTest(options=wrong), self.assertRaises(ValueError):
+                hosted._xdg_payload_command(
+                    builder, ["flatpak", "run", *wrong, hosted.guard.APP_ID],
+                    profile=profile,
+                )
+        alias = self.root / "alias"
+        alias.symlink_to(profile)
+        with self.assertRaises(ValueError):
+            hosted._xdg_payload_command(
+                builder, ["flatpak", "run", *options, hosted.guard.APP_ID],
+                profile=alias,
+            )
 
     def test_readiness_requires_one_sentinel_and_live_software_renderer(self):
         receipt = {

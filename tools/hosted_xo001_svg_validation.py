@@ -1,6 +1,7 @@
 """Coordinate one bound, public XO-001 SVG Workbench check on GitHub."""
 
 import argparse
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -19,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 sys.dont_write_bytecode = True
 
 from tests.hosted_l1_gui_suite import validate_gl  # noqa: E402
+from tests.hosted_xo001_svg_gui import RUNTIME_CHECKS  # noqa: E402
 from tools import check_xo001_svg_evidence as checker  # noqa: E402
 from tools import freecad_validation_guard as guard  # noqa: E402
 from tools import hosted_c12_bc_validation as controls  # noqa: E402
@@ -79,6 +81,15 @@ PROFILE_ENV = {
     "XDG_CONFIG_HOME": "xdg-config", "XDG_DATA_HOME": "xdg-data",
     "PYTHONPYCACHEPREFIX": "python-cache",
 }
+XDG_VARS = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")
+XDG_HANDOFF = (
+    'for path in "$1" "$2" "$3"; do '
+    'if [ ! -d "$path" ] || [ -L "$path" ]; then '
+    'echo "The isolated XDG directory is unavailable" >&2; exit 125; '
+    'fi; done; '
+    'export XDG_CONFIG_HOME="$1" XDG_DATA_HOME="$2" XDG_CACHE_HOME="$3"; '
+    'shift 3; '
+)
 USER_CONFIG = """<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <FCParameters><FCParamGroup Name="Root"><FCParamGroup Name="BaseApp">
 <FCParamGroup Name="Preferences"><FCParamGroup Name="General">
@@ -260,6 +271,36 @@ def _profile_launch(work, sealed, macro):
     return arguments, clean
 
 
+def _xdg_payload_command(build_payload, argv, *, profile):
+    """Restore the staged XDG paths between sandbox setup and FreeCAD."""
+    command = build_payload(argv)
+    app_index = command.index(guard.APP_ID)
+    stop = 'echo TT_SCOPE_GATE_READY; kill -STOP "$$"; '
+    release = 'echo TT_SCOPE_GATE_RELEASED; exec "$@"'
+    require(command[app_index - 1:app_index + 5] == [
+        "--command=sh", guard.APP_ID, "-c", stop + release,
+        "tracktemplate-validation-gate", "FreeCAD",
+    ], "Unexpected guarded XO-001 entry")
+    require(profile.is_dir() and profile.resolve() == profile,
+            "Expected a direct staged profile directory")
+    options = command[2:app_index - 1]
+    paths = []
+    for name in XDG_VARS:
+        path = profile / PROFILE_ENV[name]
+        require(path.is_dir() and path.resolve() == path,
+                f"The staged {name} directory is unavailable")
+        prefix = f"--env={name}="
+        require([item for item in options if item.startswith(prefix)]
+                == [f"{prefix}{path}"], f"The staged {name} option differs")
+        paths.append(str(path))
+
+    # Flatpak applies its XDG defaults after processing command-line --env.
+    return [
+        *command[:app_index + 2], stop + XDG_HANDOFF + release,
+        command[app_index + 3], *paths, *command[app_index + 4:],
+    ]
+
+
 def _create_entry(work, sealed):
     profile = sealed / "profile"
     stage._write_new(profile / "user.cfg", USER_CONFIG.encode())
@@ -392,11 +433,16 @@ def _run_gui(work, assessment):
             assessment["failure"] = "guard"
             controls._record(work / "evidence/freecad-start-intent.json",
                              {"started": True})
-            receipt = guard.run_guarded_flatpak(
-                arguments, limits=LIMITS, evidence_dir=guard_dir, lease=lease,
-                context=guard.GuardContext(sleep=observe, runtime_dir=runtime_dir),
-                cwd=sealed / "profile/cwd", env=environment, isolate_profile=False,
+            payload_builder = partial(
+                _xdg_payload_command, guard._payload_command,
+                profile=sealed / "profile",
             )
+            with patch.object(guard, "_payload_command", payload_builder):
+                receipt = guard.run_guarded_flatpak(
+                    arguments, limits=LIMITS, evidence_dir=guard_dir, lease=lease,
+                    context=guard.GuardContext(sleep=observe, runtime_dir=runtime_dir),
+                    cwd=sealed / "profile/cwd", env=environment,
+                )
             observe(0)
             assessment["failure"] = "containment"
             deadline, processes = shared._guard_clearance(work / "evidence", receipt)
@@ -434,6 +480,8 @@ def _diagnostic(work):
                 bounded[name] = result["stage"]
             if result.get("error_class") in controls.ERROR_CLASSES:
                 bounded["entry_error_class"] = result["error_class"]
+            if name == "entry_stage" and result.get("runtime_check") in RUNTIME_CHECKS:
+                bounded["runtime_check"] = result["runtime_check"]
         except STAGE_ERRORS:
             pass
     try:
@@ -499,11 +547,11 @@ def _cleanup_proof(work):
     return cleanup
 
 
-def _stage_summary(path, read):
+def _stage_summary(path, read, *, maximum_bytes=REPORT_LIMIT):
     if not path.exists() and not path.is_symlink():
         return None, "missing"
     try:
-        require(controls._regular(path).st_size <= REPORT_LIMIT,
+        require(controls._regular(path).st_size <= maximum_bytes,
                 "Stage summary exceeds its limit")
         summary = read(path)
         require(isinstance(summary, dict) and summary.get("status") in ("PASS", "FAIL"),
@@ -522,6 +570,7 @@ def _finish(work, identity):
     cleanup = _cleanup_proof(work)
     installed, install_error = _stage_summary(
         evidence / "installer-result.json", lambda path: shared._installer_summary(path.parent),
+        maximum_bytes=1024**2,
     )
     acquired, acquire_error = _stage_summary(evidence / "acquire-result.json", controls._read)
     assessment, run_error = _stage_summary(evidence / "run-result.json", controls._read)

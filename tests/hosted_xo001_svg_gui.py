@@ -31,6 +31,10 @@ PROFILE_ENV = {
     "XDG_CACHE_HOME": "xdg-cache",
     "PYTHONPYCACHEPREFIX": "python-cache",
 }
+RUNTIME_CHECKS = {f"env-{key}" for key in PROFILE_ENV} | {
+    "python-flags", "profile-directory", "freecad-data-directory",
+    "flatpak-identity", "flatpak-commits", "svg-writer-file", "part-file",
+}
 ERROR_CLASSES = (
     AssertionError, ImportError, KeyError, OSError, RuntimeError, TypeError,
     ValueError,
@@ -68,16 +72,23 @@ def _stage_scope(stage):
     return scope
 
 
-def _runtime(stage, app):
+def _runtime(stage, app, receipt):
+    receipt["runtime_check"] = "python-flags"
     _require(sys.flags.optimize == 0 and sys.dont_write_bytecode,
              "Python test flags differ")
     profile = stage / "profile"
-    _require(profile.is_dir() and profile.resolve(strict=True) == profile
-             and all(os.environ.get(key) == str(profile / name)
-                     for key, name in PROFILE_ENV.items())
-             and Path(app.getUserAppDataDir()).resolve(strict=True)
-             == profile / "user-data", "FreeCAD profile differs")
+    receipt["runtime_check"] = "profile-directory"
+    _require(profile.is_dir() and profile.resolve(strict=True) == profile,
+             "Expected an isolated profile directory")
+    for key, name in PROFILE_ENV.items():
+        receipt["runtime_check"] = f"env-{key}"
+        _require(os.environ.get(key) == str(profile / name),
+                 "Isolated process environment differs")
+    receipt["runtime_check"] = "freecad-data-directory"
+    _require(Path(app.getUserAppDataDir()).resolve(strict=True) == profile / "user-data",
+             "FreeCAD data directory differs")
     metadata = ConfigParser(interpolation=None)
+    receipt["runtime_check"] = "flatpak-identity"
     _require(metadata.read("/.flatpak-info") == ["/.flatpak-info"]
              and metadata["Application"]["name"] == "org.freecad.FreeCAD"
              and metadata["Application"]["runtime"].removeprefix("runtime/")
@@ -86,10 +97,13 @@ def _runtime(stage, app):
         "app_commit": metadata["Instance"]["app-commit"],
         "platform_commit": metadata["Instance"]["runtime-commit"],
     }
+    receipt["runtime_check"] = "flatpak-commits"
     _require(observed == RUNTIME, "Flatpak deployment differs")
     for path, expected in HOST_MODULES.items():
+        receipt["runtime_check"] = "svg-writer-file" if path.suffix == ".py" else "part-file"
         _require(sha256(_read(path, 32 * 1024**2)).hexdigest() == expected,
                  "FreeCAD host module identity differs")
+    del receipt["runtime_check"]
     return observed
 
 
@@ -155,7 +169,7 @@ def start(stage: Path):
             receipt["stage"] = "inputs"
             scope = _stage_scope(stage)
             receipt["stage"] = "runtime"
-            receipt["runtime"] = _runtime(stage, app)
+            receipt["runtime"] = _runtime(stage, app, receipt)
             receipt["stage"] = "renderer"
             qt = SimpleNamespace(QtCore=QtCore, QtGui=QtGui, QtTest=QtTest,
                                  QtWidgets=QtWidgets)
