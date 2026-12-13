@@ -45,7 +45,7 @@ def observed_receipt():
             "revised_signature": evidence.REVISED_SIGNATURE,
             "revised_swaps": 1,
             "transition_id": "SET-001/curve-track/2/transition/exit",
-            "transition_length_mm": 360.0,
+            "transition_length_mm": 359.9999999962357,
         },
         edit_breakdown={
             "input_events": duration(40, 32), "input_event_drain_within_input": duration(15, 10),
@@ -71,6 +71,13 @@ class EvidenceTests(unittest.TestCase):
     def test_incomplete_preflight_preserves_known_reason_and_context(self):
         raw = initial_receipt()
         self.assertEqual(evidence.project(raw), raw)
+
+    def test_exit_length_tolerance_includes_both_bounds(self):
+        for length in (359.99, 360.01):
+            with self.subTest(length=length):
+                raw = observed_receipt()
+                raw["after"]["transition_length_mm"] = length
+                self.assertEqual(evidence.project(raw), raw)
 
     def test_incomplete_after_apply_keeps_checked_timing_without_claiming_visibility(self):
         raw = observed_receipt()
@@ -102,6 +109,8 @@ class EvidenceTests(unittest.TestCase):
         for section, key, value in (
             ("after", "revised_signature", evidence.OLD_SIGNATURE),
             ("after", "revised_red_pixels", True),
+            ("after", "transition_length_mm", 360.011),
+            ("after", "transition_length_mm", float("nan")),
             ("before", "crop", [1250, 100, 640, 480]),
             ("before", "revised_center", [1024, 102]),
             ("after", "revised_swaps", 3),

@@ -204,6 +204,7 @@ class Fixture:
 class ScreenWitnessTests(TestCase):
     def test_revised_root_pixels_and_current_signature_after_clean_disconnect(self):
         fixture = Fixture()
+        fixture.new.analysis.transition_length_mm = 359.9999999962357
         witness = fixture.build()
         self.assertEqual(len(fixture.screen.reads), 1)
         fixture.revise(witness)
@@ -217,12 +218,22 @@ class ScreenWitnessTests(TestCase):
         self.assertGreaterEqual(result["revised_red_pixels"], 3)
         self.assertEqual(result["revised_signature"], "new")
         self.assertEqual(result["revised_swaps"], 1)
+        self.assertEqual(result["transition_length_mm"], 359.9999999962357)
         self.assertEqual(len(fixture.screen.reads), 2)
         self.assertEqual(fixture.screen.reads[0], fixture.screen.reads[1])
         self.assertEqual(fixture.screen.reads[0][0], 0)
         with self.assertRaisesRegex(WitnessUnavailable, "duplicate-after-screen-read"):
             witness.after(fixture.new)
         self.assertEqual(len(fixture.screen.reads), 2)
+
+    def test_revised_length_outside_observation_tolerance_blocks_screen_read(self):
+        fixture = Fixture()
+        fixture.new.analysis.transition_length_mm = 360.011
+        witness = fixture.build()
+        fixture.revise(witness)
+        with self.assertRaisesRegex(WitnessUnavailable, "revised-state-unconfirmed"):
+            witness.after(fixture.new)
+        self.assertEqual(len(fixture.screen.reads), 1)
 
     def test_stale_and_preclick_swaps_cannot_set_the_revised_swap_count(self):
         fixture = Fixture()

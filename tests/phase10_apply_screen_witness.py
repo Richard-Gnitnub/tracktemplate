@@ -5,7 +5,9 @@ root-window pixels and does not request a repaint or add an event drain.
 """
 
 from contextlib import contextmanager
-from math import hypot, isclose
+from math import hypot
+
+from tools.phase10_apply_diagnostic_evidence import exit_length_matches
 
 
 EXIT_ID = "SET-001/curve-track/2/transition/exit"
@@ -357,7 +359,7 @@ class ScreenWitness:
         _require(self._revised_swaps > 0, "revised-swap-unconfirmed")
         _require(
             state == self._expected_state
-            and isclose(state.analysis.transition_length_mm, 360.0, abs_tol=1e-9, rel_tol=0.0),
+            and exit_length_matches(state.analysis.transition_length_mm),
             "revised-state-unconfirmed",
         )
         self._confirm_state(state, self._expected)
