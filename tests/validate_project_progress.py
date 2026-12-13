@@ -416,6 +416,17 @@ PHASE10_CURRENT_STATUS = (
     "D-P10-003 accepts Exit 10-2. D-P10-005 accepts Exit 10-1. "
     "D-P10-006 accepts Exit 10-4. Exit 10-5 stays Pending."
 )
+DP10_009_STATUS = (
+    "Under D-P10-009, the D-P6-008 improvement condition for the tested Entry/Exit "
+    "edit is no longer necessary."
+)
+DP10_009_ANCHOR = "phase-10-entry-exit-response-acceptance-panel"
+DP10_009_HEADING = "D-P10-009 Decision on the Entry/Exit edit time"
+DP10_009_AUTHORITY = (
+    "I approve accepting the measured responsiveness for the tested Entry/Exit "
+    "edit and closing D-P6-008 now. Record the Level 3 decision using the evidence "
+    "we already have. Keep beta acceptance separate. No more runs."
+)
 PHASE10_OPENING_ANCHOR = "phase-10-opening-panel"
 PHASE10_EXIT3_ANCHOR = "phase-10-exit-3-acceptance-panel"
 DP10_002_HEADING = "D-P10-002 Phase 10 Exit 3 acceptance panel"
@@ -1396,8 +1407,10 @@ def _validate_owner_view(plan: str) -> None:
         'The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result',
         'STEP output is not qualified',
         'Physical fit, production and rights clearance are not accepted',
-        'All previous acceptance limits and all 24 risk duties stay',
-        'D-P6-008 stays Deferred — unmet',
+        'All previous acceptance limits apply',
+        'The 24 risks stay open',
+        'This acceptance applies only to the Entry/Exit edit in the test conditions',
+        DP10_009_STATUS,
         'TERM-R04 stays open',
         'Output stays private-development. Project status stays unknown',
         'The remaining checks and production package clearance can occur after Exit 9B-3',
@@ -1409,7 +1422,7 @@ def _validate_owner_view(plan: str) -> None:
         'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
         'The B8 assembly and the checks on B and C',
         'Keep the C10 baseline and the TO-001 and XO-001 regression tests',
-        'Before beta acceptance, complete the checks for Exit 10-5 in D-P10-007',
+        'Before beta acceptance, complete the applicable checks for Exit 10-5',
     ):
         _require(
             fragment in owner_view,
@@ -1417,11 +1430,11 @@ def _validate_owner_view(plan: str) -> None:
         )
     expected_row_digests = (
         '1dc8a59210fa5599d33146259915886d14381a039349686d0a37d6b2bc602c3d',
-        '992bb338d695827ca9597b82f73d7dacfa08e4e2ce6fc324b61e7a13595f5200',
+        '16a4a6f441499bd51681547927324b311805c0232ed805c9427f7ec29a6eb63e',
         'bea766dd9230d6f0dd04ec84cbd1c54d0257ffd9854a99affbd40d2d77166acd',
-        '71030a1fdbdbc15423fa655c1c354faa3406debc84d376a611e73b98c2ccb688',
-        '136a7ac1d3bb9ae17536147d713a4ffecca63dc3d770ddb604fd0338af165e83',
-        'f5f294690ff8c2075ed5960673355b75980a112ceddb90baee749f92c40aca9c',
+        '954a8872e041aa9de2e965c9c1c3688287af13a012b9dc580f341c853edcba4b',
+        '38be679906f26355f03d389302d3d94e89492072a28c69f4452797c878b72911',
+        '2cca922d8ba68efbd75a88cb468d193d0a1bc3f9bc85c75a0db1880ca5f24532',
     )
     for row, digest in zip(rows, expected_row_digests):
         _require(
@@ -1443,6 +1456,7 @@ def _validate_owner_view(plan: str) -> None:
          ("D-P10-003", f"current/PHASE_EVIDENCE.md#{PHASE10_EXIT2_ANCHOR}"),
          ("D-P10-005", f"current/PHASE_EVIDENCE.md#{PHASE10_EXIT1_ANCHOR}"),
          ("D-P10-006", f"current/PHASE_EVIDENCE.md#{PHASE10_EXIT4_ANCHOR}"),
+         ("D-P10-009", f"current/PHASE_EVIDENCE.md#{DP10_009_ANCHOR}"),
          ("D-P9-019", "current/PHASE_EVIDENCE.md#rea-bc-scope-panel")),
         "project-plan owner view closeout or acceptance route drifted",
     )
@@ -1528,6 +1542,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ('D-P10-006', 'ccc4080c13d59c33ef0ac12056de330feff30132f603a320d7bb6509ffe138b2'),
         ('D-P10-007', '89638087ebb41dcb3d7f055be32e55c6a04407f826446e0ea90f4884fd165e73'),
         ('D-P10-008', '6fe95b5b792f1da18d1d2e919599f190b634e70c3236fd91fe673ef5cdb8a2cd'),
+        ('D-P10-009', '843e947d61fcca6c39e4467ffe640447a90c6352c002e10e16ed9ad290b5f7fa'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -1691,8 +1706,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
     )
     preamble = direct_section_content(plan, "Project Plan", level=1)
     _require(
-        "D-P6-008 stays Deferred — unmet" in _semantic_text(preamble),
-        "the carried D-P6-008 obligation is missing",
+        DP10_009_STATUS in _semantic_text(preamble),
+        "the D-P10-009 bounded closure is missing",
     )
     _require(
         ("Phase 9A is closed at 4/4 under D-P9-010 for its frozen "
@@ -3173,8 +3188,20 @@ def _validate_exit_conditions(
     phase5_closeout: str,
     current_evidence: str,
 ) -> None:
+    phase6_plan = _section(plan, "Phase 6 exit conditions")
+    _require(
+        "The table gives the results at Phase 6 closeout." in phase6_plan
+        and ("The D-P6-008 improvement condition for this edit is no longer "
+             "necessary before beta acceptance.") in phase6_plan,
+        "project-plan Phase 6 closure route or historical scope drifted",
+    )
+    _require(
+        ("D-P10-009", f"current/PHASE_EVIDENCE.md#{DP10_009_ANCHOR}")
+        in MARKDOWN_LINK_RE.findall(phase6_plan),
+        "project-plan Phase 6 closure route or historical scope drifted",
+    )
     plan_states: list[str] = []
-    for line in _section(plan, "Phase 6 exit conditions").splitlines():
+    for line in phase6_plan.splitlines():
         cells = _cells(line) if line.startswith("|") else []
         if len(cells) == 3 and cells[0] not in {"Exit condition", "---"}:
             plan_states.append(cells[1])
@@ -4893,6 +4920,35 @@ def _validate_exit4_deferral_risk(
         )
 
 
+def _live_risks_after_dp10_009(
+    archived: list[dict[str, object]],
+    phase5: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Preserve archived duties except the two resolved deferral additions."""
+    baseline = {
+        record["id"]: record
+        for record in phase5
+        if record["id"] in {"PR-15", "QA-R04"}
+    }
+    current = []
+    for record in archived:
+        original = baseline.get(record["id"])
+        if original is None:
+            current.append(record)
+            continue
+        _validate_exit4_deferral_risk(record, original)
+        current.append({
+            **original,
+            "required_work": str(original["required_work"])
+            + " Preserve the D-P6-008 measurement rules and retained negative evidence. "
+            "Do not start the work that the Phase 6 closeout identifies as stopped.",
+            "closure_evidence": str(original["closure_evidence"])
+            + " D-P10-009 records Richard’s acceptance of the measured time for "
+            "the Entry/Exit edit in this test.",
+        })
+    return current
+
+
 def _validate_risks(plan: str) -> None:
     document = _load_json(RISKS_PATH)
     phase8_document = _load_json(PHASE8_RISKS_PATH)
@@ -4925,8 +4981,8 @@ def _validate_risks(plan: str) -> None:
     )
     _require(
         document["current_phase"] == 10
-        and document["updated_on"] == "2026-12-04",
-        "risk register is not the Phase 10 opening state",
+        and document["updated_on"] == "2026-12-13",
+        "risk register is not the D-P10-009 state",
     )
     _require(
         set(phase8_document) == set(document)
@@ -4936,8 +4992,10 @@ def _validate_risks(plan: str) -> None:
         "frozen risk snapshot is not the Phase 8 closeout state",
     )
     _require(
-        document["risks"] == phase8_document["risks"],
-        "Phase 10 live risks differ from the retained Phase 8 closeout set",
+        document["risks"] == _live_risks_after_dp10_009(
+            phase8_document["risks"], phase5_document["risks"],
+        ),
+        "Phase 10 live risks differ from the bounded D-P10-009 adjustment",
     )
     _require(
         set(phase7_document) == set(document)
@@ -5037,7 +5095,6 @@ def _validate_risks(plan: str) -> None:
     for risk_id, record in by_id.items():
         frozen = phase5_by_id[risk_id]
         if risk_id in {"PR-15", "QA-R04"}:
-            _validate_exit4_deferral_risk(record, frozen)
             continue
         if risk_id not in governance_risks:
             _require(
@@ -8443,7 +8500,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 35
+        and len(records) == 36
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8497,6 +8554,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (32, 'D-P10-006', '54563a9462dd1e8e2a7ab60bbf07c175b552bbec86b6557e9675157d0ec63638'),
         (33, 'D-P10-007', 'd8dd8841ea12eb1acf634027ec790a0b198f04608b82cdd021ce5fdba05b461c'),
         (34, 'D-P10-008', 'dd0f3dad66f96ed20009bd2101f78e573a0395128a50f1bb77c76c87e6d5f1e1'),
+        (35, 'D-P10-009', 'b6b9cb338fe956e16bfbc04f1c91a663985fdf0a9ecb2096d985bb1641e56286'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8635,7 +8693,8 @@ def _validate_phase10_opening(evidence: str, record: dict) -> None:
     authority = "$tracktemplate-continue open phase 10"
     preamble = _document_preamble(evidence, "Phase 10 Opening Record")
     _require(
-        PHASE10_CURRENT_STATUS in _semantic_text(preamble),
+        PHASE10_CURRENT_STATUS in _semantic_text(preamble)
+        and DP10_009_STATUS in _semantic_text(preamble),
         "Phase 10 opening status drifted",
     )
     _require(
@@ -8845,6 +8904,27 @@ def _validate_dp10_008_apply_diagnostic(evidence: str, record: dict) -> None:
     )
 
 
+def _validate_dp10_009_edit_response(evidence: str, record: dict) -> None:
+    """Bind acceptance to the tested edit and keep the separate beta gate."""
+    marker = f'<a id="{DP10_009_ANCHOR}"></a>'
+    target = f"reference/current/PHASE_EVIDENCE.md#{DP10_009_ANCHOR}"
+    panel = direct_section_content(evidence, DP10_009_HEADING)
+    _require(
+        evidence.count(marker) == 1
+        and f"{marker}\n\n## {DP10_009_HEADING}\n" in evidence
+        and record["id"] == "D-P10-009"
+        and record["evidence"] == record["panel_record"] == target
+        and record["authority"] == DP10_009_AUTHORITY
+        and _blockquote_paragraphs(panel) == [DP10_009_AUTHORITY],
+        "D-P10-009 exact owner authority or panel route drifted",
+    )
+    _require(
+        hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
+        == "d7f61497b96597884a82a44a01be7ae81634c9b5e6aacf6e5039f40dca66ce64",
+        "D-P10-009 measured acceptance or bounded conditions drifted",
+    )
+
+
 def _validate_phase9b_holding(evidence: str) -> None:
     """Keep opening authority and the current bounded exit status."""
     preamble_section = direct_section_content(
@@ -8966,6 +9046,7 @@ def _validate_dp9_012_admission(evidence: str) -> None:
          ("D-P10-003", f"#{PHASE10_EXIT2_ANCHOR}"),
          ("D-P10-005", f"#{PHASE10_EXIT1_ANCHOR}"),
          ("D-P10-006", f"#{PHASE10_EXIT4_ANCHOR}"),
+         ("D-P10-009", f"#{DP10_009_ANCHOR}"),
          ("D-P9-019", "#rea-bc-scope-panel")),
         "Phase 9B evidence owner-view route drifted",
     )
@@ -9055,7 +9136,9 @@ def _validate_phase9a_preservation(evidence: str, risks: bytes) -> None:
     )
     _require(
         hashlib.sha256(risks).hexdigest() == expected_risks
-        and _load_json(RISKS_PATH)["risks"] == json.loads(risks)["risks"],
+        and _load_json(RISKS_PATH)["risks"] == _live_risks_after_dp10_009(
+            json.loads(risks)["risks"], _load_json(PHASE5_RISKS_PATH)["risks"],
+        ),
         "Phase 9A archived or live risk duties changed",
     )
 
@@ -9874,7 +9957,7 @@ def _validate_decisions(plan: str) -> None:
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
         "It contains decisions D-GOV-024 to D-GOV-026. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
-        "It also contains D-P10-004, D-P10-005, D-P10-006, D-P10-007 and D-P10-008."
+        "It also contains decisions D-P10-004 to D-P10-009."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
@@ -9897,7 +9980,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-P9-032",
            "D-P9-033", "D-P9-036", "D-P9-037", "D-P9-038", "D-P9-039", "D-P9-040",
            "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
-           "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008",
+           "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008", "D-P10-009",
            "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
@@ -10056,54 +10139,69 @@ def _validate_exit4_sequence_deferral(
     architecture: str,
     modularisation: str,
 ) -> None:
-    """Keep D-P6-008 a bounded sequence exception with unmet duties."""
+    """Keep the bounded closure separate from the migration and retirement controls."""
     _require(
         "8. **Migration is incremental.** The existing implementation remains "
         "the comparison path until each replacement proves output equivalence "
         "and a measured resource improvement." in architecture,
         "D-P6-008 changed architecture invariant 8",
     )
-    sequence = _semantic_text(direct_section_content(
-        architecture, "Migration sequence",
-    ))
+    sequence_section = direct_section_content(architecture, "Migration sequence")
+    sequence = _semantic_text(sequence_section)
     for clause in (
         "expand only after correctness and performance checks pass for the "
         "previous slice",
-        "bounded exception to step 6",
-        "does not prevent subsequent Core development that the owner "
-        "separately authorises",
-        "obligation stays mandatory before Phase 10 beta acceptance",
-        "All normal per-slice correctness and performance checks still apply",
-        "exception changes only the sequence",
-        "accepts no performance result. Numerical budgets or improvement on "
-        "another workload do not give the required evidence for this obligation",
-        "Invariant 8 and all legacy-retirement conditions still apply",
-        "Phase closure and subsequent phase opening need different owner "
-        "decisions",
+        "D-P6-008 gave an exception to step 6 for the bounded Entry/Exit edit",
+        "D-P10-009 gives acceptance for the measured time of this edit",
+        "The D-P6-008 improvement condition for this edit is no longer necessary "
+        "before beta acceptance",
+        "Keep the usual correctness and performance checks for each slice",
+        "Invariant 8 and the legacy-retirement conditions stay in effect",
+        "Use one owner decision to complete a phase and a different decision "
+        "to start the next phase",
     ):
         _require(
             clause in sequence,
             "D-P6-008 architecture sequence exception drifted: " + clause,
         )
-    stage = _semantic_text(direct_section_content(
+    _require_links(
+        sequence_section,
+        (("PROJECT_PLAN.md", "PROJECT_PLAN.md"),
+         ("current/PHASE_EVIDENCE.md", "current/PHASE_EVIDENCE.md"),
+         ("PRODUCT_VISION.md", "PRODUCT_VISION.md"),
+         ("D-P6-008", "history/phase-closeouts/PHASE6_CLOSEOUT.md"
+          "#phase-6-exit-4-deferral-panel"),
+         ("D-P10-009", f"current/PHASE_EVIDENCE.md#{DP10_009_ANCHOR}")),
+        "D-P6-008 architecture sequence exception drifted: closure route",
+    )
+    stage_section = direct_section_content(
         modularisation, "Stage M4: deferred geometry seam", level=3,
-    ))
+    )
+    stage = _semantic_text(stage_section)
     for clause in (
         "Exit condition: the architecture produces a measured resource "
         "improvement without hiding cost or reducing validation",
-        "Phase 6 improvement obligation for the bounded Entry/Exit scope has "
-        "Deferred — unmet status. It stays mandatory before Phase 10 beta "
-        "acceptance",
-        "subsequent Core development with its own authority",
-        "Deferred — unmet status",
-        "keeps normal per-slice checks and all legacy-retirement conditions",
-        "deferral does not complete Stage M4 or authorise Stage M5 "
-        "implementation",
+        "D-P6-008 gave an exception to the sequence for the bounded Entry/Exit edit",
+        "D-P10-009 gives acceptance for the measured time of this edit",
+        "The D-P6-008 improvement condition for this edit is no longer necessary "
+        "before beta acceptance",
+        "gives the checks for each slice and the legacy-retirement conditions",
+        "The exit condition for Stage M4 stays in effect. Implementation of Stage M5 "
+        "requires a different owner decision",
     ):
         _require(
             clause in stage,
             "D-P6-008 Stage M4 sequence exception drifted: " + clause,
         )
+    _require_links(
+        stage_section,
+        (("PERFORMANCE_SOP.md", "PERFORMANCE_SOP.md"),
+         ("D-P6-008", "history/phase-closeouts/PHASE6_CLOSEOUT.md"
+          "#phase-6-exit-4-deferral-panel"),
+         ("D-P10-009", f"current/PHASE_EVIDENCE.md#{DP10_009_ANCHOR}"),
+         ("architecture", "ARCHITECTURE.md#migration-sequence")),
+        "D-P6-008 Stage M4 sequence exception drifted: closure route",
+    )
 
 
 def _validate_architecture_direction(architecture: str) -> None:
@@ -11698,6 +11796,10 @@ def main() -> None:
     _validate_dp10_008_apply_diagnostic(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][34],
+    )
+    _validate_dp10_009_edit_response(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][35],
     )
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))

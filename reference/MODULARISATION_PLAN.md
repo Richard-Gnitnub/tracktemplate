@@ -439,15 +439,14 @@ Exit condition: one complete capability follows the target dependency direction 
 
 Exit condition: the architecture produces a measured resource improvement without hiding cost or reducing validation.
 
-Under [D-P6-008](history/phase-closeouts/PHASE6_CLOSEOUT.md#phase-6-exit-4-deferral-panel), the
-Phase 6 improvement obligation for the bounded Entry/Exit scope has
-Deferred — unmet status. It stays mandatory before Phase 10 beta acceptance.
-The decision gives an exception to the sequence from Stage M4 to subsequent
-Core development with its own authority.
-
-The [architecture exception](ARCHITECTURE.md#migration-sequence) keeps normal
-per-slice checks and all legacy-retirement conditions. This deferral does not
-complete Stage M4 or authorise Stage M5 implementation.
+[D-P6-008](history/phase-closeouts/PHASE6_CLOSEOUT.md#phase-6-exit-4-deferral-panel) gave an
+exception to the sequence for the bounded Entry/Exit edit.
+[D-P10-009](current/PHASE_EVIDENCE.md#phase-10-entry-exit-response-acceptance-panel) gives acceptance for the measured time of this edit.
+The D-P6-008 improvement condition for this edit is no longer necessary before beta acceptance.
+The [architecture](ARCHITECTURE.md#migration-sequence) gives the checks for
+each slice and the legacy-retirement conditions.
+The exit condition for Stage M4 stays in effect. Implementation of Stage M5
+requires a different owner decision.
 
 ### Stage M5: repeat by capability
 

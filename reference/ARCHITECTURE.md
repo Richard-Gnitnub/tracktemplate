@@ -724,17 +724,13 @@ join this sequence without separate Level 3 authority.
 6. **Migrate by entity family:** expand only after correctness and performance checks pass for the previous slice.
 7. **Retire legacy paths:** remove a legacy path only after representative parity evidence and user acceptance.
 
-[D-P6-008](history/phase-closeouts/PHASE6_CLOSEOUT.md#phase-6-exit-4-deferral-panel) gives one
-bounded exception to step 6. The unmet Phase 6 Entry/Exit improvement obligation
-does not prevent subsequent Core development that the owner separately authorises.
-The obligation stays mandatory before Phase 10 beta acceptance.
-All normal per-slice correctness and performance checks still apply.
-
-This exception changes only the sequence. It accepts no performance result.
-Numerical budgets or improvement on another workload do not give the required
-evidence for this obligation. Invariant 8 and all legacy-retirement conditions
-still apply. Phase closure and subsequent phase opening need different owner
-decisions.
+[D-P6-008](history/phase-closeouts/PHASE6_CLOSEOUT.md#phase-6-exit-4-deferral-panel) gave an
+exception to step 6 for the bounded Entry/Exit edit.
+[D-P10-009](current/PHASE_EVIDENCE.md#phase-10-entry-exit-response-acceptance-panel) gives acceptance for the measured time of this edit.
+The D-P6-008 improvement condition for this edit is no longer necessary before beta acceptance.
+Keep the usual correctness and performance checks for each slice.
+Invariant 8 and the legacy-retirement conditions stay in effect.
+Use one owner decision to complete a phase and a different decision to start the next phase.
 
 Do not attempt a whole-macro rewrite.
 
