@@ -50,6 +50,43 @@ The five criteria below are from the
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Evidenced — owner-accepted 2026-12-12 under [D-P10-006](#phase-10-exit-4-acceptance-panel) |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
 
+<a id="phase-10-beta-feature-freeze-panel"></a>
+
+## D-P10-007 Phase 10 beta feature freeze panel
+
+Richard approves the beta feature freeze on 2026-12-12.
+The freeze applies to the [seven Workbench commands](#phase-10-exit-1-acceptance-panel)
+and their tested inputs. The source is protected `main` at
+`d5446124b4ca3e50c83d23bbcf36f89a97370bd3`. Phase 10 is Open at 4/5.
+Exit 10-5 stays Pending.
+
+> I approve freezing the seven-command beta feature scope at `d544612` within the reviewed limits. Record the decision under the repository’s Level 3 process. Limit follow-up changes to release blockers, defects, evidence and documentation. Keep Exit 10-5 pending and bring beta acceptance back to me once the outstanding checks are complete.
+
+Richard was the panel chair and made the decision. Codex presented the
+evidence. An independent QA reviewer examined the scope and risks.
+The recommendation is **Proceed with bounded conditions**.
+The risk review receipt has SHA-256
+`2542b01b6650e187c838326a38463965589ebdd72cf19c53e8e6d7ba192cc279`.
+
+The panel examined the [command results](#phase-10-exit-1-acceptance-panel)
+and the results in the [Exit 10-4 matrix](#phase-10-exit-4-acceptance-panel).
+It also examined the [installation and upgrade results](#phase-10-exit-3-acceptance-panel).
+Use these results only for the tested Addon and host profile.
+The panel found no problem that prevents the feature freeze.
+Keep the test limits and all requirements for the [open risks](risks.json).
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Limit follow-up changes to release blockers, defects, evidence and documentation. Use the seven commands and their tested input and export limits (PR-20). | Richard and the Phase 10 integration owner, for each follow-up change. |
+| Supply improvement evidence for the Entry/Exit workload in D-P6-008 (PR-15, QA-R04). An independent reviewer must examine the evidence. D-P6-008 stays Deferred — unmet. | Richard is responsible for this work until he assigns it to a named Phase 10 integration owner. He accepts the result before beta acceptance. |
+| Identify the exact beta Addon. Check the procedure for reproducible assembly. Identify the supported host profile and installation routes (PR-19). | Packaging and integration owners, before beta acceptance. The Phase 11 release owner keeps the two-build comparison requirement. |
+| Provide operator guidance. Get a clean-reader review of the guidance. Complete the documented installation and first-start check (QA-R05). | Documentation and packaging owners, before beta acceptance. |
+
+Keep B15 for comparison and rollback. Direct REA B/C production export,
+LMS work and the Layout Editor stay deferred. Get the applicable authority
+for beta packaging, new tests, host qualification, wider output use and
+publication. After you complete the checks, ask Richard for beta acceptance.
+
 <a id="phase-10-exit-4-acceptance-panel"></a>
 
 ## D-P10-006 Phase 10 Exit 4 acceptance panel
@@ -1771,7 +1808,7 @@ Then stop. Do not merge. Do not start one more outcome.
 | What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits and all 24 risk duties stay. <br><br>D-P6-008 stays Deferred — unmet. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
 | Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. |
-| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. For Exit 10-5, review the feature scope for the beta. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. Before beta acceptance, complete the checks for Exit 10-5 in D-P10-007. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 

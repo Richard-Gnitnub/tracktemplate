@@ -450,6 +450,16 @@ DP10_006_AUTHORITY = (
     "accordance with repo policies"
 )
 PHASE10_EXIT4_STATUS = "Evidenced — owner-accepted 2026-12-12 under D-P10-006"
+PHASE10_FEATURE_FREEZE_ANCHOR = "phase-10-beta-feature-freeze-panel"
+DP10_007_HEADING = "D-P10-007 Phase 10 beta feature freeze panel"
+DP10_007_SOURCE = "d5446124b4ca3e50c83d23bbcf36f89a97370bd3"
+DP10_007_AUTHORITY = (
+    "I approve freezing the seven-command beta feature scope at `d544612` within "
+    "the reviewed limits. Record the decision under the repository’s Level 3 "
+    "process. Limit follow-up changes to release blockers, defects, evidence and "
+    "documentation. Keep Exit 10-5 pending and bring beta acceptance back to me "
+    "once the outstanding checks are complete."
+)
 EXPECTED_PHASE10_CRITERIA = (
     "All agreed release-candidate capabilities run through modular source; "
     "no unowned production path depends on historical monkey patches.",
@@ -1399,7 +1409,7 @@ def _validate_owner_view(plan: str) -> None:
         'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
         'The B8 assembly and the checks on B and C',
         'Keep the C10 baseline and the TO-001 and XO-001 regression tests',
-        'For Exit 10-5, review the feature scope for the beta',
+        'Before beta acceptance, complete the checks for Exit 10-5 in D-P10-007',
     ):
         _require(
             fragment in owner_view,
@@ -1411,7 +1421,7 @@ def _validate_owner_view(plan: str) -> None:
         'bea766dd9230d6f0dd04ec84cbd1c54d0257ffd9854a99affbd40d2d77166acd',
         '71030a1fdbdbc15423fa655c1c354faa3406debc84d376a611e73b98c2ccb688',
         '136a7ac1d3bb9ae17536147d713a4ffecca63dc3d770ddb604fd0338af165e83',
-        '28a84dbbb40d21b930494f3960545cfc2b3b44a3130dc13f0b78298d96d24a8c',
+        'f5f294690ff8c2075ed5960673355b75980a112ceddb90baee749f92c40aca9c',
     )
     for row, digest in zip(rows, expected_row_digests):
         _require(
@@ -1516,6 +1526,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ('D-P10-004', 'b59687ec9d77f6c2f0f92affdd2bb51d02c3b48f355cc613c7247a46a8500034'),
         ('D-P10-005', 'bda2e609dcc375031b5c3bfdf414aa85339511b1f5502ae4220b848e843414c9'),
         ('D-P10-006', 'ccc4080c13d59c33ef0ac12056de330feff30132f603a320d7bb6509ffe138b2'),
+        ('D-P10-007', '89638087ebb41dcb3d7f055be32e55c6a04407f826446e0ea90f4884fd165e73'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8431,7 +8442,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 33
+        and len(records) == 34
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8483,6 +8494,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (30, 'D-P10-004', '78ff8615b6905f6154aa4e5be90e08de3d8e028d62f02b7e13c4362dc342d497'),
         (31, 'D-P10-005', '474bf6466258489a667a7f0af3b95b7587a99227edd2f895e052d0ca8c407f07'),
         (32, 'D-P10-006', '54563a9462dd1e8e2a7ab60bbf07c175b552bbec86b6557e9675157d0ec63638'),
+        (33, 'D-P10-007', 'd8dd8841ea12eb1acf634027ec790a0b198f04608b82cdd021ce5fdba05b461c'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8782,6 +8794,31 @@ def _validate_dp10_006_acceptance(evidence: str, record: dict) -> None:
         hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
         == "1a7a710f7bd6d806c4dc87109098f4fcecd3a90f334ef3562253a9a9d266e14b",
         "D-P10-006 accepted evidence or bounded conditions drifted",
+    )
+
+
+def _validate_dp10_007_feature_freeze(evidence: str, record: dict) -> None:
+    """Bind the freeze to the seven-command source and owner authority."""
+    anchor = f'<a id="{PHASE10_FEATURE_FREEZE_ANCHOR}"></a>'
+    target = f"reference/current/PHASE_EVIDENCE.md#{PHASE10_FEATURE_FREEZE_ANCHOR}"
+    panel = direct_section_content(evidence, DP10_007_HEADING)
+    _require(
+        record["id"] == "D-P10-007"
+        and record["decided_on"] == "2026-12-12"
+        and record["status"] == "Accepted"
+        and record["panel_required_under_current_policy"] is True
+        and record["evidence"] == record["panel_record"] == target
+        and record["authority"] == DP10_007_AUTHORITY
+        and evidence.count(anchor) == 1
+        and f"{anchor}\n\n## {DP10_007_HEADING}\n" in evidence
+        and _blockquote_paragraphs(panel) == [_semantic_text(DP10_007_AUTHORITY)]
+        and DP10_007_SOURCE in panel,
+        "D-P10-007 exact owner authority, source or panel route drifted",
+    )
+    _require(
+        hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
+        == "198455a41644e45012cb9e819164ffbc4937be38d50a54a622d6a2a76a61f8f3",
+        "D-P10-007 accepted evidence or bounded conditions drifted",
     )
 
 
@@ -9814,7 +9851,7 @@ def _validate_decisions(plan: str) -> None:
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
         "It contains decisions D-GOV-024 to D-GOV-026. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
-        "It also contains D-P10-004, D-P10-005 and D-P10-006."
+        "It also contains D-P10-004, D-P10-005, D-P10-006 and D-P10-007."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
@@ -9837,7 +9874,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-021", "D-P9-022", "D-P9-030", "D-P9-031", "D-P9-032",
            "D-P9-033", "D-P9-036", "D-P9-037", "D-P9-038", "D-P9-039", "D-P9-040",
            "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
-           "D-P10-005", "D-P10-006",
+           "D-P10-005", "D-P10-006", "D-P10-007",
            "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
@@ -11630,6 +11667,10 @@ def main() -> None:
     _validate_dp10_006_acceptance(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][32],
+    )
+    _validate_dp10_007_feature_freeze(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][33],
     )
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))
