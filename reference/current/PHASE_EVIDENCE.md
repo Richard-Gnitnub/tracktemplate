@@ -151,9 +151,9 @@ The task does not start FreeCAD.
 
 ### Issue 266 image for the XO-001 test
 
-The data below identify the `linux/amd64` OCI image for a possible
-XO-001 test. The test uses `Selected Export` to make SVG and CSV files.
-The project owner has yet to approve use of this image in the test.
+The following data identify the `linux/amd64` OCI image for the test in
+[D-GOV-028](#oci-xo001-confirmation-panel). The test uses `Selected Export`
+to make SVG and CSV files.
 
 | Item | Value |
 | --- | --- |
@@ -172,10 +172,34 @@ The [issue 390 test](https://github.com/Richard-Gnitnub/tracktemplate/actions/ru
 gave the same cutting paths and CSV data as the Flatpak test. The issue
 390 test used a different image.
 
-The project owner must give approval for GitHub to get the archive.
-Before the test starts, the workflow on protected `main` must check the
-archive. A separate owner decision is necessary for use of the image in
-the test.
+<a id="oci-xo001-confirmation-panel"></a>
+
+## D-GOV-028 OCI test for XO-001
+
+On 2026-12-14, Richard gives authority for one XO-001 `Selected Export` test.
+Use the [specified OCI image](#issue-266-image-for-the-xo-001-test).
+Make SVG files with the CSV option on.
+The review recommends **Proceed with bounded conditions**.
+
+Before the test, get an independent review of the launcher on protected
+`main`. Use the exact Git commit from the review. Run one job on GitHub
+Ubuntu 24.04 X64. Use only the first attempt.
+
+Use a 30 min limit for the job. Use a 570 s limit for image preparation.
+This limit includes 25 s for cleanup. Use a 60 s limit to get the fixture.
+Use limits of one CPU, 128 tasks, 4 GiB of memory and 300 s for FreeCAD.
+Set swap to zero. Keep the existing limits for display isolation and
+available host memory. Use the fixture, Addon and comparison from the
+[issue 390 result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49312760649).
+
+| Risk control | Owner and time |
+| --- | --- |
+| Use only the encrypted archive in [artifact 16775053967](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49329094416/artifacts/16775053967). Keep its existing retention time. Give only the GitHub job on protected `main` the temporary key for this archive. Keep the original private key on the operator's computer. Remove the temporary key and the setting for the exact commit after the test. | CI tooling owner, before and after the test. |
+| Do a check of the archive, manifest, configuration and layers. After Docker loads the image, compare its ID with the configuration digest. Stop if a check fails. Use only the retained image. | CI tooling and validation owners, before FreeCAD starts. |
+| Do the existing runtime, renderer and effective profile checks before the export. Check the five closed SVG cutting paths and the two CSV rows. Check that publication completes in one operation. Do the cleanup checks. Check that the artifact from GitHub is identical to the original. Keep the permitted evidence in GitHub Actions for 30 days. Keep a separate copy. Keep evidence of failures. | Independent QA reviewer, before accepting the result. |
+
+Phase 11 stays Not started. Use a separate owner decision for usual use
+in GitHub Actions. Keep Flatpak desktop compatibility.
 
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
