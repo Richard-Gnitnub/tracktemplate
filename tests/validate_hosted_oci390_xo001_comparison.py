@@ -52,6 +52,63 @@ class OciComparisonControls(unittest.TestCase):
                 published_folder=Path("/unrelated") / name,
             )
 
+    def test_export_proof_checks_the_manifest_bound_to_the_runtime(self):
+        xo001 = comparison.xo001
+        stage = comparison.original_staging
+        staging = comparison.staging
+        sealed = self.work / "private" / "stage"
+        destination = "Selected_Export_" + "a" * 32
+        folder = sealed / "exports" / destination
+        folder.mkdir(parents=True)
+        export_root = Path("/evidence/exports")
+        export_folder = export_root / destination
+        (folder / checker.SVG_BASENAME).write_text(svg_test.SVG, encoding="utf-8")
+        svg_test.write_manifest(folder / checker.CSV_BASENAME,
+                                svg_test.manifest_rows(export_folder))
+        evidence = checker.check_xo001_svg_files(
+            folder, svg_test.REFERENCE, include_csv=True,
+            published_folder=export_folder,
+        )
+        files = {name: (folder / name).read_bytes() for name in evidence}
+        fixture = b"synthetic fixture"
+        (sealed / "input.FCStd").write_bytes(fixture)
+        fixture_identity = xo001._identity(fixture)
+        binding = sealed / stage.STAGE_MANIFEST
+        comparison.files._record(binding, {"xo_svg_reference": svg_test.REFERENCE})
+        comparison.files._record(sealed / "result.json", {
+            "status": "PASS", "stage": "complete", "sentinel": stage.SENTINEL,
+            "source_commit": stage.SOURCE_COMMIT, "input_sha256": fixture_identity["sha256"],
+            "remaining_documents": [], "action_triggers": 1,
+            "previous_output_preserved": True, "source_preserved": True,
+            "selection": {"object": "RailwayCrossoverIntegratedOutline_XO_001", "subelements": []},
+            "publication": [{
+                "published": True, "stage": "scratch", "destination": destination,
+                "staged": {name: record["sha256"] for name, record in evidence.items()},
+            }],
+            "writer_calls": [{"returned": True, "writer": "importSVG.export", "stage": "scratch",
+                              "file": checker.SVG_BASENAME, "objects": 1}],
+            "format_dialog": {"format": "SVG", "csv": True}, "exports": evidence,
+        })
+        manifest = sealed / stage.ADDON_ROOT / stage.addon_builder.MANIFEST_NAME
+        with (patch.object(stage, "FIXTURE_IDENTITY", fixture_identity),
+              patch.object(staging, "OCI_STAGE_SHA256", xo001._identity(binding.read_bytes())["sha256"]),
+              patch.object(xo001.gui, "digest", return_value=staging.OCI_INSTALLED_SHA256) as digest):
+            proof, exports = comparison._prove_outputs(self.work)
+            digest.assert_called_once_with(manifest)
+            self.assertEqual(proof["installed_manifest_sha256"], staging.OCI_INSTALLED_SHA256)
+            self.assertEqual(exports, files)
+            for wrong in (stage.INSTALLED_MANIFEST_SHA256, "0" * 64):
+                digest.return_value = wrong
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(
+                    ValueError, "Hosted outputs or fixture readback differ",
+                ):
+                    comparison._prove_outputs(self.work)
+
+            digest.return_value = stage.INSTALLED_MANIFEST_SHA256
+            flatpak = xo001._proof(sealed, xo001.RESULT_SENTINEL,
+                                  publication_root=export_root)
+            self.assertEqual(flatpak["installed_manifest_sha256"], stage.INSTALLED_MANIFEST_SHA256)
+
     def test_failed_acquisition_seals_only_bounded_report(self):
         self._finish("skipped")
         with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:

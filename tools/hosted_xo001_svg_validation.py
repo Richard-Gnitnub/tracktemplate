@@ -376,7 +376,7 @@ def _proof(sealed, stdout, *, installed_sha256=stage.INSTALLED_MANIFEST_SHA256,
             and rename["staged"] == {name: row["sha256"] for name, row in files.items()}
             and _identity((sealed / "input.FCStd").read_bytes()) == stage.FIXTURE_IDENTITY
             and gui.digest(sealed / stage.ADDON_ROOT / stage.addon_builder.MANIFEST_NAME)
-            == stage.INSTALLED_MANIFEST_SHA256,
+            == installed_sha256,
             "Hosted outputs or fixture readback differ")
     return {
         "source_commit": stage.SOURCE_COMMIT, "fixture": stage.FIXTURE_IDENTITY,
