@@ -25,13 +25,17 @@ from tools import hosted_transition_performance as shared  # noqa: E402
 from tools import hosted_xo001_svg_validation as xo001  # noqa: E402
 from tools import l1_private_payload as payload  # noqa: E402
 from tools import stage_xo001_svg_workbench as original_staging  # noqa: E402
-from tools.oci390 import build  # noqa: E402
+from tools.oci390 import build, retained_delivery, retained_image  # noqa: E402
 
 
 REF = "refs/heads/agent/oci390-xo001-comparison"
+MAIN_REF = "refs/heads/main"
 JOB = "oci390-xo001-comparison"
 SCOPE = "ISSUE-390-OCI-XO001-COMPARISON-001"
 MENU_SCOPE = "ISSUE-390-OCI-XO001-MENU-001"
+CONFIRMATION_SCOPE = "ISSUE-266-OCI-XO001-CONFIRMATION-001"
+CONFIRMATION_DECISION = "D-GOV-028"
+CONFIRMATION_PANEL = "reference/current/PHASE_EVIDENCE.md#oci-xo001-confirmation-panel"
 ARCHIVE = xo001.ARCHIVE
 REPORT = "result.json"
 BASELINE = {"run_id": 49150617168, "artifact_id": 16691647887,
@@ -119,13 +123,26 @@ MENU_CALLS = {
 MENU_REFRESH_SECONDS = 1  # ACTION_REFRESH_LIMIT_SECONDS in the pinned helper.
 
 
+def _require_confirmation_decision():
+    registry = files._read(ROOT / "reference/current/gate-decisions.json")
+    matches = [item for item in registry["decisions"] if item["id"] == CONFIRMATION_DECISION]
+    require(
+        len(matches) == 1 and matches[0]["status"] == "Accepted"
+        and matches[0]["panel_required_under_current_policy"] is True
+        and matches[0]["panel_record"] == CONFIRMATION_PANEL,
+        "OCI confirmation decision differs",
+    )
+
+
 def _dispatch(environ):
+    ref = environ.get("GITHUB_REF")
+    confirmation = ref == MAIN_REF
     expected = dict(
-        shared.HOST_IDENTITY, GITHUB_REF=REF, GITHUB_JOB=JOB,
-        GITHUB_WORKFLOW_REF=f"{shared.REPOSITORY}/{host.WORKFLOW}@{REF}",
+        shared.HOST_IDENTITY, GITHUB_REF=ref, GITHUB_JOB=JOB,
+        GITHUB_WORKFLOW_REF=f"{shared.REPOSITORY}/{host.WORKFLOW}@{ref}",
     )
     require(
-        os.getuid() != 0 and os.uname().machine == "x86_64"
+        ref in (REF, MAIN_REF) and os.getuid() != 0 and os.uname().machine == "x86_64"
         and all(environ.get(key) == value for key, value in expected.items())
         and not any(environ.get(key, "").lower() in ("1", "true") for key in (
             "RUNNER_DEBUG", "ACTIONS_STEP_DEBUG", "ACTIONS_RUNNER_DEBUG",
@@ -148,6 +165,17 @@ def _dispatch(environ):
         and event["repository"]["private"] is False,
         "OCI comparison dispatch scope differs",
     )
+    if confirmation:
+        require(
+            environ.get("GITHUB_REF_PROTECTED") == "true"
+            and inputs.get("oci266_confirmation") in (True, "true")
+            and workload == "xo001-svg" and source == environ.get("OCI266_REVIEWED_HEAD"),
+            "Protected-main confirmation scope differs",
+        )
+        _require_confirmation_decision()
+    else:
+        require(inputs.get("oci266_confirmation") in (None, False, "false"),
+                "OCI confirmation requires protected main")
     require(
         ROOT == files._directory(Path(environ["GITHUB_WORKSPACE"]))
         and files._git(ROOT, "rev-parse", "HEAD") == source
@@ -157,10 +185,14 @@ def _dispatch(environ):
     run_id = environ["GITHUB_RUN_ID"]
     require(shared._id(run_id), "Invalid run identity")
     prefix = files._directory(Path(environ["RUNNER_TEMP"]))
-    return prefix / f"oci390-{run_id}", {
-        "scope": MENU_SCOPE if workload == "xo001-menu" else SCOPE,
+    scope = MENU_SCOPE if workload == "xo001-menu" else SCOPE
+    identity = {
+        "scope": CONFIRMATION_SCOPE if confirmation else scope,
         "run_id": run_id, "attempt": 1, "dispatch_sha": source,
     }
+    if confirmation:
+        identity["decision"] = CONFIRMATION_DECISION
+    return prefix / f"oci390-{run_id}", identity
 
 
 def _stage_control(private, *, menu_only=False):
@@ -197,22 +229,34 @@ def _acquire(work, token):
         files._record(work / "evidence" / "acquire.json", record)
 
 
-def _run(work, identity):
+def _run(work, identity, *, artifact_token=None, session_key=None):
     private = files._directory(work / "private")
     journal = {"phase": "runtime-preparation", "build": None, "assessment": {}}
     menu_only = identity["scope"] == MENU_SCOPE
+    confirmation = identity["scope"] == CONFIRMATION_SCOPE
     try:
         acquired = files._read(work / "evidence" / "acquire.json")
         require(acquired["status"] == "PASS", "Input acquisition did not pass")
         _stage_pin(work)
         host._reserve(570 + 300 + 240)
-        journal["build"] = build.prepare(work, identity["run_id"])
+        if confirmation:
+            started = time.monotonic()
+            image_tar = retained_delivery.acquire(
+                work, artifact_token=artifact_token, session_key=session_key,
+                deadline=started + build.PREPARATION_SECONDS - build.CLEANUP_SECONDS,
+            )
+            runtime = retained_image.prepare(work, identity["run_id"], image_tar, started=started)
+            journal["retained_image"] = runtime
+            image_tar.unlink()
+        else:
+            runtime = build.prepare(work, identity["run_id"])
+            journal["build"] = runtime
         journal["phase"] = "control-staging"
         control = _stage_control(private, menu_only=menu_only)
         host._reserve(300 + 210)
         journal["phase"] = "guarded-comparison"
         guard.run_xo001(
-            work, journal["build"]["image_id"], control, journal["assessment"],
+            work, runtime["image_id"], control, journal["assessment"],
             menu_only=menu_only,
         )
         journal["phase"] = "complete"
@@ -399,9 +443,10 @@ def _prove_outputs(work):
     return proof, exports
 
 
-def _cleanup(work, run_id):
+def _cleanup(work, run_id, *, confirmation=False):
     guarded = host._cleanup_call(guard.cleanup, work)
-    built = host._cleanup_call(build.cleanup, work, run_id)
+    retire_image = retained_image.cleanup if confirmation else build.cleanup
+    built = host._cleanup_call(retire_image, work, run_id)
     cleanup = {
         "container": guarded.get("container") is True,
         "deadline": guarded.get("deadline") is True,
@@ -428,11 +473,14 @@ def _finish(work, identity, outcome):
     journal = _read_mapping(work / "evidence" / "journal.json")
     assessment = journal.get("assessment", {})
     phase, guard_stage = journal.get("phase"), assessment.get("guard_stage")
-    build_proof, guard_proof = journal.get("build"), assessment.get("guard")
+    confirmation = identity["scope"] == CONFIRMATION_SCOPE
+    runtime_key = "retained_image" if confirmation else "build"
+    runtime_proof, guard_proof = journal.get(runtime_key), assessment.get("guard")
+    runtime_check = retained_image.validate_report if confirmation else build.validate_report
     try:
-        build.validate_report(build_proof, identity["run_id"])
-    except (build.BuildError, ValueError, TypeError):
-        build_proof = None
+        runtime_check(runtime_proof, identity["run_id"])
+    except (ValueError, TypeError):
+        runtime_proof = None
     try:
         guard.validate_guard_report(guard_proof)
     except (guard.GuardFailure, ValueError, TypeError):
@@ -447,7 +495,7 @@ def _finish(work, identity, outcome):
     proved = False
     if (
         outcome == "success" and phase == "complete"
-        and acquired.get("status") == "PASS" and build_proof is not None
+        and acquired.get("status") == "PASS" and runtime_proof is not None
         and guard_stage == "complete" and guard_proof is not None
         and assessment.get("xo001_sentinels") is True
         and receipt is not None and receipt["status"] == "PASS"
@@ -461,7 +509,7 @@ def _finish(work, identity, outcome):
                 proved = proof is not None
             except (*xo001.STAGE_ERRORS, KeyError, AttributeError):
                 pass
-    cleanup = _cleanup(work, identity["run_id"])
+    cleanup = _cleanup(work, identity["run_id"], confirmation=confirmation)
     passed = proved and all(cleanup.values())
     build_error = journal.get("build_error")
     report = {
@@ -476,7 +524,8 @@ def _finish(work, identity, outcome):
             "stage": acquire_stage if acquire_stage in {"download", "rebind", "complete"}
             else None,
         },
-        "build": build_proof, "build_error": build_error if build_error in build.ERROR_STAGES else None,
+        "build": runtime_proof if not confirmation else None,
+        "build_error": build_error if not confirmation and build_error in build.ERROR_STAGES else None,
         "guard": guard_proof, "guard_stage": guard_stage if guard_stage in GUARD_STAGES else None,
         "gate_failure": guard.public_gate_failure(assessment.get("gate_failure")),
         "docker_start_failure": guard.public_docker_start_failure(
@@ -486,6 +535,10 @@ def _finish(work, identity, outcome):
         "driver_stage": driver_stage, "driver_error": driver_error,
         "proof": proof if passed else None, "cleanup": cleanup,
     }
+    if confirmation:
+        error_stages = retained_delivery.ERROR_STAGES | retained_image.ERROR_STAGES
+        report["retained_image"] = runtime_proof
+        report["retained_image_error"] = build_error if build_error in error_stages else None
     if menu_only:
         report["menu_diagnostic"] = menu_result
     data = original_staging._json_bytes(report)
@@ -514,6 +567,9 @@ def _verify(work, identity, environ):
             record = json.load(stream)
         require(record["identity"] == identity, "Comparison identifies another execution")
         passed = record["status"] == "PASS"
+        if passed and identity["scope"] == CONFIRMATION_SCOPE:
+            require(record["build"] is None, "Confirmation unexpectedly rebuilt the image")
+            retained_image.validate_report(record["retained_image"], identity["run_id"])
         menu_only = identity["scope"] == MENU_SCOPE
         names = {REPORT} | (xo001.EXPORTS if passed and not menu_only else set())
         require({member.name for member in members} == names, "Unexpected evidence members")
@@ -553,7 +609,10 @@ def main():
             _acquire(work, os.environ["XO001_READ_TOKEN"])
             return 0
         if args.stage == "run":
-            return _run(work, identity)
+            return _run(
+                work, identity, artifact_token=os.environ.pop("OCI266_READ_TOKEN", None),
+                session_key=os.environ.pop("OCI266_IMAGE_SESSION_KEY", None),
+            )
         if args.stage == "finish":
             _finish(work, identity, os.environ.get("OCI390_RUN_OUTCOME"))
             return 0

@@ -350,6 +350,7 @@ class HostedOciReadiness(unittest.TestCase):
     def test_workflow_remains_manual_serial_and_limits_artifact_to_report(self):
         text = (ROOT / entry.WORKFLOW).read_text()
         shared, job = text.split("\n  oci390-readiness:\n", 1)
+        job = job.split("\n  oci390-xo001-comparison:\n", 1)[0]
         self.assertIn("workflow_dispatch:", shared)
         self.assertIn("group: issue230-native-geometry\n  cancel-in-progress: false", shared)
         for constraint in (
