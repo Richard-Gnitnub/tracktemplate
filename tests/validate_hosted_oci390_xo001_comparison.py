@@ -8,6 +8,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+from threading import Lock
 import traceback
 from types import SimpleNamespace
 import unittest
@@ -77,9 +78,11 @@ class OciComparisonControls(unittest.TestCase):
                     self._driver_exception(line, error)
                 except error:
                     self._record_driver_trace(stage, traceback.format_exc())
+                expected = {"operation": operation, "error_class": category}
+                if operation == "activate-menu" and category == "RuntimeError":
+                    expected["menu_check"] = {"capture": "helper-frame-unavailable"}
                 self.assertEqual(comparison._driver_diagnostic(stage), (
-                    "open-reviewed-source",
-                    {"operation": operation, "error_class": category},
+                    "open-reviewed-source", expected,
                 ))
 
     def test_failed_source_report_keeps_original_error_and_no_raw_text(self):
@@ -174,6 +177,90 @@ class OciComparisonControls(unittest.TestCase):
                     "assertion": assertion, "failed_predicates": [failed],
                 })
 
+    def test_menu_gui_exceptions_preserve_the_failed_call(self):
+        stage = self._stage_driver()
+        helper, pins = self._stage_menu_helpers(stage)
+        document = SimpleNamespace(Name="PrivateDocument")
+        command = SimpleNamespace(isActive=lambda: True)
+        action = SimpleNamespace(
+            text=lambda: "Selected Export XO-001",
+            isEnabled=lambda: False,
+            isVisible=lambda: True,
+        )
+        menu = SimpleNamespace(actions=lambda: [action])
+        title = SimpleNamespace(text=lambda: "TrackTemplate", menu=lambda: menu)
+        window = SimpleNamespace(menuBar=lambda: SimpleNamespace(actions=lambda: [title]))
+        app = SimpleNamespace(ActiveDocument=document)
+        gui = SimpleNamespace(
+            activeDocument=lambda: SimpleNamespace(Document=document),
+            activeWorkbench=lambda: None,
+            Command=SimpleNamespace(get=lambda name: command),
+        )
+        qt_test = SimpleNamespace(QTest=SimpleNamespace(qWait=lambda milliseconds: None))
+        fail_native = Lock().release
+
+        def fail_wait(milliseconds):
+            raise RuntimeError("private Qt detail for /private/route.FCStd")
+
+        cases = (
+            (title, "text", fail_native, "read-workbench-menu"),
+            (action, "text", fail_native, "read-selected-export-action"),
+            (gui, "activeDocument", fail_native, "read-active-gui-document"),
+            (command, "isActive", fail_native, "read-command-active"),
+            (action, "isEnabled", fail_native, "read-action-enabled"),
+            (action, "isVisible", fail_native, "read-action-visible"),
+            (qt_test.QTest, "qWait", fail_wait, "wait-for-gui-events"),
+        )
+        for target, member, failure, call in cases:
+            with self.subTest(call=call):
+                helper["monotonic"] = iter((0.0, 0.07)).__next__
+                with patch.object(target, member, failure):
+                    self._record_menu_failure(
+                        stage, helper, window=window, app=app, gui=gui,
+                        qt_test=qt_test, document=document,
+                    )
+                with patch.object(comparison.probe, "read_scope", return_value=pins):
+                    checkpoint, error = comparison._driver_diagnostic(stage)
+                self.assertEqual(checkpoint, "open-reviewed-source")
+                self.assertEqual(error, {
+                    "operation": "activate-menu", "error_class": "RuntimeError",
+                    "menu_check": {"call": call},
+                })
+
+        self._record_success(sentinels=False)
+        with (
+            patch.object(comparison.probe, "read_scope", return_value=pins),
+            patch.object(comparison, "_prove_outputs") as prove,
+        ):
+            self._finish("failure")
+        prove.assert_not_called()
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+            with archive.extractfile(comparison.REPORT) as stream:
+                report = stream.read()
+        self.assertEqual(json.loads(report)["driver_error"]["menu_check"], {
+            "call": "wait-for-gui-events",
+        })
+        for raw in (b"private Qt detail", b"/private/route.FCStd", b"PrivateDocument", b"Traceback"):
+            self.assertNotIn(raw, report)
+        self.assertEqual(self._readback(), 1)
+
+    def test_menu_comprehension_and_unknown_frames_are_distinguished(self):
+        stage = self._stage_driver()
+        _, pins = self._stage_menu_helpers(stage)
+        helper = f'  File "/evidence/{comparison.MENU_HELPER}", line '
+        # The pinned guest is Python 3.11, which emits a <listcomp> frame.
+        with patch.object(comparison.probe, "read_scope", return_value=pins):
+            self.assertEqual(comparison._menu_diagnostic(stage, {}, [
+                helper + "41, in _menu_action", helper + "42, in <listcomp>",
+            ]), {"call": "read-workbench-menu"})
+            self.assertEqual(comparison._menu_diagnostic(stage, {}, [
+                helper + "45, in _menu_action", helper + "46, in <listcomp>",
+            ]), {"call": "read-selected-export-action"})
+            self.assertEqual(comparison._menu_diagnostic(stage, {}, [
+                helper + "73, in _wait_for_menu_action",
+            ]), {"capture": "unrecognized-helper-frame"})
+
     def test_menu_failure_seal_contains_only_fixed_labels(self):
         stage = self._stage_driver()
         helper, pins = self._stage_menu_helpers(stage)
@@ -224,7 +311,10 @@ class OciComparisonControls(unittest.TestCase):
             self.assertNotEqual(altered, original)
             helper_path.write_bytes(altered)
             _, error = comparison._driver_diagnostic(stage)
-        self.assertEqual(error, {"operation": "activate-menu", "error_class": "RuntimeError"})
+        self.assertEqual(error, {
+            "operation": "activate-menu", "error_class": "RuntimeError",
+            "menu_check": {"capture": "helper-identity-unverified"},
+        })
 
     def test_missing_either_sentinel_prevents_publication(self):
         self._record_success(sentinels=False)
@@ -301,12 +391,14 @@ class OciComparisonControls(unittest.TestCase):
             "menu_visible": True, "command_active": True,
         }, **changes)
 
-    def _record_menu_failure(self, stage, helper, *, window=None):
+    def _record_menu_failure(self, stage, helper, *, window=None, app=None,
+                             gui=None, qt_test=None, document=None):
         observations = {}
 
         def wait():
             helper["_wait_for_menu_action"](
-                None, None, None, window, SimpleNamespace(Name="PrivateDocument"),
+                app, gui, qt_test, window,
+                document if document is not None else SimpleNamespace(Name="PrivateDocument"),
                 None, observations, command=("TrackTemplate_SelectedExportXo001",
                                              "Selected Export XO-001"),
             )

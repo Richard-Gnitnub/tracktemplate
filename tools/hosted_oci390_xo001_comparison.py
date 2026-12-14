@@ -73,12 +73,12 @@ DRIVER_FRAME = re.compile(
 )
 
 
-# The frozen helper is shared with Flatpak. Interpret only its assertion
-# frames after checking the staged helpers against the pinned manifest.
+# These call sites belong to the frozen helper shared with Flatpak.
+# Interpret them only after checking the staged files against the manifest.
 MENU_HELPER = "freecad_gui_validate_development_transition_editor.py"
 MENU_FRAME = re.compile(
     rf'  File "/evidence/{re.escape(MENU_HELPER)}", '
-    r'line ([0-9]{1,4}), in (_menu_action|_wait_for_menu_action)'
+    r'line ([0-9]{1,4}), in (_menu_action|_menu_state|_wait_for_menu_action|<listcomp>)'
 )
 REQUIRE_FRAME = (
     f'  File "/evidence/{original_staging.WORKBENCH_HELPER}", '
@@ -94,6 +94,24 @@ MENU_CHECKS = {
     ("_wait_for_menu_action", 100): (
         "action-availability", ("menu_enabled", "menu_visible", "command_active"),
     ),
+}
+# Python 3.11 can put menu lookups in a separate list comprehension frame.
+# Python 3.12 can report the same source lines directly in _menu_action.
+MENU_CALLS = {
+    **{(name, line): "read-workbench-menu"
+       for name in ("_menu_action", "<listcomp>") for line in (41, 42)},
+    **{(name, line): "read-selected-export-action"
+       for name in ("_menu_action", "<listcomp>") for line in (45, 46)},
+    ("_menu_state", 54): "read-active-app-document",
+    ("_menu_state", 55): "read-active-gui-document",
+    ("_menu_state", 56): "read-active-workbench",
+    ("_menu_state", 58): "read-active-app-document",
+    ("_menu_state", 60): "read-active-gui-document",
+    ("_menu_state", 64): "read-command-active",
+    ("_menu_state", 65): "read-action-enabled",
+    ("_menu_state", 66): "read-action-visible",
+    ("_wait_for_menu_action", 81): "read-target-document",
+    ("_wait_for_menu_action", 90): "wait-for-gui-events",
 }
 MENU_REFRESH_SECONDS = 1  # ACTION_REFRESH_LIMIT_SECONDS in the pinned helper.
 
@@ -206,24 +224,31 @@ def _read_mapping(path):
 
 
 def _menu_diagnostic(stage, result, frames):
-    if len(frames) < 2 or frames[-1] != REQUIRE_FRAME:
-        return None
-    frame = MENU_FRAME.fullmatch(frames[-2])
+    assertion_error = len(frames) >= 2 and frames[-1] == REQUIRE_FRAME
+    if assertion_error:
+        frame = MENU_FRAME.fullmatch(frames[-2])
+    else:
+        frame = next((match for entry in reversed(frames)
+                      if (match := MENU_FRAME.fullmatch(entry)) is not None),
+                     None)
     if frame is None:
-        return None
-    check = MENU_CHECKS.get((frame[2], int(frame[1])))
+        return {"capture": "helper-frame-unavailable"}
+    location = (frame[2], int(frame[1]))
+    check = MENU_CHECKS.get(location) if assertion_error else MENU_CALLS.get(location)
     if check is None:
-        return None
+        return {"capture": "unrecognized-helper-frame"}
     try:
         inputs = probe.read_scope(stage)["inputs"]
         for name in (MENU_HELPER, original_staging.WORKBENCH_HELPER):
             pin = inputs[name]
             payload = host._read_bounded(stage / name, pin["bytes"])
             if original_staging._identity(payload) != pin:
-                return None
+                return {"capture": "helper-identity-unverified"}
     except (OSError, ValueError, KeyError, TypeError, AssertionError, RecursionError):
-        return None
+        return {"capture": "helper-identity-unverified"}
 
+    if not assertion_error:
+        return {"call": check}
     assertion, predicates = check
     diagnostic = {"assertion": assertion}
     if not predicates:
@@ -297,9 +322,7 @@ def _driver_diagnostic(stage):
                         category = "OtherError"
                     error = {"operation": operation, "error_class": category}
                     if operation == "activate-menu" and category == "RuntimeError":
-                        menu = _menu_diagnostic(stage, result, frames)
-                        if menu is not None:
-                            error["menu_check"] = menu
+                        error["menu_check"] = _menu_diagnostic(stage, result, frames)
                     return checkpoint, error
                 break
     return checkpoint, None
