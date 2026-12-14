@@ -414,9 +414,11 @@ PHASE9B_CURRENT_STATUS = (
     "D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced "
     "and owner-accepted within their recorded limits."
 )
-PHASE10_CURRENT_STATUS = (
-    "Phase 10 is Complete at 5/5 under D-P10-012. Phase 11 stays Not started."
+PHASE11_CURRENT_STATUS = (
+    "Phase 10 is Complete at 5/5 under D-P10-012. Phase 11 is Open at 0/7 under D-P11-001."
 )
+PHASE11_OPENING_ANCHOR = "phase-11-opening-panel"
+PHASE11_OPENING_ROUTE = f"current/PHASE_EVIDENCE.md#{PHASE11_OPENING_ANCHOR}"
 DP10_009_STATUS = (
     "Under D-P10-009, the D-P6-008 improvement condition for the tested Entry/Exit "
     "edit is no longer necessary."
@@ -506,6 +508,21 @@ EXPECTED_PHASE10_CRITERIA = (
     "untriaged failure.",
     "The beta is feature-complete; subsequent changes are limited to release "
     "blockers, defects, evidence, and documentation.",
+)
+EXPECTED_PHASE11_CRITERIA = (
+    "Zero known correctness, data-loss, document-corruption, "
+    "migration-corruption, or production-export defects in supported workflows.",
+    "Zero open blocker/critical defects; any accepted lesser issue is "
+    "documented with impact and workaround.",
+    "No release-critical workflow is represented only by an unperformed test.",
+    "All required automated, FreeCAD headless, real-GUI, persistence, "
+    "exact-output, rollback, and performance checks pass.",
+    "The artifact installs and runs from its documented package without relying "
+    "on the development checkout.",
+    "Version, source commit, build inputs, artifact checksum, validation "
+    "evidence, and known limitations are traceable.",
+    "The user explicitly accepts the evidence and authorises "
+    "creation/publication of the release candidate.",
 )
 EXPECTED_RISK_IDS = {
     *{
@@ -1421,7 +1438,7 @@ def _validate_owner_view(plan: str) -> None:
     for fragment in (
         'Phase 9A stays closed at 4/4 under D-P9-010',
         PHASE9B_CURRENT_STATUS,
-        PHASE10_CURRENT_STATUS,
+        PHASE11_CURRENT_STATUS,
         'records the completed LMS chair development model as the owner\'s "prototype"',
         'More LMS chair development is paused until after Phase 11',
         'The LMS chair that the project keeps has three parts: a complete casting, a key and a rail',
@@ -1445,19 +1462,19 @@ def _validate_owner_view(plan: str) -> None:
         'TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data',
         'The B8 assembly and the checks on B and C',
         'Keep the C10 baseline and the TO-001 and XO-001 regression tests',
-        'Use a different owner decision to open Phase 11.',
+        'Identify the exact version to test. Do not start FreeCAD.',
     ):
         _require(
             fragment in owner_view,
             "project-plan owner view lost or contradicted: " + fragment,
         )
     expected_row_digests = (
-        'debacf013efb64284193cb8c4210010eb64afa4f21a48fc87c32a127d246dc0b',
-        'e5748cbf947fc473316b2416003bfc141ca4b4fd688746696c7bbd7067a52bd7',
+        '2ba290d42f14230dcc3bc6455b6912d73b87ca1e535146f45fbb908a06df44ea',
+        'ab9818634a29a50d85f2af1e5e0b576fa2f4787ae258b77572838f3bb9403a24',
         'bea766dd9230d6f0dd04ec84cbd1c54d0257ffd9854a99affbd40d2d77166acd',
         '954a8872e041aa9de2e965c9c1c3688287af13a012b9dc580f341c853edcba4b',
         '38be679906f26355f03d389302d3d94e89492072a28c69f4452797c878b72911',
-        'd23100864500757ebcadeb2f4bbf0e08f598a653d6a28928aff6e5bde5b33db4',
+        '1c840dc319779965ae2aa5dcdb91da31a77504c0d8208ae242370a4014a5ce74',
     )
     for row, digest in zip(rows, expected_row_digests):
         _require(
@@ -1482,6 +1499,7 @@ def _validate_owner_view(plan: str) -> None:
          ("D-P10-009", f"current/PHASE_EVIDENCE.md#{DP10_009_ANCHOR}"),
          ("D-P10-011", f"current/PHASE_EVIDENCE.md#{DP10_011_ANCHOR}"),
          ("D-P10-012", DP10_012_ROUTE),
+         ("D-P11-001", PHASE11_OPENING_ROUTE),
          ("D-P9-019", "current/PHASE_EVIDENCE.md#rea-bc-scope-panel")),
         "project-plan owner view closeout or acceptance route drifted",
     )
@@ -1587,6 +1605,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          'a6c73fb52233a20602233861325e441cd798aa8d0dfa57f86056692960457d70'),
         ('D-GOV-033',
          '526455c479f3a5319db77a2f0ecdc972f258fcc49babc03180c61e4bf01f7f80'),
+        ('D-P11-001',
+         'eed509f0050b21d89ba16432960d0414285a5428a80f2671fc7e449f3f0bd452'),
     ):
         added_rows = [
             line for line in compact_plan.splitlines()
@@ -1636,6 +1656,11 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ("Phase 10 closeout", DP10_012_ROUTE)
         in MARKDOWN_LINK_RE.findall(closeout_links),
         "project plan does not route to the frozen Phase 10 closeout",
+    )
+    _require(
+        ("Phase 11 opening", PHASE11_OPENING_ROUTE)
+        in MARKDOWN_LINK_RE.findall(closeout_links),
+        "project plan does not route to the Phase 11 opening",
     )
     _validate_plan_programme(plan)
     _validate_owner_view(plan)
@@ -1716,8 +1741,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         "Phase 6 must remain closed at four accepted and one deferred exit",
     )
     _require(
-        not any(row["state"] == "Open" for row in rows.values()),
-        "No phase may be open under D-P10-012",
+        {phase for phase, row in rows.items() if row["state"] == "Open"} == {11},
+        "Only Phase 11 may be open under D-P11-001",
     )
     _require(
         rows[7]["count"] == 4
@@ -1745,8 +1770,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         "Phase 10 must be closed at five evidenced exits under D-P10-012",
     )
     _require(
-        rows[11]["count"] == 0 and rows[11]["state"] == "Not started",
-        "Phase 11 must remain unopened at zero evidenced exits",
+        rows[11]["count"] == 0,
+        "Phase 11 must open at zero evidenced exits",
     )
     preamble = direct_section_content(plan, "Project Plan", level=1)
     _require(
@@ -1756,9 +1781,9 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
     _require(
         ("Phase 9A is closed at 4/4 under D-P9-010 for its frozen "
          "reference-only scope. " + PHASE9B_CURRENT_STATUS + " "
-         + PHASE10_CURRENT_STATUS)
+         + PHASE11_CURRENT_STATUS)
         in _semantic_text(preamble),
-        "project-plan Phase 9 closeout or Phase 10 opening status drifted",
+        "project-plan Phase 9 or 10 closeout or Phase 11 opening status drifted",
     )
     return rows
 
@@ -5024,9 +5049,9 @@ def _validate_risks(plan: str) -> None:
         "unsupported frozen risk-register schema",
     )
     _require(
-        document["current_phase"] == 10
-        and document["updated_on"] == "2026-12-13",
-        "risk register is not the D-P10-009 state",
+        document["current_phase"] == 11
+        and document["updated_on"] == "2026-12-14",
+        "risk register is not the D-P11-001 state",
     )
     _require(
         set(phase8_document) == set(document)
@@ -8537,14 +8562,14 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
     _require(
         set(document) == set(archive)
         and document["schema_version"] == 1
-        and document["current_phase"] == 10
+        and document["current_phase"] == 11
         and document["updated_on"] == "2026-12-14",
-        "Phase 10 current decision header drifted",
+        "Phase 11 current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 45
+        and len(records) == 46
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8608,6 +8633,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (42, 'D-GOV-031', '83c8fe2e4277fc246603774f617c648fa18162d1d2490f3ec9d2c74904d886b4'),
         (43, 'D-GOV-032', '5d2369c438dcd935ad6a590c3f3c866f7a56af253c68faec41a634b2a3642f2f'),
         (44, 'D-GOV-033', 'bd6d82f52500a40fa2d0d12984b02f069d3a4a64e25e4b37caddfd915bbf656f'),
+        (45, 'D-P11-001', 'e7995ddb3539987fcf706db0858621298c2b4a846da78bb5e0dc295bb12c6a7b'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8744,23 +8770,12 @@ def _validate_phase10_opening(evidence: str, record: dict) -> None:
     anchor = f'<a id="{PHASE10_OPENING_ANCHOR}"></a>'
     target = f"reference/current/PHASE_EVIDENCE.md#{PHASE10_OPENING_ANCHOR}"
     authority = "$tracktemplate-continue open phase 10"
-    preamble = _document_preamble(evidence, "Phase 10 Opening Record")
-    _require(
-        PHASE10_CURRENT_STATUS in _semantic_text(preamble)
-        and DP10_009_STATUS in _semantic_text(preamble),
-        "Phase 10 opening status drifted",
-    )
-    _require(
-        ("Phase 10 closeout", f"../{DP10_012_ROUTE}")
-        in MARKDOWN_LINK_RE.findall(preamble),
-        "current evidence does not route to the frozen Phase 10 closeout",
-    )
     _require(
         record["id"] == "D-P10-001"
         and record["evidence"] == record["panel_record"] == target
         and record["authority"] == authority
         and evidence.count(anchor) == 1
-        and f"{anchor}\n\n## {heading}\n" in evidence
+        and f"# Phase 10 Opening Record\n\n{anchor}\n\n## {heading}\n" in evidence
         and _blockquote_paragraphs(direct_section_content(evidence, heading))
         == [authority],
         "D-P10-001 exact owner authority or panel route drifted",
@@ -9070,6 +9085,57 @@ def _validate_phase10_closeout(archive: str, record: dict) -> None:
     )
 
 
+def _validate_phase11_opening(evidence: str, record: dict) -> None:
+    """Bind the separate opening decision and all seven pending RC criteria."""
+    preamble = _document_preamble(evidence, "Phase 11 Opening Record")
+    _require(
+        PHASE11_CURRENT_STATUS in _semantic_text(preamble)
+        and DP10_009_STATUS in _semantic_text(preamble),
+        "Phase 11 opening status drifted",
+    )
+    _require(
+        ("Phase 10 closeout", f"../{DP10_012_ROUTE}")
+        in MARKDOWN_LINK_RE.findall(preamble),
+        "current evidence does not route to the frozen Phase 10 closeout",
+    )
+    heading = "D-P11-001 Phase 11 opening panel"
+    anchor = f'<a id="{PHASE11_OPENING_ANCHOR}"></a>'
+    target = f"reference/{PHASE11_OPENING_ROUTE}"
+    panel = direct_section_content(evidence, heading)
+    _require(
+        record["id"] == "D-P11-001"
+        and record["evidence"] == record["panel_record"] == target
+        and evidence.count(anchor) == 1
+        and f"{anchor}\n\n## {heading}\n" in evidence
+        and _blockquote_paragraphs(panel) == [record["authority"]],
+        "D-P11-001 exact owner authority or panel route drifted",
+    )
+    _require(
+        hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
+        == "12ff836a9845692af1e137c62c269f75ad7e60d5b2c8dbc8765293dbe7187282",
+        "D-P11-001 opening limits or panel evidence drifted",
+    )
+    exits = direct_section_content(evidence, "Phase 11 exit conditions")
+    _require_links(
+        exits,
+        (("accepted plan", "https://github.com/Richard-Gnitnub/tracktemplate/blob/"
+          "d5a3db45ab68a192e3d37f9fad5deb9f66f7de81/reference/PROJECT_PLAN.md#L1089-L1099"),),
+        "Phase 11 release-candidate gate source drifted",
+    )
+    rows = [_cells(line) for line in exits.splitlines() if line.startswith("|")]
+    expected = [
+        [f"11-{number}", criterion, "Pending"]
+        for number, criterion in enumerate(EXPECTED_PHASE11_CRITERIA, 1)
+    ]
+    _require(
+        rows[:2] == [
+            ["Exit", "Criterion from the accepted plan", "Status"],
+            ["---", "---", "---"],
+        ] and rows[2:] == expected,
+        "Phase 11 criteria or pending exit conditions drifted",
+    )
+
+
 def _validate_phase9b_holding(evidence: str) -> None:
     """Keep opening authority and the current bounded exit status."""
     preamble_section = direct_section_content(
@@ -9194,6 +9260,7 @@ def _validate_dp9_012_admission(evidence: str) -> None:
          ("D-P10-009", f"#{DP10_009_ANCHOR}"),
          ("D-P10-011", f"#{DP10_011_ANCHOR}"),
          ("D-P10-012", f"../{DP10_012_ROUTE}"),
+         ("D-P11-001", f"#{PHASE11_OPENING_ANCHOR}"),
          ("D-P9-019", "#rea-bc-scope-panel")),
         "Phase 9B evidence owner-view route drifted",
     )
@@ -10104,7 +10171,7 @@ def _validate_decisions(plan: str) -> None:
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
         "It contains decisions D-GOV-024 to D-GOV-026 and D-GOV-028 to D-GOV-033. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
-        "It also contains decisions D-P10-004 to D-P10-012."
+        "It also contains decisions D-P10-004 to D-P10-012. It also contains D-P11-001."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
@@ -10130,7 +10197,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008", "D-P10-009",
            "D-P10-010", "D-P10-011", "D-P10-012", "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026", "D-GOV-028", "D-GOV-029", "D-GOV-030",
-           "D-GOV-031", "D-GOV-032", "D-GOV-033"},
+           "D-GOV-031", "D-GOV-032", "D-GOV-033", "D-P11-001"},
         "project-plan decisions differ from the current and frozen registers",
     )
 
@@ -11960,6 +12027,10 @@ def main() -> None:
     _validate_phase10_closeout(
         _read(PHASE10_CLOSEOUT_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][38],
+    )
+    _validate_phase11_opening(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][45],
     )
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))

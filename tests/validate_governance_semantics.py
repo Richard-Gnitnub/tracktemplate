@@ -2026,7 +2026,7 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
                 row, "| Complete — accepted 2026-10-03 |", "| Open |",
             ),
         )),
-        "No phase may be open under D-P10-012",
+        "Only Phase 11 may be open under D-P11-001",
     )
     phase9 = table_row_containing(plan, "| 9B | Core RC chair")
     expect_rejected(
@@ -2035,7 +2035,7 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
             plan, phase9,
             replace_once(phase9, "Complete — accepted 2026-12-04", "Open"),
         )),
-        "No phase may be open under D-P10-012",
+        "Only Phase 11 may be open under D-P11-001",
     )
 
 
@@ -5073,15 +5073,6 @@ def validate_phase9_closeout_opening_mutations() -> None:
             "Phase 9B must be closed at six evidenced exits",
         )
 
-    phase11 = table_row_containing(plan, "| 11 | Stabilisation")
-    opened = replace_once(
-        plan, phase11, replace_once(phase11, "| Not started |", "| Open |"),
-    )
-    expect_rejected(
-        "phase10-opening/phase-11-opened-without-authority",
-        lambda: progress._validate_plan_shape(opened),
-        "No phase may be open under D-P10-012",
-    )
     closeout = read("reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md")
     register = json.loads(read("reference/current/gate-decisions.json"))
     decision = next(
@@ -5264,6 +5255,53 @@ def validate_phase10_exit4_acceptance_mutations() -> None:
     )
 
 
+def validate_phase11_opening_mutations() -> None:
+    """Reject the old holding state, early acceptance and wider authority."""
+    plan = read("reference/PROJECT_PLAN.md")
+    row = table_row_containing(plan, "| 11 | Stabilisation")
+    for name, old, new, diagnostic in (
+        ("unopened", "| Open |", "| Not started |",
+         "Only Phase 11 may be open under D-P11-001"),
+        ("premature-credit", "0/7", "1/7", "Phase 11 must open at zero evidenced exits"),
+    ):
+        changed = replace_once(plan, row, replace_once(row, old, new))
+        expect_rejected(
+            "phase11-opening/" + name,
+            lambda value=changed: progress._validate_plan_shape(value),
+            diagnostic,
+        )
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    record = next(item for item in register["decisions"] if item["id"] == "D-P11-001")
+    quote = blockquote_paragraph_containing(evidence, "I approve opening Phase 11")
+    widened = replace_once(
+        evidence, quote, replace_once(quote, "No FreeCAD run yet.", "Start FreeCAD now."),
+    )
+    expect_rejected(
+        "phase11-opening/owner-authority-widened",
+        lambda: progress._validate_phase11_opening(widened, record),
+        "D-P11-001 exact owner authority or panel route drifted",
+    )
+    changed = replace_once(evidence, "All seven exits are Pending.", "All exits are accepted.")
+    expect_rejected(
+        "phase11-opening/contradictory-panel",
+        lambda: progress._validate_phase11_opening(changed, record),
+        "D-P11-001 opening limits or panel evidence drifted",
+    )
+    for number, criterion in enumerate(progress.EXPECTED_PHASE11_CRITERIA, 1):
+        row = table_row_containing(evidence, f"| 11-{number} |")
+        for name, old, new in (
+            ("widened", criterion, "Accept without evidence."),
+            ("accepted", "Pending", "Evidenced"),
+        ):
+            changed = replace_once(evidence, row, replace_once(row, old, new))
+            expect_rejected(
+                f"phase11-opening/11-{number}-{name}",
+                lambda value=changed: progress._validate_phase11_opening(value, record),
+                "Phase 11 criteria or pending exit conditions drifted",
+            )
+
+
 def validate_phase10_closeout_mutations() -> None:
     """Keep formal closeout separate from opening Phase 11."""
     archive = read("reference/history/phase-closeouts/PHASE10_CLOSEOUT.md")
@@ -5297,7 +5335,7 @@ def validate_phase10_closeout_mutations() -> None:
     expect_rejected(
         "phase10-closeout/phase-10-reopened-without-authority",
         lambda: progress._validate_plan_shape(reopened),
-        "No phase may be open under D-P10-012",
+        "Only Phase 11 may be open under D-P11-001",
     )
 
 
@@ -5926,7 +5964,7 @@ def validate_phase9_exit3_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit3/accepted-closeout-reopened",
         lambda: progress._validate_plan_shape(closed),
-        "No phase may be open under D-P10-012",
+        "Only Phase 11 may be open under D-P11-001",
     )
     validation = read("reference/VALIDATION.md")
     paragraph = paragraph_containing(
@@ -6269,7 +6307,7 @@ def validate_phase9_exit1_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit1/phase9b-reopened",
         lambda: progress._validate_plan_shape(opened),
-        "No phase may be open under D-P10-012",
+        "Only Phase 11 may be open under D-P11-001",
     )
     document = json.loads(read(
         "reference/history/phase-closeouts/PHASE9A_GATE_DECISIONS.json"
@@ -6568,7 +6606,7 @@ def validate_project_plan_mutations() -> None:
                 "| Open |",
             ),
         )),
-        "No phase may be open under D-P10-012",
+        "Only Phase 11 may be open under D-P11-001",
     )
 
     exit2_row = table_row_containing(
@@ -10397,6 +10435,7 @@ def main() -> None:
     validate_phase10_exit1_acceptance_mutations()
     validate_phase10_exit4_acceptance_mutations()
     validate_phase10_closeout_mutations()
+    validate_phase11_opening_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()
