@@ -1,10 +1,12 @@
 """Prove the issue 390 readiness entry and evidence boundary offline."""
 
 import contextlib
+import errno
 import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools import hosted_oci390_readiness as entry  # noqa: E402
+
+PRIVATE_FAILURE_DETAIL = "/home/runner/not-for-publication"
 
 
 class HostedOciReadiness(unittest.TestCase):
@@ -76,6 +80,38 @@ class HostedOciReadiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             entry.probe.validate_receipt(dict(receipt, path="/home/runner/private"))
 
+    def test_container_create_failure_names_its_gate_operation(self):
+        self._check_gate_failure("container-create", self._command_error(), "command-exit", 1)
+
+    def test_deadline_arm_failure_names_its_gate_operation(self):
+        self._check_gate_failure("deadline-arm", self._command_error(), "command-exit", 1)
+
+    def test_container_start_failure_names_its_gate_operation(self):
+        self._check_gate_failure("container-start", self._command_error(), "command-exit", 1)
+
+    def test_cgroup_limits_failure_names_its_gate_operation(self):
+        error = PermissionError(errno.EACCES, PRIVATE_FAILURE_DETAIL)
+        self._check_gate_failure("cgroup-limits", error, "os-error", errno.EACCES)
+
+    def test_gate_failure_survives_cleanup_exception(self):
+        self._check_gate_failure(
+            "deadline-arm", self._command_error(), "command-exit", 1,
+            cleanup_error=OSError(errno.EIO, PRIVATE_FAILURE_DETAIL),
+        )
+
+    def test_unrecognised_gate_diagnostic_is_omitted(self):
+        entry.files._record(self.work / "evidence" / "journal.json", {
+            "phase": "guarded-readiness", "error": "guarded-readiness",
+            "assessment": {"guard_stage": "gate", "gate_failure": {
+                "operation": "container-create", "kind": "command-exit", "code": 1,
+                "reason": PRIVATE_FAILURE_DETAIL,
+            }},
+        })
+        self._finish("failure")
+        self.assertEqual(self._report()["status"], "FAIL")
+        self.assertIsNone(self._report()["gate_failure"])
+        self.assertNotIn(PRIVATE_FAILURE_DETAIL, (self.work / entry.REPORT).read_text())
+
     def test_cleanup_failure_cannot_convert_valid_probe_into_pass(self):
         probe_directory = self.work / "private" / "probe"
         probe_directory.mkdir()
@@ -128,6 +164,72 @@ class HostedOciReadiness(unittest.TestCase):
             self.assertIn(constraint, job)
         self.assertNotIn("secrets.", job)
         self.assertNotIn("continue-on-error:", job)
+
+    def _command_error(self):
+        output = PRIVATE_FAILURE_DETAIL.encode()
+        return subprocess.CalledProcessError(1, [PRIVATE_FAILURE_DETAIL],
+                                             output=output, stderr=output)
+
+    def _check_gate_failure(self, operation, error, kind, code, *, cleanup_error=None):
+        guard = entry.guard
+        _, _, _, tag = entry.build._names(self.identity["run_id"])
+        build = dict(entry.build._pins(tag), image_id="sha256:" + "b" * 64, elapsed_seconds=1.0)
+        group = Path("/sys/fs/cgroup/fake")
+
+        def command(*args, **kwargs):
+            if args[:2] == (guard.DOCKER, "info"):
+                return "systemd 2"
+            if args[:3] == (guard.DOCKER, "container", "start"):
+                if operation == "container-start":
+                    raise error
+                return "1" * 64
+            if args[:2] == ("dpkg-query", "-W"):
+                return guard.XVFB_VERSION
+            self.fail(f"Unexpected command in offline gate test: {args[0]}")
+
+        with contextlib.ExitStack() as stack:
+            for module, name, value in (
+                (entry, "_reserve", entry.HEADROOM),
+                (entry.build, "prepare", build),
+                (guard, "_owner_name", "tracktemplate-oci390-1"),
+                (guard, "_ensure_user_manager", None),
+                (guard, "_mem_available", entry.HEADROOM),
+                (guard.gui, "start_display", {}),
+                (guard.gui, "_display_group", group),
+                (guard.limits, "_sample", {}),
+                (guard, "_verify_configuration", None),
+                (guard, "_group", group),
+            ):
+                stack.enter_context(patch.object(module, name, return_value=value))
+            for name, gate, value in (
+                ("_create", "container-create", "1" * 64),
+                ("_arm", "deadline-arm", None),
+                ("_set_and_read", "cgroup-limits", guard.KERNEL_LIMITS),
+            ):
+                stack.enter_context(patch.object(
+                    guard, name, return_value=value,
+                    side_effect=error if gate == operation else None,
+                ))
+            stack.enter_context(patch.object(guard, "_user_bus", side_effect=contextlib.nullcontext))
+            stack.enter_context(patch.object(
+                guard, "_container", side_effect=[None, {"State": {"Pid": 2}}],
+            ))
+            stack.enter_context(patch.object(guard, "_text", side_effect=command))
+            cleanup = stack.enter_context(patch.object(
+                guard, "cleanup", side_effect=cleanup_error,
+                return_value=dict.fromkeys(("container", "deadline", "display"), True),
+            ))
+            self.assertEqual(entry._run(self.work, self.identity), 1)
+            cleanup.assert_called_once_with(self.work)
+        self.assertFalse((self.work / "private" / "profile" / "start").exists())
+        self._finish("failure")
+        report = self._report()
+        self.assertEqual((report["status"], report["guard_stage"]), ("FAIL", "gate"))
+        self.assertEqual(report["gate_failure"],
+                         {"operation": operation, "kind": kind, "code": code, "reason": None})
+        self.assertIsNone(report["probe"])
+        self.assertTrue(all(report["cleanup"].values()))
+        self.assertNotIn(PRIVATE_FAILURE_DETAIL, (self.work / entry.REPORT).read_text())
 
     def _finish(self, outcome, *, container_clean=True):
         with (

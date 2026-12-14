@@ -232,6 +232,7 @@ def _finish(work, identity, run_outcome):
         "build": build_proof, "guard": guard_proof,
         "guard_stage": assessment.get("guard_stage"),
         "guard_failure": assessment.get("guard_failure"),
+        "gate_failure": guard.public_gate_failure(assessment.get("gate_failure")),
         "host_available_at_launch_bytes": journal.get("memory_available_at_launch_bytes"),
         "probe": receipt, "cleanup": cleanup,
     }

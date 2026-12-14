@@ -27,6 +27,27 @@ KERNEL_LIMITS = {
     "memory.max": str(MEMORY), "memory.high": str(MEMORY),
     "memory.swap.max": "0", "cpu.max": "100000 100000", "pids.max": "128",
 }
+GATE_OPERATIONS = {
+    "container-intent", "container-create", "container-owner",
+    "deadline-arm", "container-start", "container-inspect",
+    "container-configuration", "cgroup-membership", "cgroup-limits",
+    "release-marker",
+}
+GATE_ERROR_KINDS = {
+    "command-exit", "command-timeout", "os-error", "invalid-readback",
+    "guard-rejection", "unexpected",
+}
+COMMAND_ERROR_REASONS = {
+    "missing-bind-source": ("bind source path does not exist",),
+    "mount-error": ("error mounting", "invalid mount config"),
+    "permission-denied": ("permission denied", "operation not permitted", "access denied"),
+    "missing-path": ("no such file or directory",),
+    "read-only-filesystem": ("read-only file system",),
+    "unsupported-option": ("unknown flag:", "unrecognized option"),
+    "invalid-argument": ("invalid argument",),
+    "service-bus": ("failed to connect to bus", "cannot connect to bus"),
+    "daemon-unavailable": ("cannot connect to the docker daemon",),
+}
 X_SOCKET = Path("/tmp/.X11-unix/X99")
 PROFILE_ENV = {
     "HOME": "user-home", "FREECAD_USER_HOME": "user-home",
@@ -54,6 +75,57 @@ class GuardFailure(ValueError):
 def _require(condition, label):
     if not condition:
         raise GuardFailure(label)
+
+
+def _gate_failure(operation, error):
+    code, reason = None, None
+    if isinstance(error, subprocess.CalledProcessError):
+        kind, code = "command-exit", error.returncode
+        stderr = error.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr[:4096].decode(errors="replace")
+        if isinstance(stderr, str):
+            message = stderr[:4096].lower()
+            reason = next((name for name, patterns in COMMAND_ERROR_REASONS.items()
+                           if any(pattern in message for pattern in patterns)), None)
+    elif isinstance(error, subprocess.TimeoutExpired):
+        kind = "command-timeout"
+    elif isinstance(error, OSError):
+        kind, code = "os-error", error.errno
+    elif isinstance(error, GuardFailure):
+        kind = "guard-rejection"
+    elif isinstance(error, (KeyError, TypeError, ValueError)):
+        kind = "invalid-readback"
+    else:
+        kind = "unexpected"
+    if type(code) is not int or not -255 <= code <= 4095:
+        code = None
+    return {"operation": operation, "kind": kind, "code": code, "reason": reason}
+
+
+def public_gate_failure(record):
+    """Allow only fixed diagnostic terms and numeric codes into the report."""
+    if type(record) is not dict or record.keys() != {
+        "operation", "kind", "code", "reason",
+    }:
+        return None
+    operation, kind, code, reason = (
+        record["operation"], record["kind"], record["code"], record["reason"],
+    )
+    if (type(operation) is not str or operation not in GATE_OPERATIONS
+            or type(kind) is not str or kind not in GATE_ERROR_KINDS):
+        return None
+    if code is not None and (
+        kind not in ("command-exit", "os-error") or type(code) is not int
+        or not -255 <= code <= 4095
+    ):
+        return None
+    if reason is not None and (
+        kind != "command-exit" or type(reason) is not str
+        or reason not in COMMAND_ERROR_REASONS
+    ):
+        return None
+    return record
 
 
 def _call(*args, **kwargs):
@@ -434,6 +506,7 @@ def run(work, image_id, control, assessment):
     owner = {"name": _owner_name(), "image": image_id}
     owner_path = work / "evidence/oci-container-owner.json"
     _require(_container(owner) is None, "container-preexisting")
+    gate_operation = None
     try:
         assessment["guard_stage"] = "display"
         _ensure_user_manager(work)
@@ -445,20 +518,31 @@ def run(work, image_id, control, assessment):
             display_samples = [limits._sample(display_group)]
             available = _mem_available()
             assessment["guard_stage"] = "gate"
+            gate_operation = "container-intent"
             gui.write(work / "evidence/oci-container-intent.json", owner)
             authority = work / "display/Xauthority"
+            gate_operation = "container-create"
             owner["id"] = _create(owner, profile, control, probe, authority)
             _require(re.fullmatch(r"[0-9a-f]{64}", owner["id"]), "container-id")
+            gate_operation = "container-owner"
             gui.write(owner_path, owner)
             start = time.monotonic()
+            gate_operation = "deadline-arm"
             _arm(owner)
+            gate_operation = "container-start"
             _text(DOCKER, "container", "start", owner["id"])
+            gate_operation = "container-inspect"
             state = _container(owner)
+            gate_operation = "container-configuration"
             _verify_configuration(state, profile, control, probe, authority)
+            gate_operation = "cgroup-membership"
             pid = state["State"]["Pid"]
             group = _group(pid, owner["id"])
+            gate_operation = "cgroup-limits"
             kernel = _set_and_read(group, pid)
+            gate_operation = "release-marker"
             (profile / "start").touch(exist_ok=False)
+            gate_operation = None
             assessment["guard_stage"] = "probe"
             samples = []
             observed = False
@@ -495,8 +579,11 @@ def run(work, image_id, control, assessment):
             log = _call(DOCKER, "container", "logs", owner["id"]).stdout
             _require(len(log) <= 64 * 1024 and log.splitlines().count(PROBE_SENTINEL) == 1,
                      "probe-sentinel")
-    except GuardFailure as exc:
-        assessment["guard_failure"] = str(exc)
+    except Exception as error:
+        if isinstance(error, GuardFailure):
+            assessment["guard_failure"] = str(error)
+        if gate_operation is not None:
+            assessment["gate_failure"] = _gate_failure(gate_operation, error)
         raise
     finally:
         assessment["cleanup"] = cleanup(work)
