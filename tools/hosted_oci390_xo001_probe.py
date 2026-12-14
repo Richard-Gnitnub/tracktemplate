@@ -128,14 +128,23 @@ def _host_sources(svg, writer_sha256, *, part_sha256):
 
 
 def _load_driver(stage, scope, host_sources, *, menu_only=False):
+    control = run_path(str(Path(__file__).with_name(
+        "hosted_oci390_xo001_menu.py",
+    )))
     if menu_only:
-        control = Path(__file__).with_name("hosted_oci390_xo001_menu.py")
-        run_path(str(control))["start"](stage, scope)
+        control["start"](stage, scope)
         return
+    from PySide6 import QtWidgets
+
     sys.path.insert(0, str(stage))
     entry = run_path(str(stage / DRIVER))["start"]
-    # Change only the frozen driver's host-specific source identity check.
-    entry.__globals__["host_sources"] = host_sources
+    driver = entry.__globals__
+    driver["host_sources"] = host_sources
+    driver["_wait_for_menu_action"] = partial(
+        control["wait_for_action"], driver["_wait_for_menu_action"],
+        record={}, require=driver["_require"],
+        menu_in_action=QtWidgets.QMenu.menuInAction,
+    )
     entry(stage, scope)
 
 

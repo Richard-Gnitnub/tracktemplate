@@ -67,13 +67,17 @@ class MenuDiagnostic(unittest.TestCase):
             isEnabled=lambda: True, isVisible=lambda: True,
         )
         self.menu = SimpleNamespace(actions=Mock(return_value=[self.action]))
-        top = SimpleNamespace(text=lambda: "Track&Template", menu=lambda: self.menu)
+        self.top_action = SimpleNamespace(
+            text=lambda: "Track&Template",
+            menu=Mock(side_effect=RuntimeError("Simulated QMenu wrapper invalidation")),
+        )
         self.window = SimpleNamespace(
             isVisible=lambda: True,
-            menuBar=lambda: SimpleNamespace(actions=lambda: [top]),
+            menuBar=lambda: SimpleNamespace(actions=lambda: [self.top_action]),
         )
         self.gui.getMainWindow = lambda: self.window
         self.widgets = SimpleNamespace(
+            QMenu=SimpleNamespace(menuInAction=Mock(return_value=self.menu)),
             QSplashScreen=type("Splash", (), {}),
             QApplication=SimpleNamespace(topLevelWidgets=lambda: []),
         )
@@ -142,6 +146,8 @@ class MenuDiagnostic(unittest.TestCase):
         self.assertEqual(record["action_match_count"], 1)
         self.assertTrue(record["outline_selected"])
         self.assertTrue(all(record["cleanup"].values()))
+        self.top_action.menu.assert_not_called()
+        self.widgets.QMenu.menuInAction.assert_called_once_with(self.top_action)
         invalid = {**record, "cleanup": {**record["cleanup"], "output_unchanged": False}}
         with self.assertRaises(ValueError):
             menu.validate_report(invalid)

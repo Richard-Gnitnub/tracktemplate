@@ -12,7 +12,7 @@ from threading import Lock
 import traceback
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -343,6 +343,82 @@ class OciComparisonControls(unittest.TestCase):
         with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
             self.assertEqual(archive.getnames(), [comparison.REPORT])
         self.assertEqual(self._readback(), 1)
+
+    def test_export_entry_uses_typed_menu_lookup_during_deferred_wait(self):
+        control = comparison._stage_control(self.work / "private")
+        menu_path = "tools/hosted_oci390_xo001_menu.py"
+        self.assertEqual((control / menu_path).read_bytes(),
+                         (ROOT / menu_path).read_bytes())
+        self.assertEqual((control / "XO001.FCMacro").read_text(), comparison.MACRO)
+
+        stage = self._stage_driver()
+        helper, _ = self._stage_menu_helpers(stage)
+        wait = helper["_wait_for_menu_action"]
+        original_lookup = helper["_menu_action"]
+        workbench = object()
+        document = SimpleNamespace(Name="XO001")
+        action = SimpleNamespace(
+            text=lambda: "Selected Export XO-001",
+            isEnabled=lambda: True,
+            isVisible=Mock(return_value=True),
+        )
+        title = SimpleNamespace(
+            text=lambda: "TrackTemplate",
+            menu=Mock(side_effect=RuntimeError("Invalid native wrapper")),
+        )
+        menu_in_action = Mock(return_value=SimpleNamespace(actions=lambda: [action]))
+        qt = SimpleNamespace(QtWidgets=SimpleNamespace(
+            QMenu=SimpleNamespace(menuInAction=menu_in_action),
+        ))
+        command = SimpleNamespace(isActive=lambda: True)
+        gui = SimpleNamespace(
+            activeDocument=lambda: SimpleNamespace(Document=document),
+            activeWorkbench=lambda: workbench,
+            Command=SimpleNamespace(get=lambda name: command),
+        )
+        driver = {"_wait_for_menu_action": wait, "_require": helper["_require"]}
+        exec(
+            "def start(stage, scope):\n"
+            "    def deferred(*args, **kwargs):\n"
+            "        return _wait_for_menu_action(*args, **kwargs)\n"
+            "    scope.append((stage, deferred))\n",
+            driver,
+        )
+        host_sources = Mock()
+        callbacks = []
+        probe = comparison.probe
+        run_path = probe.run_path
+        with (patch.dict(sys.modules, {"PySide6": qt}),
+              patch.object(sys, "path", sys.path[:]),
+              patch.object(probe, "run_path", side_effect=(
+                  run_path(str(control / menu_path)), driver,
+              )) as load):
+            probe._load_driver(stage, callbacks, host_sources)
+
+        probe_control = Path(probe.__file__).with_name(Path(menu_path).name)
+        self.assertEqual([call.args for call in load.call_args_list],
+                         [(str(probe_control),), (str(stage / probe.DRIVER),)])
+        self.assertIs(driver["host_sources"], host_sources)
+        self.assertIs(helper["_menu_action"], original_lookup)
+        menu_in_action.assert_not_called()
+
+        self.assertEqual(len(callbacks), 1)
+        opened_stage, deferred = callbacks[0]
+        self.assertEqual(opened_stage, stage)
+        window = SimpleNamespace(menuBar=lambda: SimpleNamespace(actions=lambda: [title]))
+        app = SimpleNamespace(ActiveDocument=document)
+        args = app, gui, None, window, document, workbench, {}
+        target = ("TrackTemplate_SelectedExportXo001", "Selected Export XO-001")
+        self.assertIs(deferred(*args, command=target), action)
+        menu_in_action.assert_called_once_with(title)
+        self.assertIs(helper["_menu_action"], original_lookup)
+        self.assertTrue(args[-1]["menu_action_refresh"]["after"]["menu_visible"])
+
+        action.isVisible.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "did not become available"):
+            deferred(*args, command=target)
+        self.assertIs(helper["_menu_action"], original_lookup)
+        title.menu.assert_not_called()
 
     def test_menu_pass_uses_own_start_file_and_seals_only_report(self):
         self.identity["scope"] = comparison.MENU_SCOPE

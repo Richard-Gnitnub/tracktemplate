@@ -70,10 +70,11 @@ def _record_error(record, error, *, stage=None):
         )
 
 
-def _menu_action(window, *, command, record, require):
+def _menu_action(window, *, command, record, require, menu_in_action):
     _, label = command
     record.update(stage="lookup-workbench-menu", action_match_count=None)
-    menus = [action.menu() for action in window.menuBar().actions()
+    # QAction.menu() in PySide 6.8.3 can give the wrapper the wrong owner.
+    menus = [menu_in_action(action) for action in window.menuBar().actions()
              if action.text().replace("&", "") == "TrackTemplate"]
     require(len(menus) == 1 and menus[0] is not None,
             "TrackTemplate Workbench menu is missing or ambiguous")
@@ -95,6 +96,14 @@ def _menu_action(window, *, command, record, require):
     require(len(actions) == 1, "Selected Export menu action is missing or ambiguous")
     record["stage"] = "wait-for-menu"
     return actions[0]
+
+
+def wait_for_action(wait, *args, record, require, menu_in_action, **kwargs):
+    """Use the OCI-safe menu lookup with the unchanged readiness assertions."""
+    lookup = partial(_menu_action, record=record, require=require,
+                     menu_in_action=menu_in_action)
+    with patch.dict(wait.__globals__, {"_menu_action": lookup}):
+        return wait(*args, **kwargs)
 
 
 def _exercise(stage, scope, window, app, gui, qt, driver, record):
@@ -152,10 +161,9 @@ def _exercise(stage, scope, window, app, gui, qt, driver, record):
         record["stage"] = "select-outline"
         driver["select_outline"](window, core, widgets, test, gui, source, outline, {})
         record.update(outline_selected=True, stage="wait-for-menu")
-        wait = driver["_wait_for_menu_action"]
-        lookup = partial(_menu_action, record=record, require=require)
-        with patch.dict(wait.__globals__, {"_menu_action": lookup}):
-            wait(app, gui, test, window, source, workbench, {}, command=command)
+        wait_for_action(driver["_wait_for_menu_action"], app, gui, test, window,
+                        source, workbench, {}, command=command, record=record,
+                        require=require, menu_in_action=widgets.QMenu.menuInAction)
     except Exception as error:
         _record_error(record, error)
     finally:

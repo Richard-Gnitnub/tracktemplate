@@ -41,6 +41,7 @@ READINESS = {"run_id": 49268324658, "artifact_id": 16741178246,
              "report_sha256": "7168997c5509b2ee286b654da1381fdfc8184e294b1d8ade7eaec7a14b9b067f"}
 CONTROL_FILES = (
     "tools/hosted_oci390_xo001_probe.py",
+    "tools/hosted_oci390_xo001_menu.py",
     "tools/hosted_oci390_probe.py",
     "tests/hosted_l1_gui_suite.py",
 )
@@ -164,8 +165,7 @@ def _dispatch(environ):
 
 def _stage_control(private, *, menu_only=False):
     control = private / "control"
-    paths = CONTROL_FILES + (("tools/hosted_oci390_xo001_menu.py",) if menu_only else ())
-    for name in paths:
+    for name in CONTROL_FILES:
         target = control / name
         target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         files._regular(ROOT / name)
