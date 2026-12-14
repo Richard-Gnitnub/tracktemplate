@@ -1,0 +1,504 @@
+"""Contain the one hosted OCI readiness launch and verify owned cleanup."""
+
+import contextlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import socket
+import stat
+import subprocess
+import time
+
+from tools import freecad_validation_guard as limits
+from tools import hosted_l1_gui_validation as gui
+from tools import hosted_transition_performance as shared
+
+
+DOCKER = "/usr/bin/docker"
+PROBE_SENTINEL = b"TRACKTEMPLATE_OCI390_READINESS_PASSED"
+FREECAD_SECONDS = 300
+DISPLAY_SECONDS = 1000
+XVFB_VERSION = "2:21.1.12-1ubuntu1.9"
+MEMORY = 4096 * 1024**2
+RESERVE = 8192 * 1024**2
+KERNEL_LIMITS = {
+    "memory.max": str(MEMORY), "memory.high": str(MEMORY),
+    "memory.swap.max": "0", "cpu.max": "100000 100000", "pids.max": "128",
+}
+X_SOCKET = Path("/tmp/.X11-unix/X99")
+PROFILE_ENV = {
+    "HOME": "user-home", "FREECAD_USER_HOME": "user-home",
+    "FREECAD_USER_DATA": "user-data", "FREECAD_USER_TEMP": "temp",
+    "TMPDIR": "temp", "XDG_CONFIG_HOME": "xdg-config", "XDG_DATA_HOME": "xdg-data",
+    "XDG_CACHE_HOME": "xdg-cache", "XDG_RUNTIME_DIR": "xdg-runtime",
+    "PYTHONPYCACHEPREFIX": "python-cache",
+}
+# Keep kernel accounting readable after the owned FreeCAD process exits.
+ENTRY = """
+while [ ! -f /profile/start ]; do sleep 0.1; done
+rc=0
+/opt/freecad/AppRun --user-cfg /profile/user.cfg --system-cfg /profile/system.cfg /control/Readiness.FCMacro || rc=$?
+printf '%s\\n' "$rc" > /profile/returncode.tmp
+mv /profile/returncode.tmp /profile/returncode
+while [ ! -f /profile/finish ]; do sleep 0.1; done
+exit "$rc"
+"""
+
+
+class GuardFailure(ValueError):
+    """A fixed hosted guard failure discriminator."""
+
+
+def _require(condition, label):
+    if not condition:
+        raise GuardFailure(label)
+
+
+def _call(*args, **kwargs):
+    return subprocess.run(args, check=True, capture_output=True, timeout=15, **kwargs)
+
+
+def _text(*args, **kwargs):
+    return _call(*args, **kwargs).stdout.decode().strip()
+
+
+def _owner_name():
+    run_id = os.environ["GITHUB_RUN_ID"]
+    _require(re.fullmatch(r"[1-9][0-9]{0,19}", run_id), "run-identity")
+    return f"tracktemplate-oci390-{run_id}"
+
+
+def _listed(name):
+    return _text(DOCKER, "container", "ls", "--all", "--quiet", "--no-trunc",
+                 "--filter", f"name=^/{name}$")
+
+
+def _container(owner):
+    listing = _listed(owner["name"])
+    if not listing:
+        return None
+    _require(re.fullmatch(r"[0-9a-f]{64}", listing), "container-ownership")
+    record, = json.loads(_text(DOCKER, "container", "inspect", listing))
+    _require(
+        record["Id"] == listing and record["Name"] == "/" + owner["name"]
+        and record["Image"] == owner["image"]
+        and record["Config"]["Labels"]["org.tracktemplate.oci390"] == owner["name"]
+        and owner.get("id", listing) == listing, "container-ownership",
+    )
+    return record
+
+
+
+def _manager_unit():
+    return f"user@{os.getuid()}.service"
+
+
+def _manager_state():
+    raw = _text("systemctl", "show", _manager_unit(), "--property=ActiveState",
+                "--property=InvocationID", "--property=ControlGroup", "--property=Delegate")
+    fields = dict(line.split("=", 1) for line in raw.splitlines())
+    name = pwd.getpwuid(os.getuid()).pw_name
+    _require(re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", name), "user-manager-identity")
+    linger = subprocess.run(
+        ["sudo", "-n", "/usr/bin/test", "-e", f"/var/lib/systemd/linger/{name}"],
+        check=False, capture_output=True, timeout=15,
+    )
+    _require(linger.returncode in (0, 1) and not linger.stderr, "user-manager-linger")
+    return {**fields, "username": name, "linger": linger.returncode == 0}
+
+
+@contextlib.contextmanager
+def _user_bus():
+    runtime = f"/run/user/{os.getuid()}"
+    values = {"XDG_RUNTIME_DIR": runtime, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus"}
+    before = {key: os.environ.get(key) for key in values}
+    try:
+        os.environ.update(values)
+        yield
+    finally:
+        for key, value in before.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _ensure_user_manager(work):
+    before = _manager_state()
+    _require(before["ActiveState"] in ("active", "inactive"), "user-manager-state")
+    gui.write(work / "evidence/oci-manager-intent.json", before)
+    if before["ActiveState"] == "inactive":
+        if not before["linger"]:
+            _text("sudo", "-n", "loginctl", "enable-linger", before["username"])
+        _text("sudo", "-n", "systemctl", "start", _manager_unit())
+    after = _manager_state()
+    gui.write(work / "evidence/oci-manager-owner.json", after)
+    group = f"/user.slice/user-{os.getuid()}.slice/{_manager_unit()}"
+    bus = Path(f"/run/user/{os.getuid()}/bus")
+    deadline = time.monotonic() + 5
+    while not bus.is_socket() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    _require(after["ActiveState"] == "active" and after["ControlGroup"] == group
+             and after["Delegate"] == "yes" and re.fullmatch(r"[0-9a-f]{32}", after["InvocationID"])
+             and (before["ActiveState"] == "inactive"
+                  or before["InvocationID"] == after["InvocationID"])
+             and bus.is_socket() and bus.stat().st_uid == os.getuid()
+             and {"cpu", "memory", "pids"} <= set(
+                 (Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.controllers").read_text().split()
+             ), "user-manager-unproved")
+
+
+def _restore_user_manager(work):
+    intent = work / "evidence/oci-manager-intent.json"
+    if not intent.exists():
+        return True
+    before = json.loads(intent.read_text())
+    current = _manager_state()
+    _require(current["username"] == before["username"], "user-manager-identity")
+    if before["ActiveState"] == "active":
+        return (current["ActiveState"] == "active"
+                and current["InvocationID"] == before["InvocationID"]
+                and current["linger"] == before["linger"])
+    if current["ActiveState"] == "active":
+        owner = work / "evidence/oci-manager-owner.json"
+        saved = json.loads(owner.read_text()) if owner.exists() else {}
+        _require(saved.get("InvocationID") == current["InvocationID"], "user-manager-ownership")
+        _text("sudo", "-n", "systemctl", "stop", _manager_unit())
+    if current["linger"] and not before["linger"]:
+        _text("sudo", "-n", "loginctl", "disable-linger", before["username"])
+    after = _manager_state()
+    return after["ActiveState"] == "inactive" and after["linger"] == before["linger"]
+
+
+def _properties(unit, *names):
+    args = [arg for name in names for arg in ("--property", name)]
+    text = _text("systemctl", "--user", "show", unit, *args)
+    return dict(line.split("=", 1) for line in text.splitlines())
+
+
+def _deadline_units(name):
+    result = _text(
+        "systemctl", "--user", "list-units", "--all", "--plain", "--no-legend",
+        f"{name}.timer", f"{name}.service",
+    )
+    return {line.split()[0]: line.split()[2] for line in result.splitlines()}
+
+
+def _arm(owner):
+    name = owner["name"]
+    _require(not _deadline_units(name), "deadline-ownership")
+    _text(
+        "systemd-run", "--user", "--quiet", f"--unit={name}",
+        f"--on-active={FREECAD_SECONDS}s", "--timer-property=AccuracySec=10ms",
+        "--timer-property=RandomizedDelaySec=0", "-p", "RuntimeMaxSec=15s",
+        "-p", "MemoryMax=64M", "-p", "MemorySwapMax=0", "-p", "CPUQuota=25%",
+        "-p", "TasksMax=16", DOCKER, "kill", owner["id"],
+    )
+    timer = _properties(name + ".timer", "ActiveState", "SubState", "TimersMonotonic",
+                        "NextElapseUSecMonotonic")
+    service = _properties(name + ".service", "ExecStart")
+    _require(
+        timer["ActiveState"] == "active" and timer["SubState"] == "waiting"
+        and timer["NextElapseUSecMonotonic"] not in ("", "0", "infinity")
+        and re.search(r"OnActiveUSec=(?:5min|300s)\s*;", timer["TimersMonotonic"])
+        and f"argv[]={DOCKER} kill {owner['id']} ;" in service["ExecStart"],
+        "deadline-unproved",
+    )
+
+
+def _group(pid, container_id):
+    _require(type(pid) is int and pid > 0, "container-pid")
+    membership = Path(f"/proc/{pid}/cgroup").read_text().strip()
+    _require(membership == f"0::/system.slice/docker-{container_id}.scope",
+             "container-membership")
+    return Path("/sys/fs/cgroup") / membership.removeprefix("0::/")
+
+
+def _set_and_read(group, pid):
+    _text("sudo", "-n", "/usr/bin/tee", str(group / "memory.high"),
+          input=f"{MEMORY}\n".encode())
+    readback = {name: (group / name).read_text().strip() for name in KERNEL_LIMITS}
+    _require(readback == KERNEL_LIMITS
+             and str(pid) in (group / "cgroup.procs").read_text().split(),
+             "kernel-limits")
+    return readback
+
+
+def _profile(work):
+    profile = work / "private/profile"
+    profile.mkdir(mode=0o700)
+    for directory in set(PROFILE_ENV.values()):
+        (profile / directory).mkdir(mode=0o700)
+    (profile / "user.cfg").write_text(
+        '<?xml version="1.0"?><FCParameters><FCParamGroup Name="Root">'
+        '<FCParamGroup Name="BaseApp"><FCParamGroup Name="Preferences">'
+        '<FCParamGroup Name="General"><FCText Name="AutoloadModule">'
+        'PartWorkbench</FCText></FCParamGroup></FCParamGroup></FCParamGroup>'
+        '</FCParamGroup></FCParameters>\n',
+    )
+    (profile / "system.cfg").write_text(
+        '<?xml version="1.0"?><FCParameters><FCParamGroup Name="Root"/></FCParameters>\n',
+    )
+    return profile
+
+
+def _mount(source, target, *, readonly=True):
+    _require(source.resolve(strict=True) == source and "," not in str(source),
+             "mount-source")
+    access = ",readonly" if readonly else ""
+    return ["--mount", f"type=bind,source={source},target={target}{access}"]
+
+
+def _create(owner, profile, control, probe, authority):
+    environment = {
+        **{key: f"/profile/{value}" for key, value in PROFILE_ENV.items()},
+        "DISPLAY": ":99", "XAUTHORITY": "/run/oci390/Xauthority",
+        "LIBGL_ALWAYS_SOFTWARE": "1", "GALLIUM_DRIVER": "llvmpipe",
+        "QT_QPA_PLATFORM": "xcb", "QT_XCB_NO_MITSHM": "1",
+        "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+    }
+    return _text(
+        DOCKER, "container", "create", "--name", owner["name"],
+        "--label", f"org.tracktemplate.oci390={owner['name']}",
+        "--hostname", socket.gethostname(), "--user", f"{os.getuid()}:{os.getgid()}",
+        "--network", "none", "--ipc", "private", "--read-only", "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges", "--restart", "no",
+        "--memory", str(MEMORY), "--memory-swap", str(MEMORY),
+        "--cpu-period", "100000", "--cpu-quota", "100000", "--pids-limit", "128",
+        "--ulimit", "core=0", "--log-driver", "local",
+        "--log-opt", "max-size=256k", "--log-opt", "max-file=1",
+        "--pull", "never", "--workdir", "/profile", "--entrypoint", "/bin/sh",
+        *(arg for pair in environment.items() for arg in ("--env", "=".join(pair))),
+        *_mount(control, "/control"), *_mount(profile, "/profile", readonly=False),
+        *_mount(probe, "/evidence", readonly=False),
+        *_mount(authority, "/run/oci390/Xauthority"),
+        *_mount(X_SOCKET, "/tmp/.X11-unix/X99"),
+        owner["image"], "-ec", ENTRY,
+    )
+
+
+
+def _verify_configuration(record, profile, control, probe, authority):
+    host = record["HostConfig"]
+    expected = {
+        "NetworkMode": "none", "IpcMode": "private", "ReadonlyRootfs": True,
+        "Privileged": False, "CapDrop": ["ALL"], "Memory": MEMORY, "MemorySwap": MEMORY,
+        "CpuPeriod": 100000, "CpuQuota": 100000, "PidsLimit": 128,
+        "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+    }
+    mounts = {
+        "/control": (control, False), "/profile": (profile, True),
+        "/evidence": (probe, True), "/run/oci390/Xauthority": (authority, False),
+        "/tmp/.X11-unix/X99": (X_SOCKET, False),
+    }
+    actual = {row["Destination"]: (Path(row["Source"]), row["RW"])
+              for row in record["Mounts"] if row["Type"] == "bind"}
+    _require(all(host.get(name) == value for name, value in expected.items())
+             and host["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges=true"])
+             and not host.get("Devices") and not host.get("DeviceRequests")
+             and record["Config"]["User"] == f"{os.getuid()}:{os.getgid()}"
+             and len(record["Mounts"]) == len(mounts) and actual == mounts,
+             "container-configuration")
+
+
+def _safe_returncode(path):
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(descriptor, "rb") as stream:
+        _require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), "exit-receipt")
+        value = stream.read(8)
+    _require(re.fullmatch(rb"[0-9]{1,3}\n", value), "exit-receipt")
+    return int(value)
+
+
+def _has_freecad(group, container_id, sample):
+    for string in sample["cgroup.procs"].split():
+        pid = int(string)
+        try:
+            executable = Path(os.readlink(f"/proc/{pid}/exe"))
+            if (executable.is_relative_to("/opt/freecad")
+                    and executable.name.lower() == "freecad"
+                    and _group(pid, container_id) == group):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
+def _empty_group(group):
+    return not group.exists() or (
+        (group / "cgroup.events").read_text().splitlines().count("populated 0") == 1
+        and not (group / "cgroup.procs").read_text().strip()
+        and (group / "pids.current").read_text().strip() == "0"
+    )
+
+
+def _mem_available():
+    available = shared._host_memory()["MemAvailable"]
+    _require(available >= RESERVE, "host-memory")
+    return available
+
+
+def _read_owner(path, name):
+    owner = json.loads(path.read_text())
+    _require(owner["name"] == name and re.fullmatch(r"sha256:[0-9a-f]{64}", owner["image"])
+             and ("id" not in owner or re.fullmatch(r"[0-9a-f]{64}", owner["id"])),
+             "container-ownership")
+    return owner
+
+
+def cleanup(work):
+    """Stop and recheck the exact container, then its deadline and display."""
+    name = _owner_name()
+    path = work / "evidence/oci-container-owner.json"
+    if not path.exists():
+        path = work / "evidence/oci-container-intent.json"
+    result = dict.fromkeys(("container", "deadline", "display"), False)
+    with contextlib.suppress(OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        if path.exists():
+            owner = _read_owner(path, name)
+            container = _container(owner)
+            container_id = container["Id"] if container else owner.get("id")
+            if container:
+                _text(DOCKER, "container", "rm", "--force", container_id)
+            group = Path(f"/sys/fs/cgroup/system.slice/docker-{container_id}.scope")
+            result["container"] = _container(owner) is None and _empty_group(group)
+        else:
+            result["container"] = not _listed(name)
+
+    with contextlib.suppress(OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        manager_active = _manager_state()["ActiveState"] == "active"
+        if manager_active:
+            with _user_bus():
+                if result["container"]:
+                    units = _deadline_units(name)
+                    if units and path.exists() and "id" in _read_owner(path, name):
+                        owner = _read_owner(path, name)
+                        command = _properties(name + ".service", "ExecStart")["ExecStart"]
+                        _require(f"argv[]={DOCKER} kill {owner['id']} ;" in command,
+                                 "deadline-ownership")
+                        _text("systemctl", "--user", "stop", *sorted(units))
+                        units = _deadline_units(name)
+                    result["deadline"] = all(state == "inactive" for state in units.values())
+                result["display"] = gui.display_cleanup(work)["cleanup"] is True
+        else:
+            result["deadline"] = result["container"]
+            result["display"] = (not X_SOCKET.exists() and not Path("/tmp/.X99-lock").exists())
+        if result["container"] and result["deadline"] and result["display"]:
+            result["display"] = False
+            result["display"] = _restore_user_manager(work)
+    return result
+
+
+def validate_guard_report(report):
+    """Check the limits and accounting required in an OCI PASS receipt."""
+    _require(type(report) is dict and report.keys() == {
+        "elapsed_seconds", "host_available_bytes", "kernel_limits", "payload_membership",
+        "process_exit", "display_kernel_limits", "display", "resources",
+        "deadline_seconds", "xvfb_version",
+    } and type(report["elapsed_seconds"]) is float
+        and 0 < report["elapsed_seconds"] <= FREECAD_SECONDS
+        and type(report["host_available_bytes"]) is int and report["host_available_bytes"] >= RESERVE
+        and report["kernel_limits"] == KERNEL_LIMITS and report["payload_membership"] is True
+        and type(report["process_exit"]) is int and report["process_exit"] == 0
+        and report["display_kernel_limits"] == gui.display_kernel_limits()
+        and report["deadline_seconds"] == FREECAD_SECONDS
+        and report["xvfb_version"] == XVFB_VERSION, "guard-report")
+    for key, memory, tasks in (("resources", MEMORY, 128), ("display", 256 * 1024**2, 16)):
+        row = report[key]
+        _require(type(row) is dict and row.keys() == {
+            "memory_peak_bytes", "tasks_peak", "cpu_usage_usec", "observations", "accounting",
+        } and row["accounting"] == "sampled-lower-bound"
+            and all(type(row[name]) is int for name in row.keys() - {"accounting"})
+            and 0 < row["memory_peak_bytes"] <= memory and 0 < row["tasks_peak"] <= tasks
+            and row["cpu_usage_usec"] > 0 and row["observations"] > 0, "guard-accounting")
+    return report
+
+
+def run(work, image_id, control, assessment):
+    """Start one gated FreeCAD readiness probe with an independent deadline."""
+    assessment["guard_stage"] = "preflight"
+    work, control = Path(work).absolute(), Path(control).absolute()
+    _require(re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) and os.getuid() != 0
+             and _text(DOCKER, "info", "--format", "{{.CgroupDriver}} {{.CgroupVersion}}")
+             == "systemd 2", "docker-preflight")
+    _require((control / "Readiness.FCMacro").is_file(),
+             "entry-preflight")
+    profile = _profile(work)
+    probe = work / "private/probe"
+    probe.mkdir(mode=0o700)
+    owner = {"name": _owner_name(), "image": image_id}
+    owner_path = work / "evidence/oci-container-owner.json"
+    _require(_container(owner) is None, "container-preexisting")
+    try:
+        assessment["guard_stage"] = "display"
+        _ensure_user_manager(work)
+        with _user_bus():
+            xvfb = _text("dpkg-query", "-W", "-f=${Version}", "xvfb")
+            _require(xvfb == XVFB_VERSION, "display-version")
+            display = gui.start_display(work, timeout_seconds=DISPLAY_SECONDS)
+            display_group = gui._display_group(display)
+            display_samples = [limits._sample(display_group)]
+            available = _mem_available()
+            assessment["guard_stage"] = "gate"
+            gui.write(work / "evidence/oci-container-intent.json", owner)
+            authority = work / "display/Xauthority"
+            owner["id"] = _create(owner, profile, control, probe, authority)
+            _require(re.fullmatch(r"[0-9a-f]{64}", owner["id"]), "container-id")
+            gui.write(owner_path, owner)
+            start = time.monotonic()
+            _arm(owner)
+            _text(DOCKER, "container", "start", owner["id"])
+            state = _container(owner)
+            _verify_configuration(state, profile, control, probe, authority)
+            pid = state["State"]["Pid"]
+            group = _group(pid, owner["id"])
+            kernel = _set_and_read(group, pid)
+            (profile / "start").touch(exist_ok=False)
+            assessment["guard_stage"] = "probe"
+            samples = []
+            observed = False
+            while time.monotonic() - start < FREECAD_SECONDS:
+                sample = limits._sample(group)
+                _require(sample["cgroup.procs"] is not None, "container-membership")
+                if not observed:
+                    observed = _has_freecad(group, owner["id"], sample)
+                samples.append(sample)
+                exit_status = _safe_returncode(profile / "returncode")
+                if exit_status is not None:
+                    break
+                time.sleep(0.1)
+            else:
+                raise GuardFailure("probe-deadline")
+            display_samples.append(limits._sample(display_group))
+            gui.assess_display(display_samples)
+            _require(observed and _group(pid, owner["id"]) == group, "payload-membership")
+            result = shared._resource_summary(samples, 4096, 128)
+            display_result = shared._resource_summary(display_samples, 256, 16)
+            (profile / "finish").touch(exist_ok=False)
+            waited = _text(DOCKER, "container", "wait", owner["id"])
+            _require(waited == str(exit_status), "process-exit")
+            assessment["guard"] = {
+                "elapsed_seconds": round(time.monotonic() - start, 3),
+                "host_available_bytes": available, "kernel_limits": kernel,
+                "payload_membership": observed, "process_exit": exit_status,
+                "display_kernel_limits": gui.display_kernel_limits(), "display": display_result,
+                "resources": result, "deadline_seconds": FREECAD_SECONDS, "xvfb_version": xvfb,
+            }
+            _require(time.monotonic() - start < FREECAD_SECONDS and exit_status == 0,
+                     "probe-process-exit")
+            validate_guard_report(assessment["guard"])
+            log = _call(DOCKER, "container", "logs", owner["id"]).stdout
+            _require(len(log) <= 64 * 1024 and log.splitlines().count(PROBE_SENTINEL) == 1,
+                     "probe-sentinel")
+    except GuardFailure as exc:
+        assessment["guard_failure"] = str(exc)
+        raise
+    finally:
+        assessment["cleanup"] = cleanup(work)
+    _require(all(assessment["cleanup"].values()), "guard-cleanup")
+    assessment["guard_stage"] = "complete"

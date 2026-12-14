@@ -709,3 +709,83 @@ jobs:
           umask 077
           ulimit -c 0
           python3 -B tools/hosted_xo001_svg_validation.py outcome >/dev/null 2>&1
+
+  oci390-readiness:
+    if: >-
+      inputs.workload == 'xo001-svg' && inputs.stage == 'readiness' &&
+      inputs.lifecycle_diagnostic == false &&
+      inputs.xo001_dispatch_sha == github.sha &&
+      github.ref == 'refs/heads/agent/oci390-readiness' &&
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      OCI390_DISPATCH_SHA: ${{ inputs.xo001_dispatch_sha }}
+    steps:
+      - name: Record OCI readiness job start
+        timeout-minutes: 1
+        run: echo "OCI390_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the reviewed OCI readiness entry
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Bind the single OCI readiness run
+        id: oci390_prepare
+        timeout-minutes: 2
+        run: python3 -B tools/hosted_oci390_readiness.py prepare
+
+      - name: Build the pinned OCI candidate and check FreeCAD readiness
+        id: oci390_run
+        timeout-minutes: 19
+        run: python3 -B tools/hosted_oci390_readiness.py run
+
+      - name: Verify cleanup and seal the readiness report
+        id: oci390_finish
+        if: always() && steps.oci390_prepare.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          OCI390_RUN_OUTCOME: ${{ steps.oci390_run.outcome }}
+        run: python3 -B tools/hosted_oci390_readiness.py finish
+
+      - name: Preserve the allowlisted readiness report
+        id: oci390_upload
+        if: always() && steps.oci390_finish.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oci390-readiness-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/oci390-${{ github.run_id }}/readiness.json
+
+      - name: Wait for the readiness artifact to become available
+        id: oci390_visibility
+        if: always() && steps.oci390_upload.outcome == 'success'
+        timeout-minutes: 1
+        run: sleep 2
+
+      - name: Read back the exact readiness artifact
+        id: oci390_readback
+        if: always() && steps.oci390_visibility.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.oci390_upload.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/oci390-${{ github.run_id }}/readback
+
+      - name: Require readiness and byte-for-byte preservation
+        if: always() && steps.oci390_prepare.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          OCI390_UPLOAD: ${{ steps.oci390_upload.outcome }}
+          OCI390_READBACK: ${{ steps.oci390_readback.outcome }}
+          OCI390_ARTIFACT_ID: ${{ steps.oci390_upload.outputs.artifact-id }}
+        run: python3 -B tools/hosted_oci390_readiness.py verify

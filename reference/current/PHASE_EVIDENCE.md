@@ -69,6 +69,19 @@ validator commands. Record the maximum memory use and identify the
 scope of each memory value. The CI job uses the `change_impact` data
 only for the report.
 
+## Issue 390 OCI readiness check
+
+Richard gives approval for one readiness check in GitHub Actions. Use the
+FreeCAD 1.1.4 AppImage in an OCI image. Do the check one time on one Ubuntu 24.04
+X64 runner. Do a check of the runtime, the software renderer, the resource
+limits and cleanup.
+
+Keep the [Flatpak result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49150617168).
+Keep the readiness report for 30 days in GitHub Actions. Use independent
+preservation for a copy of the readiness report. This approval applies only to
+this check. Do not make export files.
+
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
