@@ -50,6 +50,24 @@ The five criteria below are from the
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Evidenced — owner-accepted 2026-12-12 under [D-P10-006](#phase-10-exit-4-acceptance-panel) |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Evidenced — owner-accepted 2026-12-14 under [D-P10-011](#phase-10-beta-exit-acceptance-panel) |
 
+## Standalone CI with two validators at a time
+
+The CI job does all standalone validation with the
+[runner](../../tools/run_standalone_validators.py). With `--workers 2`, a
+maximum of two validators operate at the same time. The manifest gives
+the results in the sequence of the validator filenames. The runner
+keeps the complete command output for each validator. If a validator
+gives a FAIL result, the runner completes the other validators. With the
+`local` profile, the runner does one validator at a time.
+
+For this test, compare each validator identity and result with the
+evidence from a job that uses one validator at a time. Make sure that
+the byte size and SHA-256 value of each output file agree with the
+manifest. Record the total validation time and the CPU time for the
+validator commands. Record the maximum memory use and identify the
+scope of each memory value. The CI job uses the `change_impact` data
+only for the report.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel

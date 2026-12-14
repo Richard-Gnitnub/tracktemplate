@@ -35,7 +35,7 @@ jobs:
 
       - name: Run standalone tests and repository contracts
         id: standalone
-        run: python tools/run_standalone_validators.py --profile ci
+        run: python tools/run_standalone_validators.py --profile ci --workers 2
 
       - name: Preserve standalone validation output
         if: ${{ always() && steps.standalone.outcome != 'skipped' }}

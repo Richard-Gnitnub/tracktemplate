@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import datetime
 import hashlib
 import json
@@ -323,12 +325,18 @@ def run_validators(
     log_directory,
     python_executable=sys.executable,
     failure_stream=None,
+    workers=1,
 ):
     """Run all validators and retain their complete combined command output."""
+    if type(workers) is not int or workers not in (1, 2):
+        raise ValueError("workers must be 1 or 2")
+    if workers == 2 and profile != "ci":
+        raise ValueError("two workers require the ci profile")
     root = pathlib.Path(root).resolve()
     log_directory = _prepare_log_directory(root, log_directory)
-    results = []
-    for index, path in enumerate(validators, start=1):
+
+    def run_one(entry):
+        index, path = entry
         relative_path = path.relative_to(root).as_posix()
         command = validator_command(path, profile, python_executable)
         log_path = log_directory / "{:03d}-{}.log".format(
@@ -355,9 +363,19 @@ def run_validators(
             "path": relative_path,
             "status": "passed" if completed.returncode == 0 else "failed",
         }
-        results.append(result)
-        if completed.returncode:
-            _emit_failure(result, log_path, stream=failure_stream)
+        if workers == 2:
+            result["started_offset_ms"] = (started_ns - dispatch_ns) // 1_000_000
+        return result, log_path
+
+    results = []
+    executor = ThreadPoolExecutor(max_workers=workers) if workers == 2 else nullcontext()
+    with executor as pool:
+        dispatch = map if pool is None else pool.map
+        dispatch_ns = time.monotonic_ns()
+        for result, log_path in dispatch(run_one, enumerate(validators, start=1)):
+            results.append(result)
+            if result["exit_code"]:
+                _emit_failure(result, log_path, stream=failure_stream)
     return results
 
 
@@ -373,7 +391,9 @@ def build_summary(profile, results):
     }
 
 
-def write_manifest(*, root, log_directory, profile, results, summary, change_impact=None):
+def write_manifest(
+    *, root, log_directory, profile, results, summary, change_impact=None, execution=None,
+):
     """Write the complete validator result index beside the retained logs."""
     manifest_path = pathlib.Path(log_directory) / MANIFEST_NAME
     manifest = {
@@ -385,11 +405,34 @@ def write_manifest(*, root, log_directory, profile, results, summary, change_imp
         "schema": 1,
         "summary": summary,
     }
+    if execution is not None:
+        manifest["execution"] = execution
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return _display_path(manifest_path, root)
+
+
+def _cgroup_memory():
+    """Read cgroup v2 lifetime peak and limit when available on Linux."""
+    try:
+        membership = pathlib.Path("/proc/self/cgroup").read_text(encoding="utf-8")
+        group = next(line[3:] for line in membership.splitlines() if line.startswith("0::"))
+        path = pathlib.PurePosixPath(group)
+        if not path.is_absolute() or ".." in path.parts:
+            return None, None
+    except (OSError, ValueError, StopIteration):
+        return None, None
+    directory = pathlib.Path("/sys/fs/cgroup").joinpath(*path.parts[1:])
+
+    def read_bytes(name):
+        try:
+            return int((directory / name).read_text(encoding="ascii"))
+        except (OSError, ValueError):
+            return None
+
+    return read_bytes("memory.peak"), read_bytes("memory.max")
 
 
 def main(argv=None):
@@ -403,7 +446,13 @@ def main(argv=None):
             "the workstation-only recovery evidence"
         ),
     )
+    parser.add_argument(
+        "--workers", type=int, choices=(1, 2), default=1,
+        help="number of validator subprocesses to run at once (ci only for two)",
+    )
     arguments = parser.parse_args(argv)
+    if arguments.workers == 2 and arguments.profile != "ci":
+        parser.error("two workers require the ci profile")
 
     validators = discover_validators()
     if not validators:
@@ -411,12 +460,39 @@ def main(argv=None):
 
     change_impact = build_change_impact(ROOT, os.environ)
     log_directory = default_run_directory()
+    collect_linux_usage = arguments.workers == 2 and sys.platform == "linux"
+    if collect_linux_usage:
+        import resource
+
+        children_before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    started_ns = time.monotonic_ns()
     results = run_validators(
         root=ROOT,
         validators=validators,
         profile=arguments.profile,
         log_directory=log_directory,
+        workers=arguments.workers,
     )
+    elapsed_ms = (time.monotonic_ns() - started_ns) // 1_000_000
+    execution = None
+    if arguments.workers == 2:
+        child_cpu_ms = largest_child_rss = memory_peak = memory_limit = None
+        if collect_linux_usage:
+            children_after = resource.getrusage(resource.RUSAGE_CHILDREN)
+            child_cpu_ms = round(1000 * (
+                children_after.ru_utime - children_before.ru_utime
+                + children_after.ru_stime - children_before.ru_stime
+            ))
+            largest_child_rss = children_after.ru_maxrss
+            memory_peak, memory_limit = _cgroup_memory()
+        execution = {
+            "workers": arguments.workers,
+            "elapsed_ms": elapsed_ms,
+            "child_cpu_ms": child_cpu_ms,
+            "largest_reaped_child_rss_kib": largest_child_rss,
+            "cgroup_lifetime_memory_peak_bytes": memory_peak,
+            "cgroup_memory_max_bytes": memory_limit,
+        }
     summary = build_summary(arguments.profile, results)
     manifest = write_manifest(
         root=ROOT,
@@ -425,6 +501,7 @@ def main(argv=None):
         results=results,
         summary=summary,
         change_impact=change_impact,
+        execution=execution,
     )
     summary = {
         **summary,
