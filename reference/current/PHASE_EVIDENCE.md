@@ -149,6 +149,34 @@ for `image.oci.tar` and `result.json`.
 
 The task does not start FreeCAD.
 
+### Issue 266 image for the XO-001 test
+
+The data below identify the `linux/amd64` OCI image for a possible
+XO-001 test. The test uses `Selected Export` to make SVG and CSV files.
+The project owner has yet to approve use of this image in the test.
+
+| Item | Value |
+| --- | --- |
+| `manifest_digest` | `sha256:d19f8297d15a718b76a34376a500e2b22bc66359933752914383413414746a35` |
+| `config_digest` | `sha256:17d7de307b7b0a715f3b762aa7acd070f2a72c114dbc3e0bfcc172be3aa693a2` |
+| `image.oci.tar` | 1,059,739,136 bytes, SHA-256 `f0e02c9ab7984f957ed9c0e100ad4d5d091337ee21b81cbae39bdc4e9c53494b` |
+
+The [GitHub Actions task](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49329094416)
+for [PR #402](https://github.com/Richard-Gnitnub/tracktemplate/pull/402)
+completed the check and cleanup. An independent reviewer did a check of
+the manifest, the data in `config`, and all three `layers` on the USB
+copy. The operator's computer and the USB drive each have a copy of
+`image.oci.tar`. The two files have the same SHA-256 value.
+
+The [issue 390 test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49312760649)
+gave the same cutting paths and CSV data as the Flatpak test. The issue
+390 test used a different image.
+
+The project owner must give approval for GitHub to get the archive.
+Before the test starts, the workflow on protected `main` must check the
+archive. A separate owner decision is necessary for use of the image in
+the test.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
