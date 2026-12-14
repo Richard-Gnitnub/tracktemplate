@@ -52,6 +52,26 @@ PHASES = {"runtime-preparation", "control-staging", "guarded-comparison", "compl
 GUARD_STAGES = {"preflight", "display", "gate", "probe", "complete"}
 require = files.require
 
+# These lines identify operations in the exact frozen driver. Check its
+# digest before interpreting any traceback, including one from cleanup.
+SOURCE_STAGE = "open-reviewed-source"
+SOURCE_CHECKS = (
+    (364, 366, "import-addon"),
+    (368, 369, "open-document"),
+    (371, 378, "check-document"),
+    (379, 382, "select-outline"),
+    (383, 384, "activate-menu"),
+    (386, 393, "read-source"),
+    (394, 395, "load-svg-writer"),
+    (396, 397, "check-svg-style"),
+    (399, 399, "discover-formats"),
+    (448, 450, "close-document"),
+)
+DRIVER_FRAME = re.compile(
+    rf'  File "/evidence/{re.escape(original_staging.DRIVER)}", '
+    r'line ([0-9]{1,4}), in exercise'
+)
+
 
 def _dispatch(environ):
     expected = dict(
@@ -160,6 +180,55 @@ def _read_mapping(path):
     return value if type(value) is dict else {}
 
 
+def _driver_diagnostic(stage):
+    try:
+        result = json.loads(host._read_bounded(
+            stage / REPORT, xo001.REPORT_LIMIT,
+        ))
+    except (OSError, ValueError, RecursionError):
+        return None, None
+    if type(result) is not dict:
+        return None, None
+    checkpoint = result.get("stage")
+    if type(checkpoint) is not str or checkpoint not in xo001.DRIVER_STAGES:
+        return None, None
+    trace = result.get("diagnostic")
+    if (checkpoint != SOURCE_STAGE or result.get("status") != "FAIL"
+            or type(trace) is not str):
+        return checkpoint, None
+
+    pin = original_staging.DRIVER_IDENTITY
+    try:
+        driver = host._read_bounded(stage / original_staging.DRIVER, pin["bytes"])
+    except (OSError, ValueError):
+        return checkpoint, None
+    if len(driver) != pin["bytes"] or sha256(driver).hexdigest() != pin["sha256"]:
+        return checkpoint, None
+
+    # A document-close exception can follow the original error in the
+    # formatted chain. Take the first matching operation. Discard all text.
+    for block in trace.split("Traceback (most recent call last):\n")[1:]:
+        operation = None
+        for line in block.splitlines():
+            frame = DRIVER_FRAME.fullmatch(line)
+            if frame is not None:
+                number = int(frame[1])
+                operation = next(
+                    (name for first, last, name in SOURCE_CHECKS
+                     if first <= number <= last), None,
+                )
+            elif line and not line[0].isspace():
+                if operation is not None:
+                    category = line.partition(":")[0]
+                    if category == "ModuleNotFoundError":
+                        category = "ImportError"
+                    if category not in probe.native.ERROR_NAMES:
+                        category = "OtherError"
+                    return checkpoint, {"operation": operation, "error_class": category}
+                break
+    return checkpoint, None
+
+
 def _read_live_readiness(stage):
     try:
         record = json.loads(host._read_bounded(stage / probe.RECEIPT, 8192))
@@ -232,7 +301,7 @@ def _finish(work, identity, outcome):
         guard_proof = None
     sealed = work / "private" / "stage"
     receipt = _read_live_readiness(sealed)
-    driver_stage = _read_mapping(sealed / "result.json").get("stage")
+    driver_stage, driver_error = _driver_diagnostic(sealed)
     acquire_stage = _read_mapping(work / "evidence" / "acquire-result.json").get("stage")
     proof, exports = None, {}
     if (
@@ -268,8 +337,7 @@ def _finish(work, identity, outcome):
             assessment.get("docker_start_failure"),
         ),
         "live_readiness": receipt,
-        "driver_stage": driver_stage
-        if type(driver_stage) is str and driver_stage in xo001.DRIVER_STAGES else None,
+        "driver_stage": driver_stage, "driver_error": driver_error,
         "proof": proof if passed else None, "cleanup": cleanup,
     }
     data = original_staging._json_bytes(report)

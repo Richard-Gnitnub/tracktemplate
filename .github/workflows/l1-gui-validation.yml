@@ -798,6 +798,9 @@ jobs:
       github.ref == 'refs/heads/agent/oci390-xo001-comparison' &&
       github.repository == 'Richard-Gnitnub/tracktemplate' &&
       github.event.repository.private == false && github.run_attempt == 1
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -857,7 +860,11 @@ jobs:
         id: oci390_comparison_visibility
         if: always() && steps.oci390_comparison_upload.outcome == 'success'
         timeout-minutes: 1
-        run: sleep 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCI390_ARTIFACT_ID: ${{ steps.oci390_comparison_upload.outputs.artifact-id }}
+          OCI390_ARTIFACT_DIGEST: ${{ steps.oci390_comparison_upload.outputs.artifact-digest }}
+        run: python3 -B tools/hosted_oci390_artifact.py
 
       - name: Read back the exact comparison artifact
         id: oci390_comparison_readback
@@ -866,6 +873,9 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           artifact-ids: ${{ steps.oci390_comparison_upload.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/oci390-${{ github.run_id }}/readback
 

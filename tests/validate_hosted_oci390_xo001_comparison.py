@@ -8,6 +8,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import traceback
 import unittest
 from unittest.mock import patch
 
@@ -59,6 +60,70 @@ class OciComparisonControls(unittest.TestCase):
         self.assertIsNone(report["proof"])
         self.assertEqual(self._readback(), 1)
 
+    def test_driver_reports_distinct_source_failures(self):
+        stage = self._stage_driver()
+        checks = (
+            (368, OSError, "open-document", "OSError"),
+            (379, RuntimeError, "select-outline", "RuntimeError"),
+            (383, AssertionError, "activate-menu", "AssertionError"),
+            (394, ModuleNotFoundError, "load-svg-writer", "ImportError"),
+            (397, ValueError, "check-svg-style", "ValueError"),
+        )
+        for line, error, operation, category in checks:
+            with self.subTest(operation=operation):
+                try:
+                    self._driver_exception(line, error)
+                except error:
+                    self._record_driver_trace(stage, traceback.format_exc())
+                self.assertEqual(comparison._driver_diagnostic(stage), (
+                    "open-reviewed-source",
+                    {"operation": operation, "error_class": category},
+                ))
+
+    def test_failed_source_report_keeps_original_error_and_no_raw_text(self):
+        stage = self._stage_driver()
+        try:
+            try:
+                self._driver_exception(379, RuntimeError)
+            finally:
+                self._driver_exception(449, OSError)
+        except OSError:
+            self._record_driver_trace(stage, traceback.format_exc())
+        self._record_success(sentinels=False)
+        with patch.object(comparison, "_prove_outputs") as prove:
+            self._finish("failure")
+        prove.assert_not_called()
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+            with archive.extractfile(comparison.REPORT) as stream:
+                raw = stream.read()
+        for private_text in (b"/path/private.FCStd", b"/evidence/", b"Traceback"):
+            self.assertNotIn(private_text, raw)
+        report = json.loads(raw)
+        self.assertEqual(report["driver_error"], {
+            "operation": "select-outline", "error_class": "RuntimeError",
+        })
+        self.assertTrue(all(report["cleanup"].values()))
+        self.assertEqual(self._readback(), 1)
+
+    def test_driver_ignores_trace_without_pinned_frame_or_file(self):
+        stage = self._stage_driver()
+        try:
+            self._driver_exception(368, OSError, "/foreign")
+        except OSError:
+            self._record_driver_trace(stage, traceback.format_exc())
+        self.assertEqual(comparison._driver_diagnostic(stage), (
+            "open-reviewed-source", None,
+        ))
+        try:
+            self._driver_exception(368, OSError)
+        except OSError:
+            self._record_driver_trace(stage, traceback.format_exc())
+        (stage / comparison.original_staging.DRIVER).write_text("different driver")
+        self.assertEqual(comparison._driver_diagnostic(stage), (
+            "open-reviewed-source", None,
+        ))
+
     def test_missing_either_sentinel_prevents_publication(self):
         self._record_success(sentinels=False)
         with patch.object(comparison, "_prove_outputs") as prove:
@@ -99,6 +164,26 @@ class OciComparisonControls(unittest.TestCase):
             "retention-days: 30", "path: ${{ runner.temp }}/oci390-${{ github.run_id }}/publication.tar",
         ):
             self.assertIn(condition, job)
+
+    def _stage_driver(self):
+        stage = self.work / "private" / "stage"
+        stage.mkdir()
+        binding = comparison.original_staging
+        shutil.copyfile(ROOT / binding.DRIVER_SOURCE, stage / binding.DRIVER)
+        return stage
+
+    def _driver_exception(self, line, error, prefix="/evidence"):
+        driver = comparison.original_staging.DRIVER
+        script = ("def exercise():\n" + "\n" * (line - 2)
+                  + "    raise failure\nexercise()\n")
+        failure = error("synthetic error for /path/private.FCStd")
+        exec(compile(script, f"{prefix}/{driver}", "exec"), {"failure": failure})
+
+    def _record_driver_trace(self, stage, trace):
+        (stage / comparison.REPORT).write_text(json.dumps({
+            "stage": "open-reviewed-source", "status": "FAIL",
+            "diagnostic": trace,
+        }), encoding="utf-8")
 
     def _record_success(self, *, sentinels=True):
         journal = self.work / "evidence" / "journal.json"

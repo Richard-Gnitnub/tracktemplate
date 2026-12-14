@@ -173,8 +173,8 @@ def public_gate_failure(record):
     return record
 
 
-def _call(*args, **kwargs):
-    return subprocess.run(args, check=True, capture_output=True, timeout=15, **kwargs)
+def _call(*args, timeout=15, **kwargs):
+    return subprocess.run(args, check=True, capture_output=True, timeout=timeout, **kwargs)
 
 
 def _text(*args, **kwargs):
@@ -469,8 +469,15 @@ def _environment(*, xo001):
         "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
     }
 def _create(owner, profile, control, probe, authority, *, xo001=False):
-    environment = _environment(xo001=xo001)
-    mounts = _binds(profile, control, probe, authority, xo001=xo001)
+    return _create_container(
+        owner, _environment(xo001=xo001),
+        _binds(profile, control, probe, authority, xo001=xo001),
+        workdir="/evidence/profile/cwd" if xo001 else "/profile",
+        entry=XO001_ENTRY if xo001 else ENTRY,
+    )
+
+
+def _create_container(owner, environment, mounts, *, workdir, entry):
     return _text(
         DOCKER, "container", "create", "--name", owner["name"],
         "--label", f"org.tracktemplate.oci390={owner['name']}",
@@ -482,34 +489,20 @@ def _create(owner, profile, control, probe, authority, *, xo001=False):
         "--ulimit", "core=0", "--log-driver", CONTAINER_LOGGING["Type"],
         *(arg for name, value in CONTAINER_LOGGING["Config"].items()
           for arg in ("--log-opt", f"{name}={value}")),
-        "--pull", "never", "--workdir", "/evidence/profile/cwd" if xo001 else "/profile",
+        "--pull", "never", "--workdir", workdir,
         "--entrypoint", "/bin/sh",
         *(arg for pair in environment.items() for arg in ("--env", "=".join(pair))),
         *(arg for target, (source, writable) in mounts.items()
           for arg in _mount(source, target, readonly=not writable)),
-        owner["image"], "-ec", XO001_ENTRY if xo001 else ENTRY,
+        owner["image"], "-ec", entry,
     )
 
 
 
 def _verify_configuration(record, profile, control, probe, authority, *, xo001=False):
-    host = record["HostConfig"]
-    expected = {
-        "NetworkMode": "none", "IpcMode": "private", "ReadonlyRootfs": True,
-        "Privileged": False, "CapDrop": ["ALL"], "Memory": MEMORY, "MemorySwap": MEMORY,
-        "CpuPeriod": 100000, "CpuQuota": 100000, "PidsLimit": 128,
-        "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
-        "LogConfig": CONTAINER_LOGGING,
-    }
-    mounts = _binds(profile, control, probe, authority, xo001=xo001)
-    actual = {row["Destination"]: (Path(row["Source"]), row["RW"])
-              for row in record["Mounts"] if row["Type"] == "bind"}
-    _require(all(host.get(name) == value for name, value in expected.items())
-             and host["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges=true"])
-             and not host.get("Devices") and not host.get("DeviceRequests")
-             and record["Config"]["User"] == f"{os.getuid()}:{os.getgid()}"
-             and len(record["Mounts"]) == len(mounts) and actual == mounts,
-             "container-configuration")
+    _verify_container_configuration(
+        record, _binds(profile, control, probe, authority, xo001=xo001),
+    )
     if xo001:
         config = record["Config"]
         environment = config["Env"]
@@ -521,6 +514,25 @@ def _verify_configuration(record, profile, control, probe, authority, *, xo001=F
                      [value for value in environment if value.startswith(f"{key}=")]
                      == [f"{key}={expected}"] for key, expected in expected_env.items()
                  ), "xo001-container-configuration")
+
+
+def _verify_container_configuration(record, mounts):
+    host = record["HostConfig"]
+    expected = {
+        "NetworkMode": "none", "IpcMode": "private", "ReadonlyRootfs": True,
+        "Privileged": False, "CapDrop": ["ALL"], "Memory": MEMORY, "MemorySwap": MEMORY,
+        "CpuPeriod": 100000, "CpuQuota": 100000, "PidsLimit": 128,
+        "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+        "LogConfig": CONTAINER_LOGGING,
+    }
+    actual = {row["Destination"]: (Path(row["Source"]), row["RW"])
+              for row in record["Mounts"] if row["Type"] == "bind"}
+    _require(all(host.get(name) == value for name, value in expected.items())
+             and host["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges=true"])
+             and not host.get("Devices") and not host.get("DeviceRequests")
+             and record["Config"]["User"] == f"{os.getuid()}:{os.getgid()}"
+             and len(record["Mounts"]) == len(mounts) and actual == mounts,
+             "container-configuration")
 
 
 def _safe_returncode(path):
@@ -571,6 +583,15 @@ def _read_owner(path, name):
     return owner
 
 
+def _remove_owned_container(owner):
+    container = _container(owner)
+    container_id = container["Id"] if container else owner.get("id")
+    if container:
+        _text(DOCKER, "container", "rm", "--force", container_id)
+    group = Path(f"/sys/fs/cgroup/system.slice/docker-{container_id}.scope")
+    return _container(owner) is None and _empty_group(group)
+
+
 def cleanup(work):
     """Stop and recheck the exact container, then its deadline and display."""
     name = _owner_name()
@@ -581,12 +602,7 @@ def cleanup(work):
     with contextlib.suppress(OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         if path.exists():
             owner = _read_owner(path, name)
-            container = _container(owner)
-            container_id = container["Id"] if container else owner.get("id")
-            if container:
-                _text(DOCKER, "container", "rm", "--force", container_id)
-            group = Path(f"/sys/fs/cgroup/system.slice/docker-{container_id}.scope")
-            result["container"] = _container(owner) is None and _empty_group(group)
+            result["container"] = _remove_owned_container(owner)
         else:
             result["container"] = not _listed(name)
 

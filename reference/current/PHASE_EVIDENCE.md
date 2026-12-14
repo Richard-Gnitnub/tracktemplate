@@ -95,6 +95,25 @@ Get an independent review. Keep the evidence for 30 days in GitHub Actions.
 Use independent preservation for the evidence.
 This approval applies only to this test.
 
+### Issue 390 test changes
+
+The [OCI test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49273353728)
+stopped before it made the SVG and CSV files.
+An independent review checked the byte size and SHA-256 of the
+[result file](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49273353728/artifacts/16744720157).
+
+The report can identify the step and the type of error in `open-reviewed-source`.
+The file check uses `artifact-id` to get the file from GitHub.
+The check compares the file from GitHub with the local file.
+
+The `OCI Docker smoke` check starts a container and uses a command in it.
+The check examines the limits and cleanup. It compares the local result file
+with the copy from GitHub.
+
+The local tests simulate errors. A person starts `OCI Docker smoke` manually.
+The owner's approval is necessary before a person starts `OCI Docker smoke`
+or repeats the OCI test.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
