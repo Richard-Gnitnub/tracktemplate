@@ -486,6 +486,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#oci-deployment-approval-retirement-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#oci-deployment-approval-retirement-panel"
+    },
+    {
+      "id": "D-GOV-033",
+      "decided_on": "2026-12-14",
+      "status": "Accepted",
+      "decision": "Richard gives authority for usual use of Selected Export for XO-001 on protected main. Use SVG with CSV on. Use the tested Docker procedure. Build the image, do the test and remove the container and image in one GitHub Actions job. Keep the inputs, limits and requirements for evidence in D-GOV-031. Use the workflow in D-GOV-032.",
+      "authority": "Cool, I approve routine XO-001 SVG/CSV on the tested Docker route with existing limits and evidence controls. Record the Level 3 decision, merge once CI passes and sync main. No rerun. Phase 11 stays unopened.",
+      "exclusions": "This decision gives no authority to repeat the test in D-GOV-031. Do not send the image or its layers outside the job. Do not keep the image or its layers after the job. Keep Flatpak desktop compatibility. Phase 11 stays Not started.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#oci-in-job-routine-admission-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#oci-in-job-routine-admission-panel"
     }
 
   ]

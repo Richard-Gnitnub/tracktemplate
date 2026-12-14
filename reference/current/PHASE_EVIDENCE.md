@@ -336,6 +336,34 @@ describes this problem.
 
 Keep Flatpak desktop compatibility. Phase 11 stays Not started.
 
+<a id="oci-in-job-routine-admission-panel"></a>
+
+## D-GOV-033 Approval of usual OCI tests for XO-001
+
+On 2026-12-14, Richard gives authority for usual use of `Selected Export`
+for XO-001 on protected `main`. Use SVG with CSV on. Build the image with
+the tested Docker procedure. Do the build, test and cleanup in the same
+GitHub Actions job.
+
+An independent reviewer checked the [test in D-GOV-031](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49371256786)
+at commit `c7e93cf4a04f0ebbf3d5bc50347544943ebcfb99`. Five closed SVG paths and
+two CSV rows agreed with the reference results under the specified checks.
+The [result file from GitHub](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49371256786/artifacts/16800319324)
+was the same as the result from the job. A separate copy is on the USB drive
+with the review receipt. The recommendation is **Proceed with bounded conditions**.
+
+| Risk control | Owner and time |
+| --- | --- |
+| Use protected `main`. Make sure the GitHub Actions request specifies the same commit SHA as the worktree. Make sure Git reports no changes and no untracked files. Keep the required checks. | CI tooling and validation owners, before FreeCAD starts. |
+| Use the specified inputs and limits in [D-GOV-031](#oci-in-job-qualification-panel). Check the runtime, renderer and profile before export. Use only the first attempt. | CI tooling and validation owners, before and during the test. |
+| Remove the container and image in the job. Keep permitted results in GitHub Actions for 30 days. Compare the exact result file from GitHub with the result from the job. Keep a separate copy. Keep evidence of failures. | CI tooling, the independent reviewer and the recovery owner, during and after the test. |
+
+Do not send the image or its layers outside the job. Do not keep the image
+or its layers after the job. Use the workflow in
+[D-GOV-032](#oci-deployment-approval-retirement-panel) for the tests.
+This decision gives no authority to repeat the test in D-GOV-031.
+Keep Flatpak desktop compatibility. Phase 11 stays Not started.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
