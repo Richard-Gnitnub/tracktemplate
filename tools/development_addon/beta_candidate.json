@@ -1,0 +1,68 @@
+{
+  "status": "proposal-only",
+  "scope": "Exit 10-5 offline preparation for the seven frozen Workbench commands",
+  "feature_freeze_commit": "d5446124b4ca3e50c83d23bbcf36f89a97370bd3",
+  "compared_protected_commit": "08c18eede4174e7ab53cc69c6458fba4e13c3757",
+  "protected_source_commit": "953d33ce368a8be4a273eb15c70e6970361c1922",
+  "fixture_commit": "d30d2569e945c64646ee6f3dfd9d97bf28cd8ff7",
+  "fixture_identity": {
+    "name": "TrackTemplate private Addon fixture",
+    "email": "tracktemplate-test-fixture@example.invalid",
+    "date": "2026-12-13T00:00:00+00:00",
+    "message": "Private first-start fixture: add one proposed host profile"
+  },
+  "package_version": "0.1.0",
+  "payload_count": 158,
+  "manifest_sha256": "6109fd3f469db01c809812251cb1cea5327ce9d6a95e431349118f4521bacf5f",
+  "shared_contract_sha256": "6539ff066b8abcd81cb111c3127124580e6bca44eb19c09ea8ae93175de7113f",
+  "embedded_contract_sha256": "76fc4f3a967dfb83cfa61459408fabaac17308724c9320f24f22d13c52dbe621",
+  "first_start_result_sha256": "477103f9aaba818b77c23a65b7f4a97cdcd2f00418c19b44bf2856fa119b8c5f",
+  "first_start_review_sha256": "fa6fd81f1faa2d885cd1f0eb04477f8bf3ded3777c59bad123644e26683b808e",
+  "installation_upgrade_review_sha256": "93ee861fa68396bab4ba87607ee51652cf4bb9f87e6647aea047f3c198c45851",
+  "operator_guide_sha256": "e6f8ef041c4bd903bc1bfa88f4e7e15b5ece07da8f97b8742a128a78f4bc2913",
+  "proposed_profile": {
+    "exact_match": {
+      "freecad.available": true,
+      "freecad.coin_version": "SIM Coin 4.0.10",
+      "freecad.opencascade_version": "7.8.1",
+      "freecad.pyside_version": "6.11.3",
+      "freecad.qt_binding": "PySide6",
+      "freecad.qt_version": "6.11.3",
+      "freecad.version": [
+        "1",
+        "1",
+        "4",
+        "45039 (Git)",
+        "https://github.com/FreeCAD/FreeCAD.git",
+        "2026/09/28 13:46:34",
+        "(HEAD detached at 1.1.4)",
+        "4fd3bf320d9566a27e60069fc8387448aaa3a094"
+      ],
+      "freecad.version_info": [
+        1,
+        1,
+        4
+      ],
+      "platform.flatpak_id": "org.freecad.FreeCAD",
+      "platform.machine": "x86_64",
+      "platform.packaging": "flatpak",
+      "platform.system": "Linux",
+      "python.implementation": "CPython",
+      "python.version": "3.13.16",
+      "python.version_info": [
+        3,
+        13,
+        16
+      ],
+      "schema_version": 1
+    },
+    "observed_flatpak_app_commit": "b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811",
+    "observed_flatpak_ref": "app/org.freecad.FreeCAD/x86_64/stable",
+    "observed_flatpak_runtime": "org.kde.Platform/x86_64/6.11",
+    "observed_flatpak_runtime_commit": "2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d",
+    "observed_freecad_commit": "4fd3bf320d9566a27e60069fc8387448aaa3a094",
+    "observed_freecad_revision": "45039 (Git)",
+    "profile_id": "linux-x86_64-flatpak-freecad-1.1.4-py3.13.16-qt6.11.3-coin4.0.10",
+    "status": "proposal-only"
+  }
+}
