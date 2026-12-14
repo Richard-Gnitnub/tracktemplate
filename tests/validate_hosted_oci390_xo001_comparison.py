@@ -561,7 +561,7 @@ class OciComparisonControls(unittest.TestCase):
         shared, job = workflow.split("\n  oci390-xo001-comparison:\n", 1)
         self.assertIn("group: issue230-native-geometry\n  cancel-in-progress: false", shared)
         for condition in (
-            "inputs.oci266_confirmation && inputs.workload == 'xo001-svg'",
+            "inputs.oci266_qualification && inputs.workload == 'xo001-svg'",
             "inputs.stage == 'gui'",
             "inputs.lifecycle_diagnostic == false", "inputs.xo001_dispatch_sha == github.sha",
             "github.ref == 'refs/heads/main' && github.ref_protected",
@@ -572,13 +572,13 @@ class OciComparisonControls(unittest.TestCase):
         ):
             self.assertIn(condition, job)
 
-        self.assertEqual(workflow.count("secrets.OCI266_IMAGE_SESSION_KEY"), 1)
-        self.assertIn("        id: oci390_comparison_run\n        timeout-minutes: 19\n        env:\n"
-                      "          OCI266_READ_TOKEN: ${{ github.token }}\n"
-                      "          OCI266_IMAGE_SESSION_KEY: ${{ secrets.OCI266_IMAGE_SESSION_KEY }}",
-                      job)
+        for forbidden in ("OCI266_IMAGE_SESSION_KEY", "OCI266_READ_TOKEN", "cache-to",
+                          "docker push", "docker save", "retained_image"):
+            self.assertNotIn(forbidden, job)
+        self.assertIn("        id: oci390_comparison_run\n        timeout-minutes: 19\n"
+                      "        run: python3 -B tools/hosted_oci390_xo001_comparison.py run", job)
 
-    def test_confirmation_requires_exact_protected_main_and_owner_gate(self):
+    def test_qualification_requires_exact_protected_main_and_owner_gate(self):
         source = self.identity["dispatch_sha"]
         env = dict(
             comparison.shared.HOST_IDENTITY, GITHUB_REF=comparison.MAIN_REF,
@@ -589,7 +589,7 @@ class OciComparisonControls(unittest.TestCase):
             GITHUB_WORKSPACE=str(ROOT), GITHUB_EVENT_PATH="event.json", GITHUB_RUN_ID="1",
         )
         options = {"workload": "xo001-svg", "stage": "gui", "lifecycle_diagnostic": "false",
-                   "xo001_dispatch_sha": source, "oci266_confirmation": "true"}
+                   "xo001_dispatch_sha": source, "oci266_qualification": "true"}
         event = {"inputs": options,
                  "repository": {"full_name": comparison.shared.REPOSITORY, "private": False}}
         read_text = Path.read_text
@@ -607,12 +607,12 @@ class OciComparisonControls(unittest.TestCase):
             patch.object(comparison.files, "_directory", side_effect=lambda path: path),
             patch.object(comparison.files, "_git", side_effect=lambda _, action, *args:
                          source if action == "rev-parse" else ""),
-            patch.object(comparison, "_require_confirmation_decision") as require_decision,
+            patch.object(comparison, "_require_qualification_decision") as require_decision,
         ):
             work, identity = comparison._dispatch(env)
             self.assertEqual(work, self.work)
-            self.assertEqual(identity, dict(self.identity, scope=comparison.CONFIRMATION_SCOPE,
-                                           decision=comparison.CONFIRMATION_DECISION))
+            self.assertEqual(identity, dict(self.identity, scope=comparison.QUALIFICATION_SCOPE,
+                                           decision=comparison.QUALIFICATION_DECISION))
             require_decision.assert_called_once()
             for change in (
                 {"GITHUB_REF_PROTECTED": "false"}, {"OCI266_REVIEWED_HEAD": "b" * 40},
@@ -620,62 +620,48 @@ class OciComparisonControls(unittest.TestCase):
             ):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     comparison._dispatch(dict(env, **change))
-            require_decision.side_effect = ValueError("OCI confirmation decision differs")
+            require_decision.side_effect = ValueError("OCI qualification decision differs")
             with self.assertRaisesRegex(ValueError, "decision differs"):
                 comparison._dispatch(env)
-            for key, value in (("oci266_confirmation", "false"), ("workload", "xo001-menu")):
+            for key, value in (("oci266_qualification", "false"), ("workload", "xo001-menu")):
                 with self.subTest(key=key), patch.dict(options, {key: value}):
-                    with self.assertRaisesRegex(ValueError, "Protected-main confirmation"):
+                    with self.assertRaisesRegex(ValueError, "Protected-main qualification"):
                         comparison._dispatch(env)
 
-    def test_confirmation_has_no_rebuild_or_launch_after_failed_delivery(self):
-        self.identity["scope"] = comparison.CONFIRMATION_SCOPE
+    def test_qualification_stops_before_launch_when_the_build_fails(self):
+        self.identity["scope"] = comparison.QUALIFICATION_SCOPE
         comparison.files._record(self.work / "evidence" / "acquire.json", {"status": "PASS"})
         with (
             patch.object(comparison, "_stage_pin"),
             patch.object(comparison.host, "_reserve"),
-            patch.object(comparison.retained_delivery, "acquire",
-                         side_effect=comparison.build.BuildError("delivery-key")),
-            patch.object(comparison.retained_image, "prepare") as load,
-            patch.object(comparison.build, "prepare") as rebuild,
+            patch.object(comparison.build, "prepare",
+                         side_effect=comparison.build.BuildError("image-build")) as prepare,
             patch.object(comparison.guard, "run_xo001") as launch,
         ):
             self.assertEqual(comparison._run(self.work, self.identity), 1)
-            load.assert_not_called()
-            rebuild.assert_not_called()
+            prepare.assert_called_once_with(self.work, "1")
             launch.assert_not_called()
         journal = comparison.files._read(self.work / "evidence" / "journal.json")
-        self.assertEqual(journal["build_error"], "delivery-key")
+        self.assertEqual(journal["build_error"], "image-build")
 
-    def test_confirmation_passes_only_the_loaded_config_to_the_guard(self):
-        self.identity["scope"] = comparison.CONFIRMATION_SCOPE
+    def test_qualification_passes_the_same_job_build_identity_to_the_guard(self):
+        self.identity["scope"] = comparison.QUALIFICATION_SCOPE
         comparison.files._record(self.work / "evidence" / "acquire.json", {"status": "PASS"})
-        image_tar = self.work / "private" / "oci266-image.tar"
-        image_tar.touch()
-        runtime = {"image_id": "sha256:" + "1" * 64}
+        runtime = self._build_report()
         control = self.work / "private" / "control"
         with (
             patch.object(comparison, "_stage_pin"),
             patch.object(comparison, "_stage_control", return_value=control),
             patch.object(comparison.host, "_reserve"),
-            patch.object(comparison.time, "monotonic", return_value=100),
-            patch.object(comparison.retained_delivery, "acquire", return_value=image_tar) as get,
-            patch.object(comparison.retained_image, "prepare", return_value=runtime) as load,
-            patch.object(comparison.build, "prepare") as rebuild,
+            patch.object(comparison.build, "prepare", return_value=runtime) as prepare,
             patch.object(comparison.guard, "run_xo001") as launch,
         ):
-            self.assertEqual(comparison._run(self.work, self.identity,
-                                             artifact_token="test-token", session_key="test-key"), 0)
-            get.assert_called_once_with(self.work, artifact_token="test-token", session_key="test-key",
-                                        deadline=645)
-            load.assert_called_once_with(self.work, "1", image_tar, started=100)
-            rebuild.assert_not_called()
+            self.assertEqual(comparison._run(self.work, self.identity), 0)
+            prepare.assert_called_once_with(self.work, "1")
             launch.assert_called_once_with(self.work, runtime["image_id"], control, {},
                                            menu_only=False)
-        self.assertFalse(image_tar.exists())
         journal = comparison.files._read(self.work / "evidence" / "journal.json")
-        self.assertEqual(journal["retained_image"], runtime)
-        self.assertNotIn("test-key", json.dumps(journal))
+        self.assertEqual(journal["build"], runtime)
 
     def _stage_driver(self):
         stage = self.work / "private" / "stage"
@@ -745,11 +731,16 @@ class OciComparisonControls(unittest.TestCase):
             "diagnostic": trace, **observations,
         }), encoding="utf-8")
 
+    def _build_report(self):
+        _, _, _, tag = comparison.build._names(self.identity["run_id"])
+        return dict(comparison.build._pins(tag), image_id="sha256:" + "1" * 64,
+                    elapsed_seconds=30)
+
     def _record_success(self, *, sentinels=True):
         journal = self.work / "evidence" / "journal.json"
         comparison.files._record(self.work / "evidence" / "acquire.json", {"status": "PASS"})
         comparison.files._record(journal, {
-            "phase": "complete", "build": {},
+            "phase": "complete", "build": self._build_report(),
             "assessment": {
                 "guard_stage": "complete", "guard": {}, "xo001_sentinels": sentinels,
             },

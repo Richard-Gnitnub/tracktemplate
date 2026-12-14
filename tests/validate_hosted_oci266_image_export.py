@@ -150,22 +150,19 @@ class ImageExport(unittest.TestCase):
         self.assertEqual({path.name for path in outbox.iterdir()}, {export.REPORT})
         encryptor.assert_called_once()
 
-    def test_workflow_limits_transfer_to_ciphertext_and_receipt(self):
+    def test_workflow_retains_smoke_without_the_image_transfer_entry(self):
         workflow = (ROOT / export.WORKFLOW).read_text()
-        smoke, image = workflow.split("\n  image-export:\n", 1)
-        self.assertIn("inputs.operation == 'smoke'", smoke)
         for rule in (
-            "inputs.operation == 'build-export'", f"github.ref == '{export.REF}'",
-            "github.run_attempt == 1", "inputs.commit == github.sha",
-            "runs-on: ubuntu-24.04", "timeout-minutes: 30", "persist-credentials: false",
-            "/outbox/image.oci.tar.gpg", "/outbox/result.json", "compression-level: 0",
-            "steps.upload_export.outcome == 'failure'",
-            "steps.visible_export.outcome == 'failure'",
+            "inputs.operation == 'smoke'", "github.run_attempt == 1",
+            "inputs.commit == github.sha", "retention-days: 30",
+            "path: ${{ runner.temp }}/oci390-smoke-${{ github.run_id }}/smoke.json",
         ):
-            self.assertIn(rule, image)
-        self.assertNotIn("/private/", image)
-        self.assertNotIn("apt-get", image)
-        self.assertNotIn("docker push", image)
+            self.assertIn(rule, workflow)
+        for retired in (
+            "image-export:", "build-export", "recipient_key:", "recipient_fingerprint:",
+            "hosted_oci266_image_export.py", "image.oci.tar", "cache-to", "docker push",
+        ):
+            self.assertNotIn(retired, workflow)
 
 
 if __name__ == "__main__":

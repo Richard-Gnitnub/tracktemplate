@@ -1581,6 +1581,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          'd4509dc2ffc2e922500d13d9f7e2eab9a3c7669861bb9c4390355d8b3deff353'),
         ('D-GOV-030',
          '45911e870d354b4fb605329a8381ef475e1b02d4bc7dfaefa6d4ab3648044cff'),
+        ('D-GOV-031',
+         '0f4eee11a2751836bdbc22041620256a1211931128c83436b0e5681f440c1f2f'),
     ):
         added_rows = [
             line for line in compact_plan.splitlines()
@@ -8538,7 +8540,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 42
+        and len(records) == 43
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8599,6 +8601,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (39, 'D-GOV-028', 'ddf6187aa7940f760cc936efc1af3f2c8e12bab2e74b26b5109dcb864786d53b'),
         (40, 'D-GOV-029', 'c320b2521bd3660f1361861f259b3f2a59c8756854404ce98102100e404d801a'),
         (41, 'D-GOV-030', 'ac3b8719c66dd11d026e6bcaf4fe2a2027701246b0911c7fe3e31c93fa6c5feb'),
+        (42, 'D-GOV-031', '83c8fe2e4277fc246603774f617c648fa18162d1d2490f3ec9d2c74904d886b4'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -10093,7 +10096,7 @@ def _validate_decisions(plan: str) -> None:
         and "current decision register" in decision_flat
         and "contains the full text of D-P6-008. It also contains decisions "
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
-        "It contains decisions D-GOV-024 to D-GOV-026 and D-GOV-028 to D-GOV-030. "
+        "It contains decisions D-GOV-024 to D-GOV-026 and D-GOV-028 to D-GOV-031. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
         "It also contains decisions D-P10-004 to D-P10-012."
         in decision_flat,
@@ -10120,7 +10123,8 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
            "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008", "D-P10-009",
            "D-P10-010", "D-P10-011", "D-P10-012", "D-GOV-023",
-           "D-GOV-024", "D-GOV-025", "D-GOV-026", "D-GOV-028", "D-GOV-029", "D-GOV-030"},
+           "D-GOV-024", "D-GOV-025", "D-GOV-026", "D-GOV-028", "D-GOV-029", "D-GOV-030",
+           "D-GOV-031"},
         "project-plan decisions differ from the current and frozen registers",
     )
 

@@ -205,6 +205,10 @@ in GitHub Actions. Keep Flatpak desktop compatibility.
 
 ## D-GOV-029 GitHub OCI use for XO-001
 
+[D-GOV-031](#oci-in-job-qualification-panel) replaces the image delivery
+route. A separate owner decision is necessary before usual use on GitHub
+Actions. Keep the test result in this record.
+
 On 2026-12-14, Richard gives approval for usual use of the
 [specified Linux amd64 OCI image](#issue-266-image-for-the-xo-001-test)
 on GitHub Actions for XO-001. Use `Selected Export` in SVG format with
@@ -239,6 +243,9 @@ desktop compatibility.
 
 ## D-GOV-030 Public access to the specified OCI image
 
+[D-GOV-031](#oci-in-job-qualification-panel) removes the authority to
+supply the image. Keep this record and its evidence.
+
 On 2026-12-14, Richard gives approval for public access to the
 [specified Linux amd64 OCI image](#issue-266-image-for-the-xo-001-test).
 This approval applies if the checks for distribution give PASS results.
@@ -265,6 +272,43 @@ configuration and layers. After Docker loads the image, check its ID
 before FreeCAD starts.
 
 The image is available on the operator's computer and the USB drive.
+Phase 11 stays Not started.
+
+<a id="oci-in-job-qualification-panel"></a>
+
+## D-GOV-031 OCI build and qualification in one GitHub Actions job
+
+On 2026-12-14, Richard removes the authority to supply the image in
+[D-GOV-030](#oci-public-delivery-panel). Use the existing Dockerfile and build
+tools for [issue 266](https://github.com/Richard-Gnitnub/tracktemplate/issues/266).
+Build the image, do the test and remove the container and image in the same
+GitHub Actions job. Do not send the image or its layers outside the job.
+Do not keep the image or its layers after the job.
+
+Richard gives authority for one XO-001 `Selected Export` test. Use SVG
+with CSV on. Use one Ubuntu 24.04 X64 job on protected `main`. Get an
+independent review for the exact change. Make sure all required checks pass
+before you merge the change. Check the exact reviewed launcher on protected
+`main` before you start the job. Use only the first attempt.
+
+Use a 30 min limit for the job and 570 s for image preparation. The 570 s
+limit includes 25 s for cleanup. Use a 60 s limit to get the fixture. Limit FreeCAD
+to one CPU, 128 tasks, 4 GiB of memory and 300 s. Set swap to zero. Keep the
+limits for display isolation and available host memory.
+
+Use the fixture, Addon and comparison from the
+[issue 390 result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49312760649).
+The [D-GOV-029 result](#oci-xo001-routine-admission-panel) supplies comparison
+evidence. The new test gives evidence about the build in the same job.
+
+| Risk control | Owner and time |
+| --- | --- |
+| Check the specified image inputs and the image ID from the build. Stop if a check fails. Remove the steps that supply images outside a job. Keep their evidence. | CI tooling and validation owners, before FreeCAD starts. |
+| Check the runtime, renderer and profile that FreeCAD uses before export. Check that the five SVG cutting paths are closed. Check the two CSV rows. Check that publication completes in one operation. | Validation owner, during the test. |
+| Check cleanup. Get the exact result artifact from GitHub and compare it with the original. Keep permitted results in GitHub Actions for 30 days. Keep a separate copy. Keep evidence of failures. | Independent QA and recovery owners, before accepting the result. |
+
+Give Richard the bounded decision for usual hosted use after an independent
+reviewer confirms the test passed. Keep Flatpak desktop compatibility.
 Phase 11 stays Not started.
 
 <a id="phase-10-beta-exit-acceptance-panel"></a>
