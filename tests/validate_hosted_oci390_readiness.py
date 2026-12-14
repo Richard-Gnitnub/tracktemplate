@@ -4,6 +4,7 @@ import contextlib
 import errno
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -68,6 +69,53 @@ class HostedOciReadiness(unittest.TestCase):
         report["appimage_sha256"] = "d" * 64
         with self.assertRaises(entry.build.BuildError):
             entry.build.validate_report(report, self.identity["run_id"])
+
+    def test_container_create_disables_compression_with_one_bounded_log_file(self):
+        guard = entry.guard
+        owner = {"name": "tracktemplate-oci390-1", "image": "sha256:" + "b" * 64}
+        with (patch.object(guard, "X_SOCKET", self.work),
+              patch.object(guard, "_text", return_value="1" * 64) as command):
+            guard._create(owner, self.work, self.work, self.work, self.work)
+        args = command.call_args.args
+        self.assertEqual([value for flag, value in zip(args, args[1:]) if flag == "--log-driver"],
+                         ["local"])
+        self.assertCountEqual([value for flag, value in zip(args, args[1:]) if flag == "--log-opt"],
+                              ["max-size=256k", "max-file=1", "compress=false"])
+
+    def test_container_configuration_requires_exact_bounded_log_settings(self):
+        guard = entry.guard
+        options = {"max-size": "256k", "max-file": "1", "compress": "false"}
+        host = {
+            "NetworkMode": "none", "IpcMode": "private", "ReadonlyRootfs": True,
+            "Privileged": False, "CapDrop": ["ALL"], "Memory": guard.MEMORY,
+            "MemorySwap": guard.MEMORY, "CpuPeriod": 100000, "CpuQuota": 100000,
+            "PidsLimit": 128, "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+            "SecurityOpt": ["no-new-privileges"],
+            "LogConfig": {"Type": "local", "Config": options},
+        }
+        record = {
+            "HostConfig": host, "Config": {"User": f"{os.getuid()}:{os.getgid()}"},
+            "Mounts": [
+                {"Type": "bind", "Source": str(self.work), "Destination": target, "RW": writable}
+                for target, writable in (
+                    ("/control", False), ("/profile", True), ("/evidence", True),
+                    ("/run/oci390/Xauthority", False), ("/tmp/.X11-unix/X99", False),
+                )
+            ],
+        }
+        mounts = (self.work, self.work, self.work, self.work)
+        with patch.object(guard, "X_SOCKET", self.work):
+            guard._verify_configuration(record, *mounts)
+            for driver, config in (
+                ("local", {"max-size": "256k", "max-file": "1"}),
+                ("local", dict(options, compress="true")),
+                ("local", dict(options, **{"max-size": "512k"})),
+                ("json-file", options),
+            ):
+                with self.subTest(driver=driver, config=config):
+                    host["LogConfig"] = {"Type": driver, "Config": config}
+                    with self.assertRaisesRegex(guard.GuardFailure, "container-configuration"):
+                        guard._verify_configuration(record, *mounts)
 
     def test_probe_failure_is_safe_to_publish_and_rejects_extra_detail(self):
         receipt = {

@@ -23,6 +23,11 @@ DISPLAY_SECONDS = 1000
 XVFB_VERSION = "2:21.1.12-1ubuntu1.9"
 MEMORY = 4096 * 1024**2
 RESERVE = 8192 * 1024**2
+# The local driver requires two files when compression is enabled.
+CONTAINER_LOGGING = {
+    "Type": "local",
+    "Config": {"max-size": "256k", "max-file": "1", "compress": "false"},
+}
 KERNEL_LIMITS = {
     "memory.max": str(MEMORY), "memory.high": str(MEMORY),
     "memory.swap.max": "0", "cpu.max": "100000 100000", "pids.max": "128",
@@ -429,8 +434,9 @@ def _create(owner, profile, control, probe, authority):
         "--security-opt", "no-new-privileges", "--restart", "no",
         "--memory", str(MEMORY), "--memory-swap", str(MEMORY),
         "--cpu-period", "100000", "--cpu-quota", "100000", "--pids-limit", "128",
-        "--ulimit", "core=0", "--log-driver", "local",
-        "--log-opt", "max-size=256k", "--log-opt", "max-file=1",
+        "--ulimit", "core=0", "--log-driver", CONTAINER_LOGGING["Type"],
+        *(arg for name, value in CONTAINER_LOGGING["Config"].items()
+          for arg in ("--log-opt", f"{name}={value}")),
         "--pull", "never", "--workdir", "/profile", "--entrypoint", "/bin/sh",
         *(arg for pair in environment.items() for arg in ("--env", "=".join(pair))),
         *_mount(control, "/control"), *_mount(profile, "/profile", readonly=False),
@@ -449,6 +455,7 @@ def _verify_configuration(record, profile, control, probe, authority):
         "Privileged": False, "CapDrop": ["ALL"], "Memory": MEMORY, "MemorySwap": MEMORY,
         "CpuPeriod": 100000, "CpuQuota": 100000, "PidsLimit": 128,
         "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+        "LogConfig": CONTAINER_LOGGING,
     }
     mounts = {
         "/control": (control, False), "/profile": (profile, True),
