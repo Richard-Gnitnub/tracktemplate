@@ -39,12 +39,6 @@ on:
         required: false
         type: string
 
-      oci266_qualification:
-        description: One authorised qualification of the in-job OCI build
-        required: false
-        type: boolean
-        default: false
-
 permissions:
   contents: read
 
@@ -799,7 +793,7 @@ jobs:
 
   oci390-xo001-comparison:
     if: >-
-      inputs.oci266_qualification && inputs.workload == 'xo001-svg' &&
+      inputs.workload == 'xo001-svg' &&
       inputs.stage == 'gui' &&
       inputs.lifecycle_diagnostic == false &&
       inputs.xo001_dispatch_sha == github.sha &&
@@ -809,7 +803,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    environment: oci266-xo001-confirmation
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -817,7 +810,6 @@ jobs:
         shell: bash
     env:
       OCI390_DISPATCH_SHA: ${{ inputs.xo001_dispatch_sha }}
-      OCI266_REVIEWED_HEAD: ${{ vars.OCI266_REVIEWED_HEAD }}
     steps:
       - name: Record OCI comparison job start
         timeout-minutes: 1
@@ -830,7 +822,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Bind the single OCI comparison
+      - name: Bind the approved OCI regression
         id: oci390_comparison_prepare
         timeout-minutes: 2
         run: python3 -B tools/hosted_oci390_xo001_comparison.py prepare

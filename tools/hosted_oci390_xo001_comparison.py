@@ -33,9 +33,8 @@ MAIN_REF = "refs/heads/main"
 JOB = "oci390-xo001-comparison"
 SCOPE = "ISSUE-390-OCI-XO001-COMPARISON-001"
 MENU_SCOPE = "ISSUE-390-OCI-XO001-MENU-001"
-QUALIFICATION_SCOPE = "ISSUE-266-OCI-XO001-BUILD-QUALIFICATION-001"
-QUALIFICATION_DECISION = "D-GOV-031"
-QUALIFICATION_PANEL = "reference/current/PHASE_EVIDENCE.md#oci-in-job-qualification-panel"
+ROUTINE_SCOPE = "ISSUE-266-OCI-XO001-ROUTINE"
+ROUTINE_ADMISSION_PANEL = "reference/current/PHASE_EVIDENCE.md#oci-in-job-routine-admission-panel"
 ARCHIVE = xo001.ARCHIVE
 REPORT = "result.json"
 BASELINE = {"run_id": 49150617168, "artifact_id": 16691647887,
@@ -123,20 +122,23 @@ MENU_CALLS = {
 MENU_REFRESH_SECONDS = 1  # ACTION_REFRESH_LIMIT_SECONDS in the pinned helper.
 
 
-def _require_qualification_decision():
+def _routine_admission():
     registry = files._read(ROOT / "reference/current/gate-decisions.json")
-    matches = [item for item in registry["decisions"] if item["id"] == QUALIFICATION_DECISION]
+    matches = [
+        item for item in registry["decisions"]
+        if item.get("panel_record") == ROUTINE_ADMISSION_PANEL
+    ]
     require(
         len(matches) == 1 and matches[0]["status"] == "Accepted"
-        and matches[0]["panel_required_under_current_policy"] is True
-        and matches[0]["panel_record"] == QUALIFICATION_PANEL,
-        "OCI qualification decision differs",
+        and matches[0]["panel_required_under_current_policy"] is True,
+        "Routine OCI use lacks accepted admission",
     )
+    return matches[0]["id"]
 
 
 def _dispatch(environ):
     ref = environ.get("GITHUB_REF")
-    qualification = ref == MAIN_REF
+    protected_main = ref == MAIN_REF
     expected = dict(
         shared.HOST_IDENTITY, GITHUB_REF=ref, GITHUB_JOB=JOB,
         GITHUB_WORKFLOW_REF=f"{shared.REPOSITORY}/{host.WORKFLOW}@{ref}",
@@ -165,17 +167,9 @@ def _dispatch(environ):
         and event["repository"]["private"] is False,
         "OCI comparison dispatch scope differs",
     )
-    if qualification:
-        require(
-            environ.get("GITHUB_REF_PROTECTED") == "true"
-            and inputs.get("oci266_qualification") in (True, "true")
-            and workload == "xo001-svg" and source == environ.get("OCI266_REVIEWED_HEAD"),
-            "Protected-main qualification scope differs",
-        )
-        _require_qualification_decision()
-    else:
-        require(inputs.get("oci266_qualification") in (None, False, "false"),
-                "OCI qualification requires protected main")
+    if protected_main:
+        require(environ.get("GITHUB_REF_PROTECTED") == "true" and workload == "xo001-svg",
+                "Protected-main OCI regression scope differs")
     require(
         ROOT == files._directory(Path(environ["GITHUB_WORKSPACE"]))
         and files._git(ROOT, "rev-parse", "HEAD") == source
@@ -187,11 +181,11 @@ def _dispatch(environ):
     prefix = files._directory(Path(environ["RUNNER_TEMP"]))
     scope = MENU_SCOPE if workload == "xo001-menu" else SCOPE
     identity = {
-        "scope": QUALIFICATION_SCOPE if qualification else scope,
+        "scope": ROUTINE_SCOPE if protected_main else scope,
         "run_id": run_id, "attempt": 1, "dispatch_sha": source,
     }
-    if qualification:
-        identity["decision"] = QUALIFICATION_DECISION
+    if protected_main:
+        identity["decision"] = _routine_admission()
     return prefix / f"oci390-{run_id}", identity
 
 

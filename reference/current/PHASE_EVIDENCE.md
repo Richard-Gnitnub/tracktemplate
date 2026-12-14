@@ -311,6 +311,31 @@ Give Richard the bounded decision for usual hosted use after an independent
 reviewer confirms the test passed. Keep Flatpak desktop compatibility.
 Phase 11 stays Not started.
 
+<a id="oci-deployment-approval-retirement-panel"></a>
+
+## D-GOV-032 Removal of OCI deployment approval
+
+On 2026-12-14, Richard gives authority to remove GitHub deployment approval
+from the XO-001 OCI test workflow. Remove the environment setting
+`OCI266_REVIEWED_HEAD`. Keep the [one test in D-GOV-031](#oci-in-job-qualification-panel)
+and its evidence. A separate owner decision is necessary before usual use
+on GitHub Actions.
+
+GitHub reported that the [test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49371256786)
+waited for approval. The GitHub approval API showed no request to approve.
+GitHub used this approval to supply the encrypted image. The test job
+builds the image from the specified inputs. GitHub still required deployment
+approval for this test. [Issue 408](https://github.com/Richard-Gnitnub/tracktemplate/issues/408)
+describes this problem.
+
+| Risk control | Owner and time |
+| --- | --- |
+| Use protected `main`. Make sure the GitHub Actions request specifies the same commit SHA as the worktree. Make sure Git reports no changes and no untracked files. Keep the required checks. | CI tooling and validation owners, before FreeCAD starts. |
+| Check the accepted owner decision for usual use in the decision register. Use the limits in that decision for the tests. | CI tooling owner, before a test for usual use. |
+| Keep the runtime checks, limits and evidence controls in D-GOV-031. Keep previous results and failures. | Validation and evidence owners, during and after the test. |
+
+Keep Flatpak desktop compatibility. Phase 11 stays Not started.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel

@@ -561,35 +561,34 @@ class OciComparisonControls(unittest.TestCase):
         shared, job = workflow.split("\n  oci390-xo001-comparison:\n", 1)
         self.assertIn("group: issue230-native-geometry\n  cancel-in-progress: false", shared)
         for condition in (
-            "inputs.oci266_qualification && inputs.workload == 'xo001-svg'",
+            "inputs.workload == 'xo001-svg'",
             "inputs.stage == 'gui'",
             "inputs.lifecycle_diagnostic == false", "inputs.xo001_dispatch_sha == github.sha",
             "github.ref == 'refs/heads/main' && github.ref_protected",
-            "environment: oci266-xo001-confirmation",
-            "OCI266_REVIEWED_HEAD: ${{ vars.OCI266_REVIEWED_HEAD }}",
             "github.run_attempt == 1", "runs-on: ubuntu-24.04", "timeout-minutes: 30",
             "retention-days: 30", "path: ${{ runner.temp }}/oci390-${{ github.run_id }}/publication.tar",
         ):
             self.assertIn(condition, job)
 
-        for forbidden in ("OCI266_IMAGE_SESSION_KEY", "OCI266_READ_TOKEN", "cache-to",
+        for forbidden in ("environment:", "OCI266_REVIEWED_HEAD", "oci266_qualification",
+                          "OCI266_IMAGE_SESSION_KEY", "OCI266_READ_TOKEN", "cache-to",
                           "docker push", "docker save", "retained_image"):
             self.assertNotIn(forbidden, job)
         self.assertIn("        id: oci390_comparison_run\n        timeout-minutes: 19\n"
                       "        run: python3 -B tools/hosted_oci390_xo001_comparison.py run", job)
 
-    def test_qualification_requires_exact_protected_main_and_owner_gate(self):
+    def test_routine_dispatch_requires_exact_protected_main_and_owner_admission(self):
         source = self.identity["dispatch_sha"]
         env = dict(
             comparison.shared.HOST_IDENTITY, GITHUB_REF=comparison.MAIN_REF,
             GITHUB_REF_PROTECTED="true", GITHUB_JOB=comparison.JOB,
             GITHUB_WORKFLOW_REF=f"{comparison.shared.REPOSITORY}/{comparison.host.WORKFLOW}"
             f"@{comparison.MAIN_REF}", GITHUB_SHA=source, OCI390_DISPATCH_SHA=source,
-            OCI266_REVIEWED_HEAD=source, RUNNER_TEMP=str(self.work.parent),
+            RUNNER_TEMP=str(self.work.parent),
             GITHUB_WORKSPACE=str(ROOT), GITHUB_EVENT_PATH="event.json", GITHUB_RUN_ID="1",
         )
         options = {"workload": "xo001-svg", "stage": "gui", "lifecycle_diagnostic": "false",
-                   "xo001_dispatch_sha": source, "oci266_qualification": "true"}
+                   "xo001_dispatch_sha": source}
         event = {"inputs": options,
                  "repository": {"full_name": comparison.shared.REPOSITORY, "private": False}}
         read_text = Path.read_text
@@ -607,29 +606,52 @@ class OciComparisonControls(unittest.TestCase):
             patch.object(comparison.files, "_directory", side_effect=lambda path: path),
             patch.object(comparison.files, "_git", side_effect=lambda _, action, *args:
                          source if action == "rev-parse" else ""),
-            patch.object(comparison, "_require_qualification_decision") as require_decision,
+            patch.object(comparison, "_routine_admission", return_value="D-GOV-033") as admission,
         ):
             work, identity = comparison._dispatch(env)
             self.assertEqual(work, self.work)
-            self.assertEqual(identity, dict(self.identity, scope=comparison.QUALIFICATION_SCOPE,
-                                           decision=comparison.QUALIFICATION_DECISION))
-            require_decision.assert_called_once()
+            self.assertEqual(identity, dict(self.identity, scope=comparison.ROUTINE_SCOPE,
+                                           decision="D-GOV-033"))
+            admission.assert_called_once()
             for change in (
-                {"GITHUB_REF_PROTECTED": "false"}, {"OCI266_REVIEWED_HEAD": "b" * 40},
+                {"GITHUB_REF_PROTECTED": "false"}, {"OCI390_DISPATCH_SHA": "b" * 40},
                 {"GITHUB_RUN_ATTEMPT": "2"}, {"RUNNER_DEBUG": "1"},
             ):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     comparison._dispatch(dict(env, **change))
-            require_decision.side_effect = ValueError("OCI qualification decision differs")
-            with self.assertRaisesRegex(ValueError, "decision differs"):
+            with patch.dict(options, workload="xo001-menu"), self.assertRaisesRegex(
+                ValueError, "Protected-main OCI regression",
+            ):
                 comparison._dispatch(env)
-            for key, value in (("oci266_qualification", "false"), ("workload", "xo001-menu")):
-                with self.subTest(key=key), patch.dict(options, {key: value}):
-                    with self.assertRaisesRegex(ValueError, "Protected-main qualification"):
-                        comparison._dispatch(env)
+            admission.side_effect = ValueError("Routine OCI use lacks accepted admission")
+            with self.assertRaisesRegex(ValueError, "lacks accepted admission"):
+                comparison._dispatch(env)
 
-    def test_qualification_stops_before_launch_when_the_build_fails(self):
-        self.identity["scope"] = comparison.QUALIFICATION_SCOPE
+    def test_routine_admission_requires_the_separate_accepted_panel(self):
+        accepted = {
+            "id": "D-GOV-033",
+            "status": "Accepted",
+            "panel_required_under_current_policy": True,
+            "panel_record": comparison.ROUTINE_ADMISSION_PANEL,
+        }
+        prior = dict(accepted, id="D-GOV-031",
+                     panel_record="reference/current/PHASE_EVIDENCE.md#oci-in-job-qualification-panel")
+        for records in (
+            [],
+            [prior],
+            [dict(accepted, status="Proposed")],
+            [dict(accepted, panel_required_under_current_policy=False)],
+            [accepted, dict(accepted, id="D-GOV-034")],
+        ):
+            with self.subTest(records=records):
+                with patch.object(comparison.files, "_read", return_value={"decisions": records}):
+                    with self.assertRaisesRegex(ValueError, "lacks accepted admission"):
+                        comparison._routine_admission()
+        with patch.object(comparison.files, "_read", return_value={"decisions": [prior, accepted]}):
+            self.assertEqual(comparison._routine_admission(), "D-GOV-033")
+
+    def test_regression_stops_before_launch_when_the_build_fails(self):
+        self.identity["scope"] = comparison.ROUTINE_SCOPE
         comparison.files._record(self.work / "evidence" / "acquire.json", {"status": "PASS"})
         with (
             patch.object(comparison, "_stage_pin"),
@@ -644,8 +666,8 @@ class OciComparisonControls(unittest.TestCase):
         journal = comparison.files._read(self.work / "evidence" / "journal.json")
         self.assertEqual(journal["build_error"], "image-build")
 
-    def test_qualification_passes_the_same_job_build_identity_to_the_guard(self):
-        self.identity["scope"] = comparison.QUALIFICATION_SCOPE
+    def test_regression_passes_the_same_job_build_identity_to_the_guard(self):
+        self.identity["scope"] = comparison.ROUTINE_SCOPE
         comparison.files._record(self.work / "evidence" / "acquire.json", {"status": "PASS"})
         runtime = self._build_report()
         control = self.work / "private" / "control"
