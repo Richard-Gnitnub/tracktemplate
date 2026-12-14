@@ -1,11 +1,65 @@
-# Phase 10 Opening Record
+# Phase 11 Opening Record
 
-Status: **Phase 10 is Complete at 5/5 under D-P10-012. Phase 11 stays Not started. Under D-P10-009, the D-P6-008 improvement condition for the tested Entry/Exit edit is no longer necessary.**
+Status: **Phase 10 is Complete at 5/5 under D-P10-012. Phase 11 is Open at 0/7 under D-P11-001. Under D-P10-009, the D-P6-008 improvement condition for the tested Entry/Exit edit is no longer necessary.**
 
 The [project plan](../PROJECT_PLAN.md) gives the current phase status.
 The [Phase 10 closeout](../history/phase-closeouts/PHASE10_CLOSEOUT.md#phase-10-closeout-panel) gives the owner's decision.
 The [Phase 9B closeout](../history/phase-closeouts/PHASE9B_CLOSEOUT.md#phase-9b-closeout-panel)
 and the Phase 9B records below give the accepted results and their limits.
+
+<a id="phase-11-opening-panel"></a>
+
+## D-P11-001 Phase 11 opening panel
+
+Richard starts Phase 11 at 0/7 on 2026-12-14. All seven exits are Pending.
+
+> Cool, $tracktemplate-continue. I approve opening Phase 11 at 0/7. Record the Level 3 decision, get independent review, merge once CI passes and sync main. Keep #408 separate. No FreeCAD run yet.
+
+Richard was the panel chair and made the decision. Codex (`/root`) gave
+the evidence to the panel. The independent reviewer `/root/p11_risk`
+examined the evidence and risks. The panel recommendation is
+**Proceed with bounded conditions**. No panel member gave a different
+recommendation. There is no new exception.
+
+The panel used protected `main` at `c0043716577b5ec0e48e1f949a59c8574579a703`.
+It examined the five accepted exits in the
+[Phase 10 closeout](../history/phase-closeouts/PHASE10_CLOSEOUT.md#phase-10-closeout-panel),
+the [CI results](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49380419428)
+and the [XO-001 results](#oci-in-job-routine-admission-panel).
+The panel did not change the control effectiveness for any of the
+[24 risks](risks.json). All risk owners and deadlines stay the same.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| Keep the seven Workbench commands and the change limits in [D-P10-007](#phase-10-beta-feature-freeze-panel). Keep the [beta limits](#phase-10-beta-exit-acceptance-panel), Flatpak compatibility, previous evidence and B15 for comparison and rollback. | Integration and QA owners, before each change. |
+| Keep the Docker test in [D-GOV-033](#oci-in-job-routine-admission-panel) for XO-001 SVG with CSV on. Keep its limits and requirements for evidence. | Validation owner, before each test. |
+| The last record of a complete restore is for 2026-10-07. The deadline for the next complete restore was 2026-11-07. The drill on 2026-11-30 included only selected worktrees. | Recovery owner, PR-13. The [restore drill](../RECOVERY_AND_BACKUP.md#backup-cadence-and-retention) for the complete scope is still necessary. Do the drill each month and again at the Phase 11 gate. |
+| Do all necessary tests. Repeat the performance tests. Make sure that two assemblies of the Addon give the same result. Check the rights for the exact version. | QA and release owners, before acceptance of the version proposed for release. |
+
+The version for release and its test results are still unknown.
+
+After CI gives a PASS result for the specified commit, merge only the opening record.
+Do not include issue #408 in this work. Do not start FreeCAD or the test matrix.
+
+This decision gives no authority for a change to the scope or for a migration.
+Keep the previous routes. Do not supply the Docker image or release the Addon.
+
+## Phase 11 exit conditions
+
+The seven criteria below are from the
+[accepted plan](https://github.com/Richard-Gnitnub/tracktemplate/blob/d5a3db45ab68a192e3d37f9fad5deb9f66f7de81/reference/PROJECT_PLAN.md#L1089-L1099).
+
+| Exit | Criterion from the accepted plan | Status |
+| --- | --- | --- |
+| 11-1 | Zero known correctness, data-loss, document-corruption, migration-corruption, or production-export defects in supported workflows. | Pending |
+| 11-2 | Zero open blocker/critical defects; any accepted lesser issue is documented with impact and workaround. | Pending |
+| 11-3 | No release-critical workflow is represented only by an unperformed test. | Pending |
+| 11-4 | All required automated, FreeCAD headless, real-GUI, persistence, exact-output, rollback, and performance checks pass. | Pending |
+| 11-5 | The artifact installs and runs from its documented package without relying on the development checkout. | Pending |
+| 11-6 | Version, source commit, build inputs, artifact checksum, validation evidence, and known limitations are traceable. | Pending |
+| 11-7 | The user explicitly accepts the evidence and authorises creation/publication of the release candidate. | Pending |
+
+# Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
 
@@ -2363,12 +2417,12 @@ Then stop. Do not merge. Do not start one more outcome.
 ## Current owner view
 | Field | Current position |
 | --- | --- |
-| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Complete at 5/5 under D-P10-012. Phase 11 stays Not started. |
-| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. [D-P10-002](#phase-10-exit-3-acceptance-panel) accepts Exit 10-3 in the test conditions. [D-P10-003](#phase-10-exit-2-acceptance-panel) accepts Exit 10-2 in the bounded scope. [D-P10-005](#phase-10-exit-1-acceptance-panel) accepts Exit 10-1 for the seven Workbench commands. [D-P10-006](#phase-10-exit-4-acceptance-panel) accepts Exit 10-4 in the test conditions. [D-P10-009](#phase-10-entry-exit-response-acceptance-panel) records Richard’s acceptance of the measured time for the Entry/Exit edit in this test. [D-P10-011](#phase-10-beta-exit-acceptance-panel) records Richard’s acceptance of the beta for manual installation of the Addon in that decision. [D-P10-012](../history/phase-closeouts/PHASE10_CLOSEOUT.md#phase-10-closeout-panel) records the owner's decision to complete Phase 10. |
+| Current state | Phase 9A stays closed at 4/4 under [D-P9-010](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel). D-P9-041 completes Phase 9B at 6/6. All six exits are Evidenced and owner-accepted within their recorded limits. Phase 10 is Complete at 5/5 under D-P10-012. Phase 11 is Open at 0/7 under D-P11-001. |
+| What changed | [D-P9-040](#phase-9b-exit-3-acceptance-panel) accepts Exit 9B-3 for the turnout software in the test conditions. [D-P9-018](#lms-chair-record-and-templot-development-panel) records the completed LMS chair development model as the owner's "prototype". More LMS chair development is paused until after Phase 11. [D-P10-001](#phase-10-opening-panel) starts Phase 10. [D-P10-002](#phase-10-exit-3-acceptance-panel) accepts Exit 10-3 in the test conditions. [D-P10-003](#phase-10-exit-2-acceptance-panel) accepts Exit 10-2 in the bounded scope. [D-P10-005](#phase-10-exit-1-acceptance-panel) accepts Exit 10-1 for the seven Workbench commands. [D-P10-006](#phase-10-exit-4-acceptance-panel) accepts Exit 10-4 in the test conditions. [D-P10-009](#phase-10-entry-exit-response-acceptance-panel) records Richard’s acceptance of the measured time for the Entry/Exit edit in this test. [D-P10-011](#phase-10-beta-exit-acceptance-panel) records Richard’s acceptance of the beta for manual installation of the Addon in that decision. [D-P10-012](../history/phase-closeouts/PHASE10_CLOSEOUT.md#phase-10-closeout-panel) records the owner's decision to complete Phase 10. [D-P11-001](#phase-11-opening-panel) starts Phase 11. |
 | What now works | TrackTemplate uses the same software to calculate rail, timber and chair positions from the turnout input data. The B8 assembly and the checks on B and C crossings give evidence for these positions. The LMS chair that the project keeps has three parts: a complete casting, a key and a rail. Its native checks and FreeCAD reload give PASS results. Independent review gives PASS WITH FINDINGS for the native development model. |
 | Limitations/findings | The full LMS validation suite gives a FAIL result because STEP reload gives a FAIL result. STEP output is not qualified. Physical fit, production and rights clearance are not accepted. All previous acceptance limits apply. The 24 risks stay open. <br><br>This acceptance applies only to the Entry/Exit edit in the test conditions. TERM-R04 stays open. Output stays private-development. Project status stays `unknown`. |
 | Owner decision | Richard accepts the turnout software in the test conditions. The remaining checks and production package clearance can occur after Exit 9B-3. Keep the source geometry and provenance. Under D-P10-009, the D-P6-008 improvement condition for the tested Entry/Exit edit is no longer necessary. |
-| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. Use a different owner decision to open Phase 11. |
+| Next action | Keep the C10 baseline and the TO-001 and XO-001 regression tests. Keep the record of the remaining checks under [D-P9-019](#rea-bc-scope-panel). If work on the software shows that a check is necessary for a new condition, add a test. Preserve the LMS model and its evidence with a FAIL result. Identify the exact version to test. Do not start FreeCAD. |
 
 <a id="phase-9b-exit-5-acceptance-panel"></a>
 
