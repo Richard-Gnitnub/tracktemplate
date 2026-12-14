@@ -549,6 +549,30 @@ def validate_beta_addon_mutations() -> None:
         )
 
 
+def validate_beta_exit_acceptance_mutations() -> None:
+    """Reject a substituted package, catalogue scope or automatic closure."""
+    current = read("reference/current/PHASE_EVIDENCE.md")
+    records = json.loads(read("reference/current/gate-decisions.json"))["decisions"]
+    decision = next(item for item in records if item["id"] == "D-P10-011")
+    panel = progress.direct_section_content(current, progress.DP10_011_HEADING)
+    for name, before, after in (
+        ("catalogue-route-invented", "only to manual installation of the Addon in this record.",
+         "to installation from the public catalogue."),
+        (
+            "substituted-package",
+            "6109fd3f469db01c809812251cb1cea5327ce9d6a95e431349118f4521bacf5f",
+            "0" * 64,
+        ),
+        ("phase-closed-without-authority", "Phase 10 is Open at 5/5.", "Phase 10 is closed at 5/5."),
+    ):
+        changed = replace_once(current, panel, replace_once(panel, before, after))
+        expect_rejected(
+            "beta-exit/" + name,
+            lambda value=changed: progress._validate_dp10_011_beta_acceptance(value, decision),
+            "D-P10-011 beta acceptance or bounded conditions drifted",
+        )
+
+
 def validate_phase6_closeout_mutations() -> None:
     """Reject acceptance inflation and weakened carried Phase 6 authority."""
     plan = read("reference/PROJECT_PLAN.md")
@@ -5087,12 +5111,14 @@ def validate_phase9_closeout_opening_mutations() -> None:
         "D-P10-001 exact owner authority or panel route drifted",
     )
     gate = table_row_containing(evidence, "| 10-5 |")
-    accepted = replace_once(
-        evidence, gate, replace_once(gate, "| Pending |", "| Evidenced |"),
+    status = (
+        "Evidenced — owner-accepted 2026-12-14 under "
+        f"[D-P10-011](#{progress.DP10_011_ANCHOR})"
     )
+    pending = replace_once(evidence, gate, replace_once(gate, status, "Pending"))
     expect_rejected(
-        "phase10-opening/exit-prematurely-evidenced",
-        lambda: progress._validate_phase10_opening(accepted, opening_record),
+        "phase10-exit5/accepted-exit-returned-to-pending",
+        lambda: progress._validate_phase10_opening(pending, opening_record),
         "Phase 10 criteria or pending exit conditions drifted",
     )
     gate = table_row_containing(evidence, "| 10-3 |")
@@ -10315,6 +10341,7 @@ def main() -> None:
     validate_current_evidence_mutations()
     validate_exit4_deferral_mutations()
     validate_beta_addon_mutations()
+    validate_beta_exit_acceptance_mutations()
     validate_phase6_closeout_mutations()
     validate_phase8_exit3_admission_mutations()
     validate_phase8_exit4_admission_mutations()
