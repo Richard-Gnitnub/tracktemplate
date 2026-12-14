@@ -1,4 +1,4 @@
-"""Verify the OCI candidate and enter the unchanged installed XO-001 driver."""
+"""Verify the OCI candidate and start the selected XO-001 check."""
 
 from functools import partial
 from hashlib import sha256
@@ -127,11 +127,24 @@ def _host_sources(svg, writer_sha256, *, part_sha256):
     return {str(SVG_PATH): SVG_SHA256, str(PART_PATH): part_sha256}
 
 
-def _load_driver(stage, scope, host_sources):
+def _load_driver(stage, scope, host_sources, *, menu_only=False):
+    control = run_path(str(Path(__file__).with_name(
+        "hosted_oci390_xo001_menu.py",
+    )))
+    if menu_only:
+        control["start"](stage, scope)
+        return
+    from PySide6 import QtWidgets
+
     sys.path.insert(0, str(stage))
     entry = run_path(str(stage / DRIVER))["start"]
-    # Change only the frozen driver's host-specific source identity check.
-    entry.__globals__["host_sources"] = host_sources
+    driver = entry.__globals__
+    driver["host_sources"] = host_sources
+    driver["_wait_for_menu_action"] = partial(
+        control["wait_for_action"], driver["_wait_for_menu_action"],
+        record={}, require=driver["_require"],
+        menu_in_action=QtWidgets.QMenu.menuInAction,
+    )
     entry(stage, scope)
 
 
@@ -143,8 +156,8 @@ def _write_receipt(stage, receipt, scope):
         output.write(payload)
 
 
-def start(stage=STAGE):
-    """Queue one checked OCI preflight and the original XO-001 driver."""
+def start(stage=STAGE, *, menu_only=False):
+    """Queue one checked OCI preflight and the selected XO-001 check."""
     stage = Path(stage)
     _require(stage.is_absolute() and stage.is_dir()
              and stage.resolve(strict=True) == stage, "Expected a direct run directory")
@@ -206,7 +219,7 @@ def start(stage=STAGE):
             # Leave the SVG module import to the unchanged driver.
             _file_identity(SVG_PATH, scope["svg_writer_sha256"])
             receipt["runtime_check"] = "entry"
-            _load_driver(stage, scope, host_sources)
+            _load_driver(stage, scope, host_sources, menu_only=menu_only)
             receipt.update(status="PASS", stage="complete", runtime_check=None)
         except Exception as error:
             native._record_error(receipt, error)

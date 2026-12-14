@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools import hosted_oci390_readiness as entry  # noqa: E402
+from tools import hosted_oci390_xo001_probe as comparison_probe  # noqa: E402
 
 PRIVATE_FAILURE_DETAIL = "/home/runner/not-for-publication"
 
@@ -191,6 +192,36 @@ class HostedOciReadiness(unittest.TestCase):
                 with self.assertRaisesRegex(guard.GuardFailure, "probe-sentinel"):
                     guard._check_sentinels(malformed, xo001=True)
         guard._check_sentinels(guard.PROBE_SENTINEL + b"\n", xo001=False)
+
+    def test_menu_guard_requires_the_menu_sentinel_and_rejects_export(self):
+        guard = entry.guard
+        ready = guard.XO001_READY + b"\n"
+        export = guard.XO001_SENTINEL + b"\n"
+        menu = guard.XO001_MENU_SENTINEL + b"\n"
+        guard._check_sentinels(ready + menu, xo001=True, menu_only=True)
+        for log, menu_only in (
+            (ready + export, True), (ready + menu, False),
+            (ready + export + menu, True), (ready + export + menu, False),
+            (ready + menu + menu, True), (menu, True),
+        ):
+            with self.subTest(log=log, menu_only=menu_only):
+                with self.assertRaisesRegex(guard.GuardFailure, "probe-sentinel"):
+                    guard._check_sentinels(log, xo001=True, menu_only=menu_only)
+
+    def test_menu_probe_loads_only_the_controlled_menu_entry(self):
+        stage = self.work / "private" / "stage"
+        scope = {"scope": "verified"}
+        calls = []
+
+        def start(path, config):
+            calls.append((path, config))
+
+        with patch.object(comparison_probe, "run_path", return_value={"start": start}) as load:
+            comparison_probe._load_driver(stage, scope, None, menu_only=True)
+
+        control = Path(comparison_probe.__file__).with_name("hosted_oci390_xo001_menu.py")
+        load.assert_called_once_with(str(control))
+        self.assertEqual(calls, [(stage, scope)])
 
     def test_probe_failure_is_safe_to_publish_and_rejects_extra_detail(self):
         receipt = {

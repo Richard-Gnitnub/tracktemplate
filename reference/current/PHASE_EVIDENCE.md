@@ -114,6 +114,20 @@ The local tests simulate errors. A person starts `OCI Docker smoke` manually.
 The owner's approval is necessary before a person starts `OCI Docker smoke`
 or repeats the OCI test.
 
+### Issue 390 `xo001-menu` check
+
+Use the [XO-001 file](#issue-390-xo-001-test) and the
+[OCI test conditions](#issue-390-oci-readiness-check).
+After selection, the test gets the `QMenu.actions()` result.
+Then it reads each `QAction.text()` result.
+It stops before `Selected Export` starts.
+
+The result file identifies the step and the type of error.
+The test closes the XO-001 document.
+It makes sure that the input file and the previous output have no changes.
+Keep only the result file in GitHub Actions for 30 days.
+Keep a copy as specified in [Recovery and Backup](../RECOVERY_AND_BACKUP.md#data-that-the-independent-backup-must-cover).
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel

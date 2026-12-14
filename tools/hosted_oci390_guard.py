@@ -20,6 +20,7 @@ DOCKER = "/usr/bin/docker"
 PROBE_SENTINEL = b"TRACKTEMPLATE_OCI390_READINESS_PASSED"
 XO001_READY = b"TRACKTEMPLATE_OCI390_XO001_HOST_READY"
 XO001_SENTINEL = b"TRACKTEMPLATE_XO001_SVG_WORKBENCH_PASSED"
+XO001_MENU_SENTINEL = b"TRACKTEMPLATE_OCI390_XO001_MENU_PASSED"
 FREECAD_SECONDS = 300
 DISPLAY_SECONDS = 1000
 XVFB_VERSION = "2:21.1.12-1ubuntu1.9"
@@ -655,10 +656,17 @@ def validate_guard_report(report):
     return report
 
 
-def _check_sentinels(log, *, xo001):
+def _check_sentinels(log, *, xo001, menu_only=False):
+    _require(not menu_only or xo001, "probe-sentinel")
     _require(len(log) <= 64 * 1024, "probe-sentinel")
     lines = log.splitlines()
-    expected = (XO001_READY, XO001_SENTINEL) if xo001 else (PROBE_SENTINEL,)
+    if xo001:
+        selected = XO001_MENU_SENTINEL if menu_only else XO001_SENTINEL
+        opposite = XO001_SENTINEL if menu_only else XO001_MENU_SENTINEL
+        _require(opposite not in lines, "probe-sentinel")
+        expected = (XO001_READY, selected)
+    else:
+        expected = (PROBE_SENTINEL,)
     _require(all(lines.count(sentinel) == 1 for sentinel in expected), "probe-sentinel")
 
 
@@ -667,12 +675,12 @@ def run(work, image_id, control, assessment):
     return _run(work, image_id, control, assessment)
 
 
-def run_xo001(work, image_id, control, assessment):
-    """Start the fixed XO-001 SVG/CSV driver under the same guard."""
-    return _run(work, image_id, control, assessment, xo001=True)
+def run_xo001(work, image_id, control, assessment, *, menu_only=False):
+    """Start the fixed XO-001 comparison or menu-only diagnostic."""
+    return _run(work, image_id, control, assessment, xo001=True, menu_only=menu_only)
 
 
-def _run(work, image_id, control, assessment, *, xo001=False):
+def _run(work, image_id, control, assessment, *, xo001=False, menu_only=False):
     assessment["guard_stage"] = "preflight"
     work, control = Path(work).absolute(), Path(control).absolute()
     _require(re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) and os.getuid() != 0
@@ -761,7 +769,7 @@ def _run(work, image_id, control, assessment, *, xo001=False):
                      "probe-process-exit")
             validate_guard_report(assessment["guard"])
             log = _call(DOCKER, "container", "logs", owner["id"]).stdout
-            _check_sentinels(log, xo001=xo001)
+            _check_sentinels(log, xo001=xo001, menu_only=menu_only)
             if xo001:
                 assessment["xo001_sentinels"] = True
     except Exception as error:

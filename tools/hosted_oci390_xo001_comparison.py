@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 from tools import hosted_c12_bc_validation as files  # noqa: E402
 from tools import hosted_oci390_guard as guard  # noqa: E402
 from tools import hosted_oci390_readiness as host  # noqa: E402
+from tools import hosted_oci390_xo001_menu as menu  # noqa: E402
 from tools import hosted_oci390_xo001_probe as probe  # noqa: E402
 from tools import hosted_oci390_xo001_stage as staging  # noqa: E402
 from tools import hosted_transition_performance as shared  # noqa: E402
@@ -30,6 +31,7 @@ from tools.oci390 import build  # noqa: E402
 REF = "refs/heads/agent/oci390-xo001-comparison"
 JOB = "oci390-xo001-comparison"
 SCOPE = "ISSUE-390-OCI-XO001-COMPARISON-001"
+MENU_SCOPE = "ISSUE-390-OCI-XO001-MENU-001"
 ARCHIVE = xo001.ARCHIVE
 REPORT = "result.json"
 BASELINE = {"run_id": 49150617168, "artifact_id": 16691647887,
@@ -39,6 +41,7 @@ READINESS = {"run_id": 49268324658, "artifact_id": 16741178246,
              "report_sha256": "7168997c5509b2ee286b654da1381fdfc8184e294b1d8ade7eaec7a14b9b067f"}
 CONTROL_FILES = (
     "tools/hosted_oci390_xo001_probe.py",
+    "tools/hosted_oci390_xo001_menu.py",
     "tools/hosted_oci390_probe.py",
     "tests/hosted_l1_gui_suite.py",
 )
@@ -73,6 +76,49 @@ DRIVER_FRAME = re.compile(
 )
 
 
+# These call sites belong to the frozen helper shared with Flatpak.
+# Interpret them only after checking the staged files against the manifest.
+MENU_HELPER = "freecad_gui_validate_development_transition_editor.py"
+MENU_FRAME = re.compile(
+    rf'  File "/evidence/{re.escape(MENU_HELPER)}", '
+    r'line ([0-9]{1,4}), in (_menu_action|_menu_state|_wait_for_menu_action|<listcomp>)'
+)
+REQUIRE_FRAME = (
+    f'  File "/evidence/{original_staging.WORKBENCH_HELPER}", '
+    'line 34, in _require'
+)
+MENU_CHECKS = {
+    ("_menu_action", 43): ("workbench-menu-lookup", ()),
+    ("_menu_action", 47): ("selected-export-action-lookup", ()),
+    ("_wait_for_menu_action", 97): (
+        "active-target", ("app_document_matches", "gui_document_matches",
+                          "workbench_matches"),
+    ),
+    ("_wait_for_menu_action", 100): (
+        "action-availability", ("menu_enabled", "menu_visible", "command_active"),
+    ),
+}
+# Python 3.11 can put menu lookups in a separate list comprehension frame.
+# Python 3.12 can report the same source lines directly in _menu_action.
+MENU_CALLS = {
+    **{(name, line): "read-workbench-menu"
+       for name in ("_menu_action", "<listcomp>") for line in (41, 42)},
+    **{(name, line): "read-selected-export-action"
+       for name in ("_menu_action", "<listcomp>") for line in (45, 46)},
+    ("_menu_state", 54): "read-active-app-document",
+    ("_menu_state", 55): "read-active-gui-document",
+    ("_menu_state", 56): "read-active-workbench",
+    ("_menu_state", 58): "read-active-app-document",
+    ("_menu_state", 60): "read-active-gui-document",
+    ("_menu_state", 64): "read-command-active",
+    ("_menu_state", 65): "read-action-enabled",
+    ("_menu_state", 66): "read-action-visible",
+    ("_wait_for_menu_action", 81): "read-target-document",
+    ("_wait_for_menu_action", 90): "wait-for-gui-events",
+}
+MENU_REFRESH_SECONDS = 1  # ACTION_REFRESH_LIMIT_SECONDS in the pinned helper.
+
+
 def _dispatch(environ):
     expected = dict(
         shared.HOST_IDENTITY, GITHUB_REF=REF, GITHUB_JOB=JOB,
@@ -91,10 +137,12 @@ def _dispatch(environ):
             "Expected Ubuntu 24.04")
     event = files._read(Path(environ["GITHUB_EVENT_PATH"]))
     inputs, source = event["inputs"], environ["GITHUB_SHA"]
+    workload = inputs.get("workload")
     require(
         shared._sha(source, 40) and source == environ.get("OCI390_DISPATCH_SHA")
         and source == inputs.get("xo001_dispatch_sha")
-        and inputs.get("workload") == "xo001-svg" and inputs.get("stage") == "gui"
+        and workload in ("xo001-svg", "xo001-menu")
+        and inputs.get("stage") == "gui"
         and inputs.get("lifecycle_diagnostic") in (False, "false")
         and event["repository"]["full_name"] == shared.REPOSITORY
         and event["repository"]["private"] is False,
@@ -110,18 +158,20 @@ def _dispatch(environ):
     require(shared._id(run_id), "Invalid run identity")
     prefix = files._directory(Path(environ["RUNNER_TEMP"]))
     return prefix / f"oci390-{run_id}", {
-        "scope": SCOPE, "run_id": run_id, "attempt": 1, "dispatch_sha": source,
+        "scope": MENU_SCOPE if workload == "xo001-menu" else SCOPE,
+        "run_id": run_id, "attempt": 1, "dispatch_sha": source,
     }
 
 
-def _stage_control(private):
+def _stage_control(private, *, menu_only=False):
     control = private / "control"
     for name in CONTROL_FILES:
         target = control / name
         target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         files._regular(ROOT / name)
         shutil.copyfile(ROOT / name, target)
-    (control / "XO001.FCMacro").write_text(MACRO, encoding="utf-8")
+    macro = MACRO.replace("['start']()", "['start'](menu_only=True)") if menu_only else MACRO
+    (control / "XO001.FCMacro").write_text(macro, encoding="utf-8")
     return control
 
 
@@ -150,6 +200,7 @@ def _acquire(work, token):
 def _run(work, identity):
     private = files._directory(work / "private")
     journal = {"phase": "runtime-preparation", "build": None, "assessment": {}}
+    menu_only = identity["scope"] == MENU_SCOPE
     try:
         acquired = files._read(work / "evidence" / "acquire.json")
         require(acquired["status"] == "PASS", "Input acquisition did not pass")
@@ -157,10 +208,13 @@ def _run(work, identity):
         host._reserve(570 + 300 + 240)
         journal["build"] = build.prepare(work, identity["run_id"])
         journal["phase"] = "control-staging"
-        control = _stage_control(private)
+        control = _stage_control(private, menu_only=menu_only)
         host._reserve(300 + 210)
         journal["phase"] = "guarded-comparison"
-        guard.run_xo001(work, journal["build"]["image_id"], control, journal["assessment"])
+        guard.run_xo001(
+            work, journal["build"]["image_id"], control, journal["assessment"],
+            menu_only=menu_only,
+        )
         journal["phase"] = "complete"
     except build.BuildError as error:
         journal["build_error"] = error.stage
@@ -178,6 +232,56 @@ def _read_mapping(path):
     except (OSError, ValueError):
         return {}
     return value if type(value) is dict else {}
+
+
+def _menu_diagnostic(stage, result, frames):
+    assertion_error = len(frames) >= 2 and frames[-1] == REQUIRE_FRAME
+    if assertion_error:
+        frame = MENU_FRAME.fullmatch(frames[-2])
+    else:
+        frame = next((match for entry in reversed(frames)
+                      if (match := MENU_FRAME.fullmatch(entry)) is not None),
+                     None)
+    if frame is None:
+        return {"capture": "helper-frame-unavailable"}
+    location = (frame[2], int(frame[1]))
+    check = MENU_CHECKS.get(location) if assertion_error else MENU_CALLS.get(location)
+    if check is None:
+        return {"capture": "unrecognized-helper-frame"}
+    try:
+        inputs = probe.read_scope(stage)["inputs"]
+        for name in (MENU_HELPER, original_staging.WORKBENCH_HELPER):
+            pin = inputs[name]
+            payload = host._read_bounded(stage / name, pin["bytes"])
+            if original_staging._identity(payload) != pin:
+                return {"capture": "helper-identity-unverified"}
+    except (OSError, ValueError, KeyError, TypeError, AssertionError, RecursionError):
+        return {"capture": "helper-identity-unverified"}
+
+    if not assertion_error:
+        return {"call": check}
+    assertion, predicates = check
+    diagnostic = {"assertion": assertion}
+    if not predicates:
+        return diagnostic
+    refresh = result.get("menu_action_refresh")
+    if type(refresh) is not dict:
+        return diagnostic
+    after = refresh.get("after")
+    if type(after) is not dict or any(
+        type(after.get(key)) is not bool for key in predicates
+    ):
+        return diagnostic
+    failed = [key for key in predicates if not after[key]]
+    if assertion == "action-availability":
+        elapsed = refresh.get("elapsed_seconds")
+        if type(elapsed) not in (int, float) or not 0 <= elapsed < float("inf"):
+            return diagnostic
+        if elapsed > MENU_REFRESH_SECONDS:
+            failed.append("refresh_deadline")
+    if failed:
+        diagnostic["failed_predicates"] = failed
+    return diagnostic
 
 
 def _driver_diagnostic(stage):
@@ -209,7 +313,10 @@ def _driver_diagnostic(stage):
     # formatted chain. Take the first matching operation. Discard all text.
     for block in trace.split("Traceback (most recent call last):\n")[1:]:
         operation = None
+        frames = []
         for line in block.splitlines():
+            if line.startswith('  File "'):
+                frames.append(line)
             frame = DRIVER_FRAME.fullmatch(line)
             if frame is not None:
                 number = int(frame[1])
@@ -224,7 +331,10 @@ def _driver_diagnostic(stage):
                         category = "ImportError"
                     if category not in probe.native.ERROR_NAMES:
                         category = "OtherError"
-                    return checkpoint, {"operation": operation, "error_class": category}
+                    error = {"operation": operation, "error_class": category}
+                    if operation == "activate-menu" and category == "RuntimeError":
+                        error["menu_check"] = _menu_diagnostic(stage, result, frames)
+                    return checkpoint, error
                 break
     return checkpoint, None
 
@@ -236,6 +346,34 @@ def _read_live_readiness(stage):
         return probe.validate_receipt(record, scope)
     except (OSError, ValueError, TypeError, KeyError, AssertionError):
         return None
+
+
+def _menu_receipt(record):
+    receipt = menu.validate_report(record)
+    require(receipt["fixture_sha256"] in (None, original_staging.FIXTURE_IDENTITY["sha256"]),
+            "Menu report fixture differs")
+    return receipt
+
+
+def _read_menu_receipt(stage):
+    try:
+        return _menu_receipt(json.loads(host._read_bounded(stage / menu.REPORT, 2048)))
+    except (*xo001.STAGE_ERRORS, RecursionError):
+        return None
+
+
+def _menu_output_unchanged(stage):
+    try:
+        outputs = files._directory(stage / "exports")
+        witness = Path(original_staging.PRIOR_WITNESS)
+        previous = files._directory(stage / witness.parent)
+        return (
+            {path.name for path in outputs.iterdir()} == {previous.name}
+            and {path.name for path in previous.iterdir()} == {witness.name}
+            and host._read_bounded(stage / witness, 64) == b"Prior export witness\n"
+        )
+    except (OSError, ValueError):
+        return False
 
 
 def _prove_outputs(work):
@@ -301,9 +439,12 @@ def _finish(work, identity, outcome):
         guard_proof = None
     sealed = work / "private" / "stage"
     receipt = _read_live_readiness(sealed)
-    driver_stage, driver_error = _driver_diagnostic(sealed)
+    menu_only = identity["scope"] == MENU_SCOPE
+    driver_stage, driver_error = (None, None) if menu_only else _driver_diagnostic(sealed)
+    menu_result = _read_menu_receipt(sealed) if menu_only else None
     acquire_stage = _read_mapping(work / "evidence" / "acquire-result.json").get("stage")
     proof, exports = None, {}
+    proved = False
     if (
         outcome == "success" and phase == "complete"
         and acquired.get("status") == "PASS" and build_proof is not None
@@ -311,12 +452,17 @@ def _finish(work, identity, outcome):
         and assessment.get("xo001_sentinels") is True
         and receipt is not None and receipt["status"] == "PASS"
     ):
-        try:
-            proof, exports = _prove_outputs(work)
-        except (*xo001.STAGE_ERRORS, KeyError, AttributeError):
-            pass
+        if menu_only:
+            proved = (menu_result is not None and menu_result["status"] == "PASS"
+                      and _menu_output_unchanged(sealed))
+        else:
+            try:
+                proof, exports = _prove_outputs(work)
+                proved = proof is not None
+            except (*xo001.STAGE_ERRORS, KeyError, AttributeError):
+                pass
     cleanup = _cleanup(work, identity["run_id"])
-    passed = proof is not None and all(cleanup.values())
+    passed = proved and all(cleanup.values())
     build_error = journal.get("build_error")
     report = {
         "schema_version": 1, "identity": identity, "status": "PASS" if passed else "FAIL",
@@ -340,6 +486,8 @@ def _finish(work, identity, outcome):
         "driver_stage": driver_stage, "driver_error": driver_error,
         "proof": proof if passed else None, "cleanup": cleanup,
     }
+    if menu_only:
+        report["menu_diagnostic"] = menu_result
     data = original_staging._json_bytes(report)
     require(len(data) <= xo001.REPORT_LIMIT, "Comparison report exceeds byte limit")
     with tarfile.open(work / ARCHIVE, "x", format=tarfile.USTAR_FORMAT) as archive:
@@ -366,9 +514,17 @@ def _verify(work, identity, environ):
             record = json.load(stream)
         require(record["identity"] == identity, "Comparison identifies another execution")
         passed = record["status"] == "PASS"
-        names = {REPORT} | (xo001.EXPORTS if passed else set())
+        menu_only = identity["scope"] == MENU_SCOPE
+        names = {REPORT} | (xo001.EXPORTS if passed and not menu_only else set())
         require({member.name for member in members} == names, "Unexpected evidence members")
-        if passed:
+        if menu_only:
+            diagnostic = record["menu_diagnostic"]
+            require(record["proof"] is None, "Menu check cannot prove an export")
+            if diagnostic is not None:
+                _menu_receipt(diagnostic)
+            require(not passed or (diagnostic is not None and diagnostic["status"] == "PASS"),
+                    "Missing successful menu evidence")
+        elif passed:
             for name in xo001.EXPORTS:
                 member = archive.getmember(name)
                 require(0 < member.size <= xo001.EXPORT_LIMIT, "Published export exceeds bound")
