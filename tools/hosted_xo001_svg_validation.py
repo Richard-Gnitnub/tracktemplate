@@ -333,16 +333,20 @@ def _readiness(path, log):
     return report
 
 
-def _export_files(sealed, published, reference):
+def _export_files(sealed, published, reference, *, publication_root=None):
     require(re.fullmatch(r"Selected_Export_[a-f0-9]{32}", published),
             "Unexpected published output")
     output = controls._directory(sealed / "exports" / published)
     require(all(0 < controls._regular(output / name).st_size <= EXPORT_LIMIT
                 for name in EXPORTS), "Output file exceeds bounds")
-    return output, checker.check_xo001_svg_files(output, reference, include_csv=True)
+    published_folder = None if publication_root is None else publication_root / published
+    return output, checker.check_xo001_svg_files(
+        output, reference, include_csv=True, published_folder=published_folder,
+    )
 
 
-def _proof(sealed, stdout):
+def _proof(sealed, stdout, *, installed_sha256=stage.INSTALLED_MANIFEST_SHA256,
+           publication_root=None):
     raw = controls._read(sealed / "result.json")
     binding = controls._read(sealed / stage.STAGE_MANIFEST)
     require(raw.get("status") == "PASS" and raw.get("sentinel") == stage.SENTINEL
@@ -364,7 +368,10 @@ def _proof(sealed, stdout):
             and raw["format_dialog"]["format"] == "SVG"
             and raw["format_dialog"]["csv"] is True,
             "Stock writer, format or atomic publication proof differs")
-    _, files = _export_files(sealed, rename["destination"], binding["xo_svg_reference"])
+    _, files = _export_files(
+        sealed, rename["destination"], binding["xo_svg_reference"],
+        publication_root=publication_root,
+    )
     require(raw["exports"] == files
             and rename["staged"] == {name: row["sha256"] for name, row in files.items()}
             and _identity((sealed / "input.FCStd").read_bytes()) == stage.FIXTURE_IDENTITY
@@ -373,7 +380,7 @@ def _proof(sealed, stdout):
             "Hosted outputs or fixture readback differ")
     return {
         "source_commit": stage.SOURCE_COMMIT, "fixture": stage.FIXTURE_IDENTITY,
-        "installed_manifest_sha256": stage.INSTALLED_MANIFEST_SHA256,
+        "installed_manifest_sha256": installed_sha256,
         "selection": selection["object"], "csv": True, "format": "SVG",
         "stock_writer": writer["writer"], "output_directory": rename["destination"],
         "atomic_publication": True, "source_preserved": True,

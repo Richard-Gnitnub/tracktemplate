@@ -1,4 +1,4 @@
-"""Contain the one hosted OCI readiness launch and verify owned cleanup."""
+"""Contain the hosted OCI readiness and XO-001 launches."""
 
 import contextlib
 import json
@@ -18,6 +18,8 @@ from tools import hosted_transition_performance as shared
 
 DOCKER = "/usr/bin/docker"
 PROBE_SENTINEL = b"TRACKTEMPLATE_OCI390_READINESS_PASSED"
+XO001_READY = b"TRACKTEMPLATE_OCI390_XO001_HOST_READY"
+XO001_SENTINEL = b"TRACKTEMPLATE_XO001_SVG_WORKBENCH_PASSED"
 FREECAD_SECONDS = 300
 DISPLAY_SECONDS = 1000
 XVFB_VERSION = "2:21.1.12-1ubuntu1.9"
@@ -97,15 +99,18 @@ PROFILE_ENV = {
     "PYTHONPYCACHEPREFIX": "python-cache",
 }
 # Keep kernel accounting readable after the owned FreeCAD process exits.
-ENTRY = """
+_ENTRY_TEMPLATE = """
 while [ ! -f /profile/start ]; do sleep 0.1; done
 rc=0
-/opt/freecad/AppRun --user-cfg /profile/user.cfg --system-cfg /profile/system.cfg /control/Readiness.FCMacro || rc=$?
+/opt/freecad/AppRun --user-cfg {profile}/user.cfg --system-cfg {profile}/system.cfg /control/{macro} || rc=$?
 printf '%s\\n' "$rc" > /profile/returncode.tmp
 mv /profile/returncode.tmp /profile/returncode
 while [ ! -f /profile/finish ]; do sleep 0.1; done
 exit "$rc"
 """
+
+ENTRY = _ENTRY_TEMPLATE.format(profile="/profile", macro="Readiness.FCMacro")
+XO001_ENTRY = _ENTRY_TEMPLATE.format(profile="/evidence/profile", macro="XO001.FCMacro")
 
 
 class GuardFailure(ValueError):
@@ -168,8 +173,8 @@ def public_gate_failure(record):
     return record
 
 
-def _call(*args, **kwargs):
-    return subprocess.run(args, check=True, capture_output=True, timeout=15, **kwargs)
+def _call(*args, timeout=15, **kwargs):
+    return subprocess.run(args, check=True, capture_output=True, timeout=timeout, **kwargs)
 
 
 def _text(*args, **kwargs):
@@ -411,6 +416,29 @@ def _profile(work):
     return profile
 
 
+def _xo001_stage(work):
+    from tools.hosted_xo001_svg_validation import SYSTEM_CONFIG, USER_CONFIG
+
+    stage = work / "private/stage"
+    profile = stage / "profile"
+    addon = profile / "user-data/Mod/tracktemplate_dev"
+    _require(stage.resolve(strict=True) == stage and stage.is_dir()
+             and addon.resolve(strict=True) == addon and addon.is_dir(),
+             "xo001-stage")
+    for name in ("input.FCStd", "stage-manifest.json"):
+        path = stage / name
+        _require(path.resolve(strict=True) == path and path.is_file(), "xo001-stage")
+    (profile / "xdg-runtime").mkdir(mode=0o700)
+    for name in {*PROFILE_ENV.values(), "cwd"}:
+        directory = profile / name
+        _require(directory.resolve(strict=True) == directory and directory.is_dir(),
+                 "xo001-profile")
+    for name, configuration in (("user.cfg", USER_CONFIG), ("system.cfg", SYSTEM_CONFIG)):
+        with (profile / name).open("x", encoding="utf-8") as stream:
+            stream.write(configuration)
+    return stage
+
+
 def _mount(source, target, *, readonly=True):
     _require(source.resolve(strict=True) == source and "," not in str(source),
              "mount-source")
@@ -418,14 +446,38 @@ def _mount(source, target, *, readonly=True):
     return ["--mount", f"type=bind,source={source},target={target}{access}"]
 
 
-def _create(owner, profile, control, probe, authority):
-    environment = {
-        **{key: f"/profile/{value}" for key, value in PROFILE_ENV.items()},
+def _binds(profile, control, probe, authority, *, xo001):
+    mounts = {
+        "/control": (control, False), "/profile": (profile, True),
+        "/evidence": (probe, True), "/run/oci390/Xauthority": (authority, False),
+        "/tmp/.X11-unix/X99": (X_SOCKET, False),
+    }
+    if xo001:
+        for name in ("input.FCStd", "stage-manifest.json",
+                     "profile/user-data/Mod/tracktemplate_dev"):
+            mounts[f"/evidence/{name}"] = (probe / name, False)
+    return mounts
+
+
+def _environment(*, xo001):
+    profile_root = "/evidence/profile" if xo001 else "/profile"
+    return {
+        **{key: f"{profile_root}/{value}" for key, value in PROFILE_ENV.items()},
         "DISPLAY": ":99", "XAUTHORITY": "/run/oci390/Xauthority",
         "LIBGL_ALWAYS_SOFTWARE": "1", "GALLIUM_DRIVER": "llvmpipe",
         "QT_QPA_PLATFORM": "xcb", "QT_XCB_NO_MITSHM": "1",
         "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
     }
+def _create(owner, profile, control, probe, authority, *, xo001=False):
+    return _create_container(
+        owner, _environment(xo001=xo001),
+        _binds(profile, control, probe, authority, xo001=xo001),
+        workdir="/evidence/profile/cwd" if xo001 else "/profile",
+        entry=XO001_ENTRY if xo001 else ENTRY,
+    )
+
+
+def _create_container(owner, environment, mounts, *, workdir, entry):
     return _text(
         DOCKER, "container", "create", "--name", owner["name"],
         "--label", f"org.tracktemplate.oci390={owner['name']}",
@@ -437,18 +489,34 @@ def _create(owner, profile, control, probe, authority):
         "--ulimit", "core=0", "--log-driver", CONTAINER_LOGGING["Type"],
         *(arg for name, value in CONTAINER_LOGGING["Config"].items()
           for arg in ("--log-opt", f"{name}={value}")),
-        "--pull", "never", "--workdir", "/profile", "--entrypoint", "/bin/sh",
+        "--pull", "never", "--workdir", workdir,
+        "--entrypoint", "/bin/sh",
         *(arg for pair in environment.items() for arg in ("--env", "=".join(pair))),
-        *_mount(control, "/control"), *_mount(profile, "/profile", readonly=False),
-        *_mount(probe, "/evidence", readonly=False),
-        *_mount(authority, "/run/oci390/Xauthority"),
-        *_mount(X_SOCKET, "/tmp/.X11-unix/X99"),
-        owner["image"], "-ec", ENTRY,
+        *(arg for target, (source, writable) in mounts.items()
+          for arg in _mount(source, target, readonly=not writable)),
+        owner["image"], "-ec", entry,
     )
 
 
 
-def _verify_configuration(record, profile, control, probe, authority):
+def _verify_configuration(record, profile, control, probe, authority, *, xo001=False):
+    _verify_container_configuration(
+        record, _binds(profile, control, probe, authority, xo001=xo001),
+    )
+    if xo001:
+        config = record["Config"]
+        environment = config["Env"]
+        expected_env = _environment(xo001=True)
+        _require(config["WorkingDir"] == "/evidence/profile/cwd"
+                 and config["Entrypoint"] == ["/bin/sh"]
+                 and config["Cmd"] == ["-ec", XO001_ENTRY]
+                 and all(
+                     [value for value in environment if value.startswith(f"{key}=")]
+                     == [f"{key}={expected}"] for key, expected in expected_env.items()
+                 ), "xo001-container-configuration")
+
+
+def _verify_container_configuration(record, mounts):
     host = record["HostConfig"]
     expected = {
         "NetworkMode": "none", "IpcMode": "private", "ReadonlyRootfs": True,
@@ -456,11 +524,6 @@ def _verify_configuration(record, profile, control, probe, authority):
         "CpuPeriod": 100000, "CpuQuota": 100000, "PidsLimit": 128,
         "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
         "LogConfig": CONTAINER_LOGGING,
-    }
-    mounts = {
-        "/control": (control, False), "/profile": (profile, True),
-        "/evidence": (probe, True), "/run/oci390/Xauthority": (authority, False),
-        "/tmp/.X11-unix/X99": (X_SOCKET, False),
     }
     actual = {row["Destination"]: (Path(row["Source"]), row["RW"])
               for row in record["Mounts"] if row["Type"] == "bind"}
@@ -520,6 +583,15 @@ def _read_owner(path, name):
     return owner
 
 
+def _remove_owned_container(owner):
+    container = _container(owner)
+    container_id = container["Id"] if container else owner.get("id")
+    if container:
+        _text(DOCKER, "container", "rm", "--force", container_id)
+    group = Path(f"/sys/fs/cgroup/system.slice/docker-{container_id}.scope")
+    return _container(owner) is None and _empty_group(group)
+
+
 def cleanup(work):
     """Stop and recheck the exact container, then its deadline and display."""
     name = _owner_name()
@@ -530,12 +602,7 @@ def cleanup(work):
     with contextlib.suppress(OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         if path.exists():
             owner = _read_owner(path, name)
-            container = _container(owner)
-            container_id = container["Id"] if container else owner.get("id")
-            if container:
-                _text(DOCKER, "container", "rm", "--force", container_id)
-            group = Path(f"/sys/fs/cgroup/system.slice/docker-{container_id}.scope")
-            result["container"] = _container(owner) is None and _empty_group(group)
+            result["container"] = _remove_owned_container(owner)
         else:
             result["container"] = not _listed(name)
 
@@ -588,18 +655,38 @@ def validate_guard_report(report):
     return report
 
 
+def _check_sentinels(log, *, xo001):
+    _require(len(log) <= 64 * 1024, "probe-sentinel")
+    lines = log.splitlines()
+    expected = (XO001_READY, XO001_SENTINEL) if xo001 else (PROBE_SENTINEL,)
+    _require(all(lines.count(sentinel) == 1 for sentinel in expected), "probe-sentinel")
+
+
 def run(work, image_id, control, assessment):
     """Start one gated FreeCAD readiness probe with an independent deadline."""
+    return _run(work, image_id, control, assessment)
+
+
+def run_xo001(work, image_id, control, assessment):
+    """Start the fixed XO-001 SVG/CSV driver under the same guard."""
+    return _run(work, image_id, control, assessment, xo001=True)
+
+
+def _run(work, image_id, control, assessment, *, xo001=False):
     assessment["guard_stage"] = "preflight"
     work, control = Path(work).absolute(), Path(control).absolute()
     _require(re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) and os.getuid() != 0
              and _text(DOCKER, "info", "--format", "{{.CgroupDriver}} {{.CgroupVersion}}")
              == "systemd 2", "docker-preflight")
-    _require((control / "Readiness.FCMacro").is_file(),
+    macro = control / ("XO001.FCMacro" if xo001 else "Readiness.FCMacro")
+    _require(macro.is_file() and (not xo001 or macro.resolve(strict=True) == macro),
              "entry-preflight")
     profile = _profile(work)
-    probe = work / "private/probe"
-    probe.mkdir(mode=0o700)
+    if xo001:
+        probe = _xo001_stage(work)
+    else:
+        probe = work / "private/probe"
+        probe.mkdir(mode=0o700)
     owner = {"name": _owner_name(), "image": image_id}
     owner_path = work / "evidence/oci-container-owner.json"
     _require(_container(owner) is None, "container-preexisting")
@@ -619,7 +706,7 @@ def run(work, image_id, control, assessment):
             gui.write(work / "evidence/oci-container-intent.json", owner)
             authority = work / "display/Xauthority"
             gate_operation = "container-create"
-            owner["id"] = _create(owner, profile, control, probe, authority)
+            owner["id"] = _create(owner, profile, control, probe, authority, xo001=xo001)
             _require(re.fullmatch(r"[0-9a-f]{64}", owner["id"]), "container-id")
             gate_operation = "container-owner"
             gui.write(owner_path, owner)
@@ -631,7 +718,7 @@ def run(work, image_id, control, assessment):
             gate_operation = "container-inspect"
             state = _container(owner)
             gate_operation = "container-configuration"
-            _verify_configuration(state, profile, control, probe, authority)
+            _verify_configuration(state, profile, control, probe, authority, xo001=xo001)
             gate_operation = "cgroup-membership"
             pid = state["State"]["Pid"]
             group = _group(pid, owner["id"])
@@ -674,8 +761,9 @@ def run(work, image_id, control, assessment):
                      "probe-process-exit")
             validate_guard_report(assessment["guard"])
             log = _call(DOCKER, "container", "logs", owner["id"]).stdout
-            _require(len(log) <= 64 * 1024 and log.splitlines().count(PROBE_SENTINEL) == 1,
-                     "probe-sentinel")
+            _check_sentinels(log, xo001=xo001)
+            if xo001:
+                assessment["xo001_sentinels"] = True
     except Exception as error:
         if isinstance(error, GuardFailure):
             assessment["guard_failure"] = str(error)

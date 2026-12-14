@@ -789,3 +789,101 @@ jobs:
           OCI390_READBACK: ${{ steps.oci390_readback.outcome }}
           OCI390_ARTIFACT_ID: ${{ steps.oci390_upload.outputs.artifact-id }}
         run: python3 -B tools/hosted_oci390_readiness.py verify
+
+  oci390-xo001-comparison:
+    if: >-
+      inputs.workload == 'xo001-svg' && inputs.stage == 'gui' &&
+      inputs.lifecycle_diagnostic == false &&
+      inputs.xo001_dispatch_sha == github.sha &&
+      github.ref == 'refs/heads/agent/oci390-xo001-comparison' &&
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false && github.run_attempt == 1
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      OCI390_DISPATCH_SHA: ${{ inputs.xo001_dispatch_sha }}
+    steps:
+      - name: Record OCI comparison job start
+        timeout-minutes: 1
+        run: echo "OCI390_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out the reviewed OCI comparison entry
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Bind the single OCI comparison
+        id: oci390_comparison_prepare
+        timeout-minutes: 2
+        run: python3 -B tools/hosted_oci390_xo001_comparison.py prepare
+
+      - name: Acquire and rebind the reviewed XO-001 inputs
+        id: oci390_comparison_acquire
+        timeout-minutes: 2
+        env:
+          XO001_READ_TOKEN: ${{ github.token }}
+        run: python3 -B tools/hosted_oci390_xo001_comparison.py acquire
+
+      - name: Build the pinned OCI image and check XO-001 SVG and CSV
+        id: oci390_comparison_run
+        timeout-minutes: 19
+        run: python3 -B tools/hosted_oci390_xo001_comparison.py run
+
+      - name: Verify cleanup and seal the comparison evidence
+        id: oci390_comparison_finish
+        if: always() && steps.oci390_comparison_prepare.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          OCI390_RUN_OUTCOME: ${{ steps.oci390_comparison_run.outcome }}
+        run: python3 -B tools/hosted_oci390_xo001_comparison.py finish
+
+      - name: Preserve the allowlisted comparison evidence
+        id: oci390_comparison_upload
+        if: always() && steps.oci390_comparison_finish.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oci390-xo001-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/oci390-${{ github.run_id }}/publication.tar
+
+      - name: Wait for the comparison artifact to become available
+        id: oci390_comparison_visibility
+        if: always() && steps.oci390_comparison_upload.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCI390_ARTIFACT_ID: ${{ steps.oci390_comparison_upload.outputs.artifact-id }}
+          OCI390_ARTIFACT_DIGEST: ${{ steps.oci390_comparison_upload.outputs.artifact-digest }}
+        run: python3 -B tools/hosted_oci390_artifact.py
+
+      - name: Read back the exact comparison artifact
+        id: oci390_comparison_readback
+        if: always() && steps.oci390_comparison_visibility.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.oci390_comparison_upload.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/oci390-${{ github.run_id }}/readback
+
+      - name: Require XO-001 proof and byte-for-byte preservation
+        if: always() && steps.oci390_comparison_prepare.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          OCI390_UPLOAD: ${{ steps.oci390_comparison_upload.outcome }}
+          OCI390_READBACK: ${{ steps.oci390_comparison_readback.outcome }}
+          OCI390_ARTIFACT_ID: ${{ steps.oci390_comparison_upload.outputs.artifact-id }}
+        run: python3 -B tools/hosted_oci390_xo001_comparison.py verify

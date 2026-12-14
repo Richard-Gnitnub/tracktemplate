@@ -1,0 +1,79 @@
+name: OCI Docker smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Reviewed protected main commit for the Docker smoke check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: oci390-docker-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'Richard-Gnitnub/tracktemplate' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      inputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      OCI390_SMOKE_SHA: ${{ inputs.commit }}
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Exercise the Docker guard with a shell sentinel
+        id: smoke
+        timeout-minutes: 3
+        run: python3 -B tools/hosted_oci390_smoke.py run
+
+      - name: Preserve the Docker smoke report
+        id: upload
+        if: always() && steps.smoke.outcome != 'skipped'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oci390-docker-smoke-${{ github.run_id }}
+          path: ${{ runner.temp }}/oci390-smoke-${{ github.run_id }}/smoke.json
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Confirm the exact artifact is visible through REST
+        id: visible
+        if: always() && steps.upload.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCI390_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          OCI390_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: python3 -B tools/hosted_oci390_artifact.py
+
+      - name: Download the exact Docker smoke report
+        id: readback
+        if: always() && steps.visible.outcome == 'success'
+        timeout-minutes: 1
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/oci390-smoke-${{ github.run_id }}/readback
+
+      - name: Require the sentinel, cleanup and matching readback
+        if: always() && steps.readback.outcome == 'success'
+        timeout-minutes: 1
+        run: python3 -B tools/hosted_oci390_smoke.py verify

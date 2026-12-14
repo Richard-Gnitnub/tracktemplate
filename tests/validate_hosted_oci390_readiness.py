@@ -117,6 +117,81 @@ class HostedOciReadiness(unittest.TestCase):
                     with self.assertRaisesRegex(guard.GuardFailure, "container-configuration"):
                         guard._verify_configuration(record, *mounts)
 
+    def test_xo001_container_verifies_readonly_inputs_and_fixed_entry(self):
+        guard = entry.guard
+        owner = {"name": "tracktemplate-oci390-1", "image": "sha256:" + "b" * 64}
+        profile, control, stage = (self.work / name for name in
+                                   ("profile", "control", "stage"))
+        authority, socket = (self.work / name for name in ("Xauthority", "X99"))
+        addon = "profile/user-data/Mod/tracktemplate_dev"
+        for path in (profile, control, stage / addon):
+            path.mkdir(parents=True)
+        for path in (stage / "input.FCStd", stage / "stage-manifest.json",
+                     authority, socket):
+            path.touch()
+        mounts = {
+            "/control": (control, False), "/profile": (profile, True),
+            "/evidence": (stage, True), "/run/oci390/Xauthority": (authority, False),
+            "/tmp/.X11-unix/X99": (socket, False),
+            "/evidence/input.FCStd": (stage / "input.FCStd", False),
+            "/evidence/stage-manifest.json": (stage / "stage-manifest.json", False),
+            f"/evidence/{addon}": (stage / addon, False),
+        }
+        with (patch.object(guard, "X_SOCKET", socket),
+              patch.object(guard, "_text", return_value="1" * 64) as command):
+            guard._create(owner, profile, control, stage, authority, xo001=True)
+            args = command.call_args.args
+        self.assertCountEqual(
+            [value for flag, value in zip(args, args[1:]) if flag == "--mount"],
+            [f"type=bind,source={src},target={target}" + ("" if rw else ",readonly")
+             for target, (src, rw) in mounts.items()],
+        )
+        self.assertEqual(args[-2:], ("-ec", guard.XO001_ENTRY))
+        self.assertIn("/control/XO001.FCMacro", args[-1])
+        self.assertIn("/profile/start", args[-1])
+        self.assertIn("/evidence/profile/user.cfg", args[-1])
+        env = [value for flag, value in zip(args, args[1:]) if flag == "--env"]
+        self.assertIn("FREECAD_USER_DATA=/evidence/profile/user-data", env)
+        record = {
+            "HostConfig": {
+                "NetworkMode": "none", "IpcMode": "private", "ReadonlyRootfs": True,
+                "Privileged": False, "CapDrop": ["ALL"], "Memory": guard.MEMORY,
+                "MemorySwap": guard.MEMORY, "CpuPeriod": 100000, "CpuQuota": 100000,
+                "PidsLimit": 128, "RestartPolicy": {"Name": "no", "MaximumRetryCount": 0},
+                "SecurityOpt": ["no-new-privileges"], "LogConfig": guard.CONTAINER_LOGGING,
+            },
+            "Config": {
+                "User": f"{os.getuid()}:{os.getgid()}", "Entrypoint": ["/bin/sh"],
+                "Cmd": ["-ec", args[-1]], "WorkingDir": "/evidence/profile/cwd",
+                "Env": env,
+            },
+            "Mounts": [
+                {"Type": "bind", "Source": str(src), "Destination": target, "RW": rw}
+                for target, (src, rw) in mounts.items()
+            ],
+        }
+        options = (record, profile, control, stage, authority)
+        with patch.object(guard, "X_SOCKET", socket):
+            guard._verify_configuration(*options, xo001=True)
+            record["Mounts"][-1]["RW"] = True
+            with self.assertRaisesRegex(guard.GuardFailure, "container-configuration"):
+                guard._verify_configuration(*options, xo001=True)
+            record["Mounts"][-1]["RW"] = False
+            env.append("FREECAD_USER_DATA=/profile/user-data")
+            with self.assertRaisesRegex(guard.GuardFailure, "xo001-container-configuration"):
+                guard._verify_configuration(*options, xo001=True)
+
+    def test_xo001_requires_both_distinct_native_sentinels_once(self):
+        guard = entry.guard
+        ready, export = guard.XO001_READY + b"\n", guard.XO001_SENTINEL + b"\n"
+        guard._check_sentinels(ready + export, xo001=True)
+        for malformed in (ready, export, ready + ready + export,
+                          ready + export + export, ready + export + bytes(64 * 1024)):
+            with self.subTest(length=len(malformed)):
+                with self.assertRaisesRegex(guard.GuardFailure, "probe-sentinel"):
+                    guard._check_sentinels(malformed, xo001=True)
+        guard._check_sentinels(guard.PROBE_SENTINEL + b"\n", xo001=False)
+
     def test_probe_failure_is_safe_to_publish_and_rejects_extra_detail(self):
         receipt = {
             "schema_version": 1, "stage": "window", "status": "FAIL",

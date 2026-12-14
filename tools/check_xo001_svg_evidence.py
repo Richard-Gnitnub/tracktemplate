@@ -138,7 +138,7 @@ def _csv_evidence(content, final_svg):
     return {"rows": len(expected_rows)}
 
 
-def check_xo001_svg_files(folder, reference, *, include_csv):
+def check_xo001_svg_files(folder, reference, *, include_csv, published_folder=None):
     """Return evidence for exact regular files in one published output folder."""
     folder = Path(folder).absolute()
     if not folder.is_dir() or folder.is_symlink() or type(include_csv) is not bool:
@@ -153,7 +153,12 @@ def check_xo001_svg_files(folder, reference, *, include_csv):
     contents = {name: path.read_bytes() for name, path in files.items()}
     evidence = {SVG_BASENAME: _svg_evidence(contents[SVG_BASENAME], reference)}
     if include_csv:
-        evidence[CSV_BASENAME] = _csv_evidence(contents[CSV_BASENAME], files[SVG_BASENAME])
+        csv_folder = folder if published_folder is None else Path(published_folder)
+        if not csv_folder.is_absolute() or csv_folder.name != folder.name:
+            raise ValueError("Invalid XO-001 CSV publication path")
+        evidence[CSV_BASENAME] = _csv_evidence(
+            contents[CSV_BASENAME], csv_folder / SVG_BASENAME,
+        )
     for name, data in contents.items():
         evidence[name].update(bytes=len(data), sha256=sha256(data).hexdigest())
     return evidence

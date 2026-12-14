@@ -1,0 +1,223 @@
+"""Prove comparison dispatch, readback and guest publication checks offline."""
+
+import contextlib
+import io
+import json
+from pathlib import Path
+import shutil
+import sys
+import tarfile
+import tempfile
+import traceback
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tests import validate_xo001_svg_evidence as svg_test  # noqa: E402
+from tools import check_xo001_svg_evidence as checker  # noqa: E402
+from tools import hosted_oci390_xo001_comparison as comparison  # noqa: E402
+
+
+class OciComparisonControls(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="tt-oci-xo001-controls-")
+        self.addCleanup(scratch.cleanup)
+        self.work = Path(scratch.name).resolve() / "oci390-1"
+        self.identity = {
+            "scope": comparison.SCOPE, "run_id": "1", "attempt": 1,
+            "dispatch_sha": "a" * 40,
+        }
+        comparison.host._prepare(self.work)
+
+    def test_csv_must_name_exact_guest_publication_during_host_readback(self):
+        name = "Selected_Export_" + "a" * 32
+        mounted = self.work / name
+        mounted.mkdir()
+        (mounted / checker.SVG_BASENAME).write_text(svg_test.SVG, encoding="utf-8")
+        guest = Path("/evidence/exports") / name
+        svg_test.write_manifest(mounted / checker.CSV_BASENAME, svg_test.manifest_rows(guest))
+        result = checker.check_xo001_svg_files(
+            mounted, svg_test.REFERENCE, include_csv=True, published_folder=guest,
+        )
+        self.assertEqual(result[checker.CSV_BASENAME]["rows"], 2)
+        with self.assertRaises(ValueError):
+            checker.check_xo001_svg_files(mounted, svg_test.REFERENCE, include_csv=True)
+        with self.assertRaises(ValueError):
+            checker.check_xo001_svg_files(
+                mounted, svg_test.REFERENCE, include_csv=True,
+                published_folder=Path("/unrelated") / name,
+            )
+
+    def test_failed_acquisition_seals_only_bounded_report(self):
+        self._finish("skipped")
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+            with archive.extractfile(comparison.REPORT) as stream:
+                report = json.load(stream)
+        self.assertEqual(report["status"], "FAIL")
+        self.assertIsNone(report["proof"])
+        self.assertEqual(self._readback(), 1)
+
+    def test_driver_reports_distinct_source_failures(self):
+        stage = self._stage_driver()
+        checks = (
+            (368, OSError, "open-document", "OSError"),
+            (379, RuntimeError, "select-outline", "RuntimeError"),
+            (383, AssertionError, "activate-menu", "AssertionError"),
+            (394, ModuleNotFoundError, "load-svg-writer", "ImportError"),
+            (397, ValueError, "check-svg-style", "ValueError"),
+        )
+        for line, error, operation, category in checks:
+            with self.subTest(operation=operation):
+                try:
+                    self._driver_exception(line, error)
+                except error:
+                    self._record_driver_trace(stage, traceback.format_exc())
+                self.assertEqual(comparison._driver_diagnostic(stage), (
+                    "open-reviewed-source",
+                    {"operation": operation, "error_class": category},
+                ))
+
+    def test_failed_source_report_keeps_original_error_and_no_raw_text(self):
+        stage = self._stage_driver()
+        try:
+            try:
+                self._driver_exception(379, RuntimeError)
+            finally:
+                self._driver_exception(449, OSError)
+        except OSError:
+            self._record_driver_trace(stage, traceback.format_exc())
+        self._record_success(sentinels=False)
+        with patch.object(comparison, "_prove_outputs") as prove:
+            self._finish("failure")
+        prove.assert_not_called()
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+            with archive.extractfile(comparison.REPORT) as stream:
+                raw = stream.read()
+        for private_text in (b"/path/private.FCStd", b"/evidence/", b"Traceback"):
+            self.assertNotIn(private_text, raw)
+        report = json.loads(raw)
+        self.assertEqual(report["driver_error"], {
+            "operation": "select-outline", "error_class": "RuntimeError",
+        })
+        self.assertTrue(all(report["cleanup"].values()))
+        self.assertEqual(self._readback(), 1)
+
+    def test_driver_ignores_trace_without_pinned_frame_or_file(self):
+        stage = self._stage_driver()
+        try:
+            self._driver_exception(368, OSError, "/foreign")
+        except OSError:
+            self._record_driver_trace(stage, traceback.format_exc())
+        self.assertEqual(comparison._driver_diagnostic(stage), (
+            "open-reviewed-source", None,
+        ))
+        try:
+            self._driver_exception(368, OSError)
+        except OSError:
+            self._record_driver_trace(stage, traceback.format_exc())
+        (stage / comparison.original_staging.DRIVER).write_text("different driver")
+        self.assertEqual(comparison._driver_diagnostic(stage), (
+            "open-reviewed-source", None,
+        ))
+
+    def test_missing_either_sentinel_prevents_publication(self):
+        self._record_success(sentinels=False)
+        with patch.object(comparison, "_prove_outputs") as prove:
+            self._finish("success")
+        prove.assert_not_called()
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+        self.assertEqual(self._readback(), 1)
+
+    def test_successful_export_is_read_back_with_only_approved_files(self):
+        self._record_success()
+        exports = {name: name.encode() for name in comparison.xo001.EXPORTS}
+        proof = {"files": {name: comparison.xo001._identity(data) for name, data in exports.items()}}
+        with patch.object(comparison, "_prove_outputs", return_value=(proof, exports)):
+            self._finish("success")
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(set(archive.getnames()), {comparison.REPORT, *exports})
+        self.assertEqual(self._readback(), 0)
+
+    def test_success_report_with_failed_cleanup_cannot_publish_exports(self):
+        self._record_success()
+        exports = {name: b"content" for name in comparison.xo001.EXPORTS}
+        with patch.object(comparison, "_prove_outputs", return_value=({"proof": True}, exports)):
+            self._finish("success", scratch_clean=False)
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+        self.assertEqual(self._readback(), 1)
+
+    def test_workflow_selects_one_comparison_path(self):
+        workflow = (ROOT / comparison.host.WORKFLOW).read_text()
+        shared, job = workflow.split("\n  oci390-xo001-comparison:\n", 1)
+        self.assertIn("group: issue230-native-geometry\n  cancel-in-progress: false", shared)
+        for condition in (
+            "inputs.workload == 'xo001-svg'", "inputs.stage == 'gui'",
+            "inputs.lifecycle_diagnostic == false", "inputs.xo001_dispatch_sha == github.sha",
+            "github.ref == 'refs/heads/agent/oci390-xo001-comparison'",
+            "github.run_attempt == 1", "runs-on: ubuntu-24.04", "timeout-minutes: 30",
+            "retention-days: 30", "path: ${{ runner.temp }}/oci390-${{ github.run_id }}/publication.tar",
+        ):
+            self.assertIn(condition, job)
+
+    def _stage_driver(self):
+        stage = self.work / "private" / "stage"
+        stage.mkdir()
+        binding = comparison.original_staging
+        shutil.copyfile(ROOT / binding.DRIVER_SOURCE, stage / binding.DRIVER)
+        return stage
+
+    def _driver_exception(self, line, error, prefix="/evidence"):
+        driver = comparison.original_staging.DRIVER
+        script = ("def exercise():\n" + "\n" * (line - 2)
+                  + "    raise failure\nexercise()\n")
+        failure = error("synthetic error for /path/private.FCStd")
+        exec(compile(script, f"{prefix}/{driver}", "exec"), {"failure": failure})
+
+    def _record_driver_trace(self, stage, trace):
+        (stage / comparison.REPORT).write_text(json.dumps({
+            "stage": "open-reviewed-source", "status": "FAIL",
+            "diagnostic": trace,
+        }), encoding="utf-8")
+
+    def _record_success(self, *, sentinels=True):
+        journal = self.work / "evidence" / "journal.json"
+        comparison.files._record(self.work / "evidence" / "acquire.json", {"status": "PASS"})
+        comparison.files._record(journal, {
+            "phase": "complete", "build": {},
+            "assessment": {
+                "guard_stage": "complete", "guard": {}, "xo001_sentinels": sentinels,
+            },
+        })
+
+    def _finish(self, outcome, *, scratch_clean=True):
+        with (
+            patch.object(comparison.build, "validate_report"),
+            patch.object(comparison.guard, "validate_guard_report"),
+            patch.object(comparison, "_read_live_readiness", return_value={"status": "PASS"}),
+            patch.object(comparison, "_cleanup", return_value={
+                "container": True, "deadline": True, "display": True, "builder": True,
+                "build_cache": True, "images": True, "scratch": scratch_clean,
+            }),
+        ):
+            comparison._finish(self.work, self.identity, outcome)
+
+    def _readback(self):
+        directory = self.work / "readback"
+        directory.mkdir()
+        shutil.copyfile(self.work / comparison.ARCHIVE, directory / comparison.ARCHIVE)
+        environ = {"OCI390_UPLOAD": "success", "OCI390_READBACK": "success",
+                   "OCI390_ARTIFACT_ID": "1"}
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            result = comparison._verify(self.work, self.identity, environ)
+        self.assertIn("TRACKTEMPLATE_OCI390_XO001_PRESERVED_SHA256=", output.getvalue())
+        return result
+
+
+if __name__ == "__main__":
+    unittest.main()
