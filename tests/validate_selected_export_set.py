@@ -557,7 +557,9 @@ def validate_preview_expansion(base):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="selected-set-", dir=ROOT / "tmp") as area:
+    temporary_root = ROOT / "tmp"
+    temporary_root.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="selected-set-", dir=temporary_root) as area:
         base = Path(area)
         application = validate_application(base)
         policies = validate_policy(base)

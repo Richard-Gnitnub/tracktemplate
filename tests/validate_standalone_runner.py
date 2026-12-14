@@ -197,6 +197,117 @@ def _validate_change_impact(root):
     )
 
 
+def _validate_parallel_run(root):
+    tests_root = root / "tests"
+    tests_root.mkdir(parents=True)
+    cases = (
+        ("validate_a_failure", 3, "validate_c_success"),
+        ("validate_b_failure", 4, "validate_a_failure"),
+        ("validate_c_success", 0, ""),
+        ("validate_d_success", 0, ""),
+    )
+    for name, exit_code, wait_for in cases:
+        # A can finish only after C starts. B must observe A, then fail and
+        # free a slot for C while A is still waiting.
+        (tests_root / f"{name}.py").write_text(
+            f"""import pathlib
+import sys
+import time
+
+pathlib.Path({name!r}).touch(exist_ok=False)
+peer = {wait_for!r}
+deadline = time.monotonic() + 10
+while peer and not pathlib.Path(peer).is_file():
+    if time.monotonic() >= deadline:
+        raise AssertionError("Concurrent validator did not start")
+    time.sleep(0.01)
+print({name!r}, "stdout", flush=True)
+print({name!r}, "stderr", file=sys.stderr, flush=True)
+raise SystemExit({exit_code})
+""",
+            encoding="utf-8",
+        )
+
+    validators = runner.discover_validators(root)
+    errors = io.StringIO()
+    log_directory = root / "retained-output"
+    results = runner.run_validators(
+        root=root,
+        validators=validators,
+        profile="ci",
+        log_directory=log_directory,
+        python_executable=sys.executable,
+        failure_stream=errors,
+        workers=2,
+    )
+    expected = [(f"tests/{name}.py", code) for name, code, _ in cases]
+    actual = [(result["path"], result["exit_code"]) for result in results]
+    if actual != expected:
+        raise AssertionError(f"Parallel results lost discovery order or a result: {actual}")
+
+    for index, (result, (name, _, _)) in enumerate(zip(results, cases), start=1):
+        log_path = root / result["log"]
+        raw = log_path.read_bytes()
+        expected_output = [f"{name} stdout", f"{name} stderr"]
+        if (
+            log_path != log_directory / f"{index:03d}-{name}.py.log"
+            or raw.decode().splitlines() != expected_output
+            or result["output_bytes"] != len(raw)
+            or result["output_sha256"] != hashlib.sha256(raw).hexdigest()
+        ):
+            raise AssertionError(f"Parallel output evidence drifted: {name}")
+
+    expected_markers = [
+        (marker, path)
+        for path, code in expected if code
+        for marker in (
+            "TRACKTEMPLATE_VALIDATOR_FAILURE",
+            "TRACKTEMPLATE_VALIDATOR_FAILURE_OUTPUT_BEGIN",
+            "TRACKTEMPLATE_VALIDATOR_FAILURE_OUTPUT_END",
+        )
+    ]
+    observed_markers = []
+    for line in errors.getvalue().splitlines():
+        marker, _, payload = line.partition("=")
+        if marker.startswith("TRACKTEMPLATE_VALIDATOR_FAILURE"):
+            observed_markers.append((marker, json.loads(payload)["path"]))
+    if observed_markers != expected_markers:
+        raise AssertionError(f"Parallel failure evidence interleaved: {observed_markers}")
+
+    summary = runner.build_summary("ci", results)
+    manifest_path = runner.write_manifest(
+        root=root,
+        log_directory=log_directory,
+        profile="ci",
+        results=results,
+        summary=summary,
+        execution={"workers": 2},
+    )
+    manifest = json.loads((root / manifest_path).read_text(encoding="utf-8"))
+    if (
+        manifest["results"] != results
+        or manifest["summary"] != summary
+        or manifest["execution"] != {"workers": 2}
+        or summary["failed"] != [path for path, code in expected if code]
+        or summary["passed_count"] != 2
+    ):
+        raise AssertionError("Parallel manifest does not index every result")
+
+    try:
+        runner.run_validators(
+            root=root,
+            validators=(),
+            profile="local",
+            log_directory=root / "local-parallel",
+            workers=2,
+        )
+    except ValueError:
+        if (root / "local-parallel").exists():
+            raise AssertionError("Rejected local parallel run created a log directory")
+    else:
+        raise AssertionError("Runner accepted parallel workstation validation")
+
+
 def validate():
     recovery = pathlib.Path("tests") / runner.RECOVERY_VALIDATOR
     local_command = runner.validator_command(
@@ -348,6 +459,7 @@ def validate():
             raise AssertionError("runner accepted the repository root as a log")
 
         _validate_change_impact(fixture_root / "git-impact")
+        _validate_parallel_run(fixture_root / "parallel")
 
     print("Standalone validation runner contract passed")
 
