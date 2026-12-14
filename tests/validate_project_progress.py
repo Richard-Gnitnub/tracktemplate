@@ -427,6 +427,13 @@ DP10_009_AUTHORITY = (
     "edit and closing D-P6-008 now. Record the Level 3 decision using the evidence "
     "we already have. Keep beta acceptance separate. No more runs."
 )
+DP10_010_ANCHOR = "phase-10-beta-addon-admission-panel"
+DP10_010_HEADING = "D-P10-010 Decision on the beta Addon and its host"
+DP10_010_AUTHORITY = (
+    "I approve the exact Addon-only FreeCAD 1.1.4 R45039 profile and pinned "
+    "0.1.0 package. Record the Level 3 decision. Keep beta acceptance separate. "
+    "No FreeCAD run."
+)
 PHASE10_OPENING_ANCHOR = "phase-10-opening-panel"
 PHASE10_EXIT3_ANCHOR = "phase-10-exit-3-acceptance-panel"
 DP10_002_HEADING = "D-P10-002 Phase 10 Exit 3 acceptance panel"
@@ -1543,6 +1550,7 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         ('D-P10-007', '89638087ebb41dcb3d7f055be32e55c6a04407f826446e0ea90f4884fd165e73'),
         ('D-P10-008', '6fe95b5b792f1da18d1d2e919599f190b634e70c3236fd91fe673ef5cdb8a2cd'),
         ('D-P10-009', '843e947d61fcca6c39e4467ffe640447a90c6352c002e10e16ed9ad290b5f7fa'),
+        ('D-P10-010', 'e0a65695c54420679cdddb241e70f1ff3bb5a20bff759d0200ca052e352c7226'),
         ('D-GOV-025',
          '2f808aa6ee67c50d23b176474cdfe78830179379e9c9ae61e3eac09e270e69e1'),
         ('D-GOV-026',
@@ -8494,13 +8502,13 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         set(document) == set(archive)
         and document["schema_version"] == 1
         and document["current_phase"] == 10
-        and document["updated_on"] == "2026-12-13",
+        and document["updated_on"] == "2026-12-14",
         "Phase 10 current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 36
+        and len(records) == 37
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8555,6 +8563,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (33, 'D-P10-007', 'd8dd8841ea12eb1acf634027ec790a0b198f04608b82cdd021ce5fdba05b461c'),
         (34, 'D-P10-008', 'dd0f3dad66f96ed20009bd2101f78e573a0395128a50f1bb77c76c87e6d5f1e1'),
         (35, 'D-P10-009', 'b6b9cb338fe956e16bfbc04f1c91a663985fdf0a9ecb2096d985bb1641e56286'),
+        (36, 'D-P10-010', '00a2d801b5be580e9eb952eafe5a6c96f0ac2ee3432775be9065f9488716212f'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -8922,6 +8931,27 @@ def _validate_dp10_009_edit_response(evidence: str, record: dict) -> None:
         hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
         == "d7f61497b96597884a82a44a01be7ae81634c9b5e6aacf6e5039f40dca66ce64",
         "D-P10-009 measured acceptance or bounded conditions drifted",
+    )
+
+
+def _validate_dp10_010_beta_addon(evidence: str, record: dict) -> None:
+    """Keep the exact Addon host scope and separate beta gate."""
+    marker = f'<a id="{DP10_010_ANCHOR}"></a>'
+    target = f"reference/current/PHASE_EVIDENCE.md#{DP10_010_ANCHOR}"
+    panel = direct_section_content(evidence, DP10_010_HEADING)
+    _require(
+        evidence.count(marker) == 1
+        and f"{marker}\n\n## {DP10_010_HEADING}\n" in evidence
+        and record["id"] == "D-P10-010"
+        and record["evidence"] == record["panel_record"] == target
+        and record["authority"] == DP10_010_AUTHORITY
+        and _blockquote_paragraphs(panel) == [DP10_010_AUTHORITY],
+        "D-P10-010 exact owner authority or panel route drifted",
+    )
+    _require(
+        hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
+        == "8e34ff029e5ada237a2833cfe02c9989d9283fdfde1aa86193c61a7ddd33b409",
+        "D-P10-010 Addon identity or bounded conditions drifted",
     )
 
 
@@ -9957,7 +9987,7 @@ def _validate_decisions(plan: str) -> None:
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
         "It contains decisions D-GOV-024 to D-GOV-026. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
-        "It also contains decisions D-P10-004 to D-P10-009."
+        "It also contains decisions D-P10-004 to D-P10-010."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
@@ -9981,7 +10011,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-033", "D-P9-036", "D-P9-037", "D-P9-038", "D-P9-039", "D-P9-040",
            "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
            "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008", "D-P10-009",
-           "D-GOV-023",
+           "D-P10-010", "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026"},
         "project-plan decisions differ from the current and frozen registers",
     )
@@ -11800,6 +11830,10 @@ def main() -> None:
     _validate_dp10_009_edit_response(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][35],
+    )
+    _validate_dp10_010_beta_addon(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][36],
     )
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))

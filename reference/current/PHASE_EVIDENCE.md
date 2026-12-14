@@ -50,6 +50,77 @@ The five criteria below are from the
 | 10-4 | Full automated, headless, GUI, export, and performance matrices have no untriaged failure. | Evidenced — owner-accepted 2026-12-12 under [D-P10-006](#phase-10-exit-4-acceptance-panel) |
 | 10-5 | The beta is feature-complete; subsequent changes are limited to release blockers, defects, evidence, and documentation. | Pending |
 
+<a id="phase-10-beta-addon-admission-panel"></a>
+
+## D-P10-010 Decision on the beta Addon and its host
+
+On 2026-12-14, Richard gave authority for the TrackTemplate Addon and exact
+host profile in this record. This authority applies only to that Addon
+on FreeCAD `1.1.4 R45039`.
+Exit 10-5 stays Pending.
+
+> I approve the exact Addon-only FreeCAD 1.1.4 R45039 profile and pinned 0.1.0 package. Record the Level 3 decision. Keep beta acceptance separate. No FreeCAD run.
+
+Richard was the panel chair and made the decision. Codex gave the evidence to the
+panel. The independent reviewer `/root/beta_admission_risk` examined the
+evidence and risks. The panel recommendation is **Proceed with bounded conditions**.
+Richard made that recommendation his decision. The risk review receipt
+has SHA-256 `46082e1fc2aa5e9659f1fa49886400208f8a761a37abe4cfb6b6aa259337c28c`.
+
+The panel used protected `main` at `201e99ea74917216cfa3bd7be170624ae9f3c2ea`.
+The [candidate record from PR #394](../../tools/development_addon/beta_candidate.json)
+identifies version `0.1.0` of the Addon and its 158 files. The source commit
+on protected `main` is `953d33ce368a8be4a273eb15c70e6970361c1922`.
+The assembly procedure uses fixture commit `d30d2569e945c64646ee6f3dfd9d97bf28cd8ff7`. The manifest has SHA-256
+`6109fd3f469db01c809812251cb1cea5327ce9d6a95e431349118f4521bacf5f`.
+
+Use this Addon only with the [seven Workbench commands in the feature freeze](#phase-10-beta-feature-freeze-panel).
+Keep the limits for inputs and outputs in that decision. The exact host
+profile uses Flatpak FreeCAD `1.1.4 R45039` on Linux x86-64. The commit for
+the Flatpak app is
+`b7e0947f142c4e263d2cf950a7decb5a96f7243b0bf5adc9fda60d8e8d1eb811`. The KDE Platform commit is
+`2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d`.
+
+The [check in PR #394](https://github.com/Richard-Gnitnub/tracktemplate/pull/394)
+assembled the same Addon and made the same manifest. The
+[first-start test](#phase-10-private-addon-first-start) gave the host data
+for the check. The evaluator gave `qualified` with the contract in the Addon.
+It gave `unqualified` with the [repository contract](../contracts/phase1-compatibility.json).
+The panel also used the [standalone CI result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49182102490)
+and the [reviewed operator guide](../OPERATOR_GUIDE.md). The review receipt for the check has SHA-256 `b4dbe2bef12b806d1ab4e10f8a34e929be4e62d2ab6f3b6d8370287657c76f37`.
+Codex did not start FreeCAD for this decision.
+
+The first-start evidence applies to manual installation of this Addon. The
+[previous installation and version change evidence](#two-routes-for-addon-installation)
+applies to the previous Addon. The test used the Addon Manager with local
+Git to change version `0.0.1` to version `0.1.0`. Keep the results and limits
+of the two sets of evidence.
+
+An installation from the public catalogue needs its applicable authority.
+A change to this Addon with the Addon Manager also needs its applicable authority.
+
+| Condition | Owner and deadline |
+| --- | --- |
+| These checks are necessary before you use the Addon. Do a check of the manifest. Compare the two Flatpak commits with their values in this record. The evaluator examines only the host data in the contract (PR-19, QA-R03). | Phase 10 packaging and integration owners, before use. |
+| Keep the operator guide. Keep the first-start result and its limits. Keep the limits of the previous installation and version change (PR-20, QA-R05). | Phase 10 documentation and packaging owners, before beta acceptance. |
+| Keep the performance checks and budgets (PR-15, QA-R04). Use more than one test for performance qualification. Compare the results from two assemblies of the Addon in Phase 11 (PR-19). | The performance, QA and release owners, at the deadlines in the [risk register](risks.json). |
+| Use a different decision for beta acceptance and Exit 10-5. Keep the release and recovery controls (PR-20, PR-22). | Richard and the Phase 10 integration owner, before beta acceptance. |
+
+The assembly and compatibility checks give evidence for the Addon in this decision.
+The panel recorded no disagreement. Risk statuses and deadlines stay the same.
+
+Get the applicable authority before you change the Addon or its host profile.
+Use the applicable authority for each of these operations:
+
+- Start FreeCAD.
+- Qualify a host profile with the repository contract.
+- Publish or release the Addon.
+- Give output clearance.
+- Do a migration.
+- Retire a legacy route.
+
+Phase 10 stays Open at 4/5. Phase 11 stays Not started.
+
 <a id="phase-10-entry-exit-response-acceptance-panel"></a>
 
 ## D-P10-009 Decision on the Entry/Exit edit time

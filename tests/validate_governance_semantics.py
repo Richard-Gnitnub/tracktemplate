@@ -515,7 +515,8 @@ def validate_exit4_deferral_mutations() -> None:
         )
 
     current = read("reference/current/PHASE_EVIDENCE.md")
-    record = json.loads(read("reference/current/gate-decisions.json"))["decisions"][-1]
+    current_records = json.loads(read("reference/current/gate-decisions.json"))["decisions"]
+    record = next(item for item in current_records if item["id"] == "D-P10-009")
     response = progress.direct_section_content(current, progress.DP10_009_HEADING)
     for name, before, after in (
         ("timing-precision-inflated", "0.078386519 s", "0.0078386519 s"),
@@ -526,6 +527,25 @@ def validate_exit4_deferral_mutations() -> None:
             "edit-response/" + name,
             lambda value=mutated: progress._validate_dp10_009_edit_response(value, record),
             "D-P10-009 measured acceptance or bounded conditions drifted",
+        )
+
+
+def validate_beta_addon_mutations() -> None:
+    """Reject a changed host or premature beta acceptance."""
+    current = read("reference/current/PHASE_EVIDENCE.md")
+    records = json.loads(read("reference/current/gate-decisions.json"))["decisions"]
+    addon = next(item for item in records if item["id"] == "D-P10-010")
+    panel = progress.direct_section_content(current, progress.DP10_010_HEADING)
+    for name, before, after in (
+        ("shared-host-admitted", "It gave `unqualified` with the",
+         "It gave `qualified` with the"),
+        ("beta-acceptance-invented", "Exit 10-5 stays Pending.", "Exit 10-5 is accepted."),
+    ):
+        mutated = replace_once(current, panel, replace_once(panel, before, after))
+        expect_rejected(
+            "beta-addon/" + name,
+            lambda value=mutated: progress._validate_dp10_010_beta_addon(value, addon),
+            "D-P10-010 Addon identity or bounded conditions drifted",
         )
 
 
@@ -10294,6 +10314,7 @@ def main() -> None:
     validate_capability_matrix_mutations()
     validate_current_evidence_mutations()
     validate_exit4_deferral_mutations()
+    validate_beta_addon_mutations()
     validate_phase6_closeout_mutations()
     validate_phase8_exit3_admission_mutations()
     validate_phase8_exit4_admission_mutations()
