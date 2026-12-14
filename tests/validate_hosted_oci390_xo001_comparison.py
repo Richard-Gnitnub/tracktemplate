@@ -9,6 +9,7 @@ import sys
 import tarfile
 import tempfile
 import traceback
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -66,6 +67,7 @@ class OciComparisonControls(unittest.TestCase):
             (368, OSError, "open-document", "OSError"),
             (379, RuntimeError, "select-outline", "RuntimeError"),
             (383, AssertionError, "activate-menu", "AssertionError"),
+            (383, RuntimeError, "activate-menu", "RuntimeError"),
             (394, ModuleNotFoundError, "load-svg-writer", "ImportError"),
             (397, ValueError, "check-svg-style", "ValueError"),
         )
@@ -124,6 +126,106 @@ class OciComparisonControls(unittest.TestCase):
             "open-reviewed-source", None,
         ))
 
+    def test_menu_lookup_failures_are_distinct(self):
+        stage = self._stage_driver()
+        helper, pins = self._stage_menu_helpers(stage)
+        title = SimpleNamespace(
+            text=lambda: "TrackTemplate",
+            menu=lambda: SimpleNamespace(actions=lambda: []),
+        )
+        for actions, assertion in (
+            ([], "workbench-menu-lookup"),
+            ([title], "selected-export-action-lookup"),
+        ):
+            with self.subTest(assertion=assertion):
+                window = SimpleNamespace(menuBar=lambda: SimpleNamespace(actions=lambda: actions))
+                self._record_menu_failure(stage, helper, window=window)
+                with patch.object(comparison.probe, "read_scope", return_value=pins):
+                    _, error = comparison._driver_diagnostic(stage)
+                self.assertEqual(error["menu_check"], {"assertion": assertion})
+
+    def test_menu_state_failures_are_distinct(self):
+        stage = self._stage_driver()
+        helper, pins = self._stage_menu_helpers(stage)
+        controls = (
+            ("app_document_matches", "active-target"),
+            ("gui_document_matches", "active-target"),
+            ("workbench_matches", "active-target"),
+            ("menu_enabled", "action-availability"),
+            ("menu_visible", "action-availability"),
+            ("command_active", "action-availability"),
+            ("refresh_deadline", "action-availability"),
+        )
+        for failed, assertion in controls:
+            with self.subTest(failed=failed):
+                state = self._menu_state()
+                if failed == "menu_enabled":
+                    samples = (0.0, 0.9996, 0.9997)
+                else:
+                    samples = (0.0, 1.01 if failed == "refresh_deadline" else 0.07)
+                if failed != "refresh_deadline":
+                    state[failed] = False
+                helper["monotonic"] = iter(samples).__next__
+                helper["_menu_state"] = lambda *args, **kwargs: (object(), state)
+                self._record_menu_failure(stage, helper)
+                with patch.object(comparison.probe, "read_scope", return_value=pins):
+                    _, error = comparison._driver_diagnostic(stage)
+                self.assertEqual(error["menu_check"], {
+                    "assertion": assertion, "failed_predicates": [failed],
+                })
+
+    def test_menu_failure_seal_contains_only_fixed_labels(self):
+        stage = self._stage_driver()
+        helper, pins = self._stage_menu_helpers(stage)
+        state = self._menu_state(command_active=False)
+        helper["monotonic"] = iter((0.0, 0.07)).__next__
+        helper["_menu_state"] = lambda *args, **kwargs: (object(), state)
+        self._record_menu_failure(stage, helper)
+        self._record_success(sentinels=False)
+        with (
+            patch.object(comparison.probe, "read_scope", return_value=pins),
+            patch.object(comparison, "_prove_outputs") as prove,
+        ):
+            self._finish("failure")
+        prove.assert_not_called()
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+            with archive.extractfile(comparison.REPORT) as stream:
+                raw = stream.read()
+        for private in (b"PrivateDocument", b"Traceback", b"/evidence/",
+                        b"did not become available within one second"):
+            self.assertNotIn(private, raw)
+        self.assertEqual(json.loads(raw)["driver_error"], {
+            "operation": "activate-menu", "error_class": "RuntimeError",
+            "menu_check": {
+                "assertion": "action-availability",
+                "failed_predicates": ["command_active"],
+            },
+        })
+        self.assertEqual(self._readback(), 1)
+
+    def test_menu_check_requires_pinned_helper_and_valid_final_state(self):
+        stage = self._stage_driver()
+        helper, pins = self._stage_menu_helpers(stage)
+        state = self._menu_state(command_active=False)
+        helper["monotonic"] = iter((0.0, 0.07)).__next__
+        helper["_menu_state"] = lambda *args, **kwargs: (object(), state)
+        self._record_menu_failure(stage, helper)
+        report_path = stage / comparison.REPORT
+        private = json.loads(report_path.read_bytes())
+        private["menu_action_refresh"]["after"]["command_active"] = 0
+        report_path.write_text(json.dumps(private), encoding="utf-8")
+        with patch.object(comparison.probe, "read_scope", return_value=pins):
+            _, error = comparison._driver_diagnostic(stage)
+            self.assertEqual(error["menu_check"], {"assertion": "action-availability"})
+            helper_path = stage / comparison.MENU_HELPER
+            original = helper_path.read_bytes()
+            altered = original.replace(b"Prove", b"Check", 1)
+            self.assertNotEqual(altered, original)
+            helper_path.write_bytes(altered)
+            _, error = comparison._driver_diagnostic(stage)
+        self.assertEqual(error, {"operation": "activate-menu", "error_class": "RuntimeError"})
+
     def test_missing_either_sentinel_prevents_publication(self):
         self._record_success(sentinels=False)
         with patch.object(comparison, "_prove_outputs") as prove:
@@ -172,6 +274,52 @@ class OciComparisonControls(unittest.TestCase):
         shutil.copyfile(ROOT / binding.DRIVER_SOURCE, stage / binding.DRIVER)
         return stage
 
+    def _stage_menu_helpers(self, stage):
+        binding = comparison.original_staging
+        helper = {}
+        pins = {}
+        with patch.object(sys, "path", [str(ROOT / "tests"), *sys.path]):
+            for name in (binding.WORKBENCH_HELPER, comparison.MENU_HELPER):
+                payload = binding.addon_builder._git(
+                    ROOT, "show", f"{binding.SOURCE_COMMIT}:tests/{name}",
+                )
+                (stage / name).write_bytes(payload)
+                pins[name] = binding._identity(payload)
+                scope = {"__name__": name.removesuffix(".py")}
+                exec(compile(payload, f"/evidence/{name}", "exec"), scope)
+                helper[name] = scope
+        menu = helper[comparison.MENU_HELPER]
+        menu["_require"] = helper[binding.WORKBENCH_HELPER]["_require"]
+        self.assertEqual(menu["ACTION_REFRESH_LIMIT_SECONDS"], comparison.MENU_REFRESH_SECONDS)
+        return menu, {"inputs": pins}
+
+    def _menu_state(self, **changes):
+        return dict({
+            "app_document": "PrivateDocument",
+            "app_document_matches": True, "gui_document_matches": True,
+            "workbench_matches": True, "menu_enabled": True,
+            "menu_visible": True, "command_active": True,
+        }, **changes)
+
+    def _record_menu_failure(self, stage, helper, *, window=None):
+        observations = {}
+
+        def wait():
+            helper["_wait_for_menu_action"](
+                None, None, None, window, SimpleNamespace(Name="PrivateDocument"),
+                None, observations, command=("TrackTemplate_SelectedExportXo001",
+                                             "Selected Export XO-001"),
+            )
+
+        driver = comparison.original_staging.DRIVER
+        script = "def exercise():\n" + "\n" * 381 + "    wait()\nexercise()\n"
+        try:
+            exec(compile(script, f"/evidence/{driver}", "exec"), {"wait": wait})
+        except RuntimeError:
+            self._record_driver_trace(stage, traceback.format_exc(), **observations)
+        else:
+            self.fail("Expected the frozen menu check to fail")
+
     def _driver_exception(self, line, error, prefix="/evidence"):
         driver = comparison.original_staging.DRIVER
         script = ("def exercise():\n" + "\n" * (line - 2)
@@ -179,10 +327,10 @@ class OciComparisonControls(unittest.TestCase):
         failure = error("synthetic error for /path/private.FCStd")
         exec(compile(script, f"{prefix}/{driver}", "exec"), {"failure": failure})
 
-    def _record_driver_trace(self, stage, trace):
+    def _record_driver_trace(self, stage, trace, **observations):
         (stage / comparison.REPORT).write_text(json.dumps({
             "stage": "open-reviewed-source", "status": "FAIL",
-            "diagnostic": trace,
+            "diagnostic": trace, **observations,
         }), encoding="utf-8")
 
     def _record_success(self, *, sentinels=True):

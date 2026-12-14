@@ -73,6 +73,31 @@ DRIVER_FRAME = re.compile(
 )
 
 
+# The frozen helper is shared with Flatpak. Interpret only its assertion
+# frames after checking the staged helpers against the pinned manifest.
+MENU_HELPER = "freecad_gui_validate_development_transition_editor.py"
+MENU_FRAME = re.compile(
+    rf'  File "/evidence/{re.escape(MENU_HELPER)}", '
+    r'line ([0-9]{1,4}), in (_menu_action|_wait_for_menu_action)'
+)
+REQUIRE_FRAME = (
+    f'  File "/evidence/{original_staging.WORKBENCH_HELPER}", '
+    'line 34, in _require'
+)
+MENU_CHECKS = {
+    ("_menu_action", 43): ("workbench-menu-lookup", ()),
+    ("_menu_action", 47): ("selected-export-action-lookup", ()),
+    ("_wait_for_menu_action", 97): (
+        "active-target", ("app_document_matches", "gui_document_matches",
+                          "workbench_matches"),
+    ),
+    ("_wait_for_menu_action", 100): (
+        "action-availability", ("menu_enabled", "menu_visible", "command_active"),
+    ),
+}
+MENU_REFRESH_SECONDS = 1  # ACTION_REFRESH_LIMIT_SECONDS in the pinned helper.
+
+
 def _dispatch(environ):
     expected = dict(
         shared.HOST_IDENTITY, GITHUB_REF=REF, GITHUB_JOB=JOB,
@@ -180,6 +205,49 @@ def _read_mapping(path):
     return value if type(value) is dict else {}
 
 
+def _menu_diagnostic(stage, result, frames):
+    if len(frames) < 2 or frames[-1] != REQUIRE_FRAME:
+        return None
+    frame = MENU_FRAME.fullmatch(frames[-2])
+    if frame is None:
+        return None
+    check = MENU_CHECKS.get((frame[2], int(frame[1])))
+    if check is None:
+        return None
+    try:
+        inputs = probe.read_scope(stage)["inputs"]
+        for name in (MENU_HELPER, original_staging.WORKBENCH_HELPER):
+            pin = inputs[name]
+            payload = host._read_bounded(stage / name, pin["bytes"])
+            if original_staging._identity(payload) != pin:
+                return None
+    except (OSError, ValueError, KeyError, TypeError, AssertionError, RecursionError):
+        return None
+
+    assertion, predicates = check
+    diagnostic = {"assertion": assertion}
+    if not predicates:
+        return diagnostic
+    refresh = result.get("menu_action_refresh")
+    if type(refresh) is not dict:
+        return diagnostic
+    after = refresh.get("after")
+    if type(after) is not dict or any(
+        type(after.get(key)) is not bool for key in predicates
+    ):
+        return diagnostic
+    failed = [key for key in predicates if not after[key]]
+    if assertion == "action-availability":
+        elapsed = refresh.get("elapsed_seconds")
+        if type(elapsed) not in (int, float) or not 0 <= elapsed < float("inf"):
+            return diagnostic
+        if elapsed > MENU_REFRESH_SECONDS:
+            failed.append("refresh_deadline")
+    if failed:
+        diagnostic["failed_predicates"] = failed
+    return diagnostic
+
+
 def _driver_diagnostic(stage):
     try:
         result = json.loads(host._read_bounded(
@@ -209,7 +277,10 @@ def _driver_diagnostic(stage):
     # formatted chain. Take the first matching operation. Discard all text.
     for block in trace.split("Traceback (most recent call last):\n")[1:]:
         operation = None
+        frames = []
         for line in block.splitlines():
+            if line.startswith('  File "'):
+                frames.append(line)
             frame = DRIVER_FRAME.fullmatch(line)
             if frame is not None:
                 number = int(frame[1])
@@ -224,7 +295,12 @@ def _driver_diagnostic(stage):
                         category = "ImportError"
                     if category not in probe.native.ERROR_NAMES:
                         category = "OtherError"
-                    return checkpoint, {"operation": operation, "error_class": category}
+                    error = {"operation": operation, "error_class": category}
+                    if operation == "activate-menu" and category == "RuntimeError":
+                        menu = _menu_diagnostic(stage, result, frames)
+                        if menu is not None:
+                            error["menu_check"] = menu
+                    return checkpoint, error
                 break
     return checkpoint, None
 
