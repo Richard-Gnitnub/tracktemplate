@@ -453,6 +453,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#oci-xo001-routine-admission-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#oci-xo001-routine-admission-panel"
+    },
+    {
+      "id": "D-GOV-030",
+      "decided_on": "2026-12-14",
+      "status": "Accepted",
+      "decision": "Richard gives approval for public access to the specified Linux amd64 OCI image for FreeCAD checks on GitHub. The approval applies after the checks for distribution give PASS results.",
+      "authority": "I approve public delivery of the pinned OCI image if redistribution checks pass. Record the decision and set up one reusable delivery route for GitHub FreeCAD checks. No FreeCAD run or matrix.",
+      "exclusions": "The checks for distribution have yet to give PASS results. Keep the specified image and the requirements for its licence, source, notices and other rights. Keep the execution authority for each workload. Do not start FreeCAD or the matrix for this task. Phase 11 stays Not started.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#oci-public-delivery-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#oci-public-delivery-panel"
     }
 
   ]
