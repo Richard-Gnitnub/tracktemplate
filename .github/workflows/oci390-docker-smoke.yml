@@ -13,13 +13,6 @@ on:
         default: smoke
         options:
           - smoke
-          - build-export
-      recipient_key:
-        description: Base64 public OpenPGP recipient for the OCI export
-        type: string
-      recipient_fingerprint:
-        description: Exact public recipient fingerprint for the OCI export
-        type: string
 
 permissions:
   contents: read
@@ -91,62 +84,3 @@ jobs:
         if: always() && steps.readback.outcome == 'success'
         timeout-minutes: 1
         run: python3 -B tools/hosted_oci390_smoke.py verify
-
-  image-export:
-    if: >-
-      inputs.operation == 'build-export' &&
-      github.repository == 'Richard-Gnitnub/tracktemplate' &&
-      github.event.repository.private == false &&
-      github.ref == 'refs/heads/agent/oci266-image-export' &&
-      github.run_attempt == 1 && inputs.commit == github.sha
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Check out the reviewed image export entry
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Build, verify and encrypt the OCI archive
-        id: export
-        timeout-minutes: 18
-        run: python3 -B tools/hosted_oci266_image_export.py
-
-      - name: Transfer the encrypted image and receipt
-        id: upload_export
-        if: steps.export.outcome == 'success'
-        timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: oci266-image-export-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/oci390-${{ github.run_id }}/outbox/image.oci.tar.gpg
-            ${{ runner.temp }}/oci390-${{ github.run_id }}/outbox/result.json
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Confirm the exact transfer artifact is visible
-        id: visible_export
-        if: steps.upload_export.outcome == 'success'
-        timeout-minutes: 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OCI390_ARTIFACT_ID: ${{ steps.upload_export.outputs.artifact-id }}
-          OCI390_ARTIFACT_DIGEST: ${{ steps.upload_export.outputs.artifact-digest }}
-        run: python3 -B tools/hosted_oci390_artifact.py
-
-      - name: Preserve the bounded failure receipt
-        if: >-
-          always() && (steps.export.outcome == 'failure' ||
-          steps.upload_export.outcome == 'failure' ||
-          steps.visible_export.outcome == 'failure')
-        timeout-minutes: 1
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: oci266-image-export-failure-${{ github.run_id }}
-          path: ${{ runner.temp }}/oci390-${{ github.run_id }}/outbox/result.json
-          retention-days: 30
-          if-no-files-found: ignore
