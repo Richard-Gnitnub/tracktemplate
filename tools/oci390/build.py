@@ -1,4 +1,4 @@
-"""Build and retire the one job-local Linux amd64 readiness image."""
+"""Build the pinned Linux amd64 readiness image or export its OCI archive."""
 
 import hashlib
 import json
@@ -36,6 +36,10 @@ ERROR_STAGES = {
     "builder-cleanup", "image-cleanup", "build-scratch-cleanup", "build-cleanup-identity",
     "build-report",
 }
+EXPORT_ERROR_STAGES = ERROR_STAGES | {
+    "build-recipe-identity", "build-export-context", "oci-export-path",
+    "docker-preflight",
+}
 
 
 class BuildError(ValueError):
@@ -54,20 +58,25 @@ def _names(run_id):
     return builder, node, f"{node}_state", f"tracktemplate-oci390:run-{run_id}"
 
 
-def _docker(work, deadline, stage, *arguments, output=True):
+def _docker(work, deadline, stage, *arguments, output=True, output_file=None):
     environment = dict(os.environ, BUILDX_CONFIG=str(work / "buildx-config"))
-    return _command(deadline, stage, ["docker", *arguments], output=output, env=environment)
+    return _command(
+        deadline, stage, ["docker", *arguments], output=output, env=environment,
+        output_file=output_file,
+    )
 
 
-def _command(deadline, stage, arguments, *, output=False, env=None):
+def _command(deadline, stage, arguments, *, output=False, env=None,
+             output_file=None):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise BuildError(stage)
     try:
+        stdout_target = subprocess.PIPE if output else subprocess.DEVNULL
         with subprocess.Popen(
             arguments, env=env, start_new_session=True, text=True,
             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            stdout=subprocess.PIPE if output else subprocess.DEVNULL,
+            stdout=stdout_target if output_file is None else output_file,
         ) as process:
             try:
                 stdout, _ = process.communicate(timeout=remaining)
@@ -174,7 +183,7 @@ def _work_path(work):
     return work
 
 
-def cleanup(work, run_id):
+def cleanup(work, run_id, *, deadline=None):
     """Remove only resources created after validating the empty run scope."""
     work = _work_path(work)
     builder, node, volume, tag = _names(run_id)
@@ -191,7 +200,10 @@ def cleanup(work, run_id):
             raise BuildError("build-cleanup-identity")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise BuildError("build-cleanup-identity") from exc
-    deadline = time.monotonic() + CLEANUP_SECONDS
+    cleanup_deadline = time.monotonic() + CLEANUP_SECONDS
+    deadline = cleanup_deadline if deadline is None else min(deadline, cleanup_deadline)
+    if deadline <= time.monotonic():
+        raise BuildError("builder-cleanup")
     try:
         _remove_builder(work, deadline, builder, node, volume, before)
     finally:
@@ -226,14 +238,17 @@ def _acquire_appimage(work, deadline):
         raise BuildError("appimage-identity") from exc
 
 
-def _pins(tag):
-    return {
-        "image_tag": tag, "platform": PLATFORM, "base_image": BASE_IMAGE,
+def _pins(tag=None, *, recipe_sha256=None):
+    pins = {
+        "platform": PLATFORM, "base_image": BASE_IMAGE,
         "buildkit_image": BUILDKIT_IMAGE, "appimage_asset_id": APPIMAGE_ASSET_ID,
         "appimage_bytes": APPIMAGE_BYTES, "appimage_sha256": APPIMAGE_SHA256,
         "source_sha": FREECAD_SOURCE, "snapshot": SNAPSHOT,
-        "recipe_sha256": hashlib.sha256(RECIPE.read_bytes()).hexdigest(),
+        "recipe_sha256": recipe_sha256 or hashlib.sha256(RECIPE.read_bytes()).hexdigest(),
     }
+    if tag is not None:
+        pins["image_tag"] = tag
+    return pins
 
 
 def validate_report(report, run_id):
@@ -251,10 +266,61 @@ def validate_report(report, run_id):
 def prepare(work, run_id):
     """Build to a verified image ID within the existing preparation bound."""
     work = _work_path(work)
+    _, _, _, tag = _names(run_id)
+    image_id, elapsed = _build(work, run_id, time.monotonic())
+    report = {
+        **_pins(tag), "image_id": image_id, "elapsed_seconds": round(elapsed, 3),
+    }
+    validate_report(report, run_id)
+    return report
+
+
+def export_oci(work, run_id, archive: Path, *, recipe_sha256: str, started: float) -> dict:
+    """Build to an exclusive private OCI archive and return its build pins."""
+    work = _work_path(work)
+    _names(run_id)
+    private = work / "private"
+    try:
+        if (
+            work.name != f"oci390-{run_id}"
+            or work.stat().st_mode & 0o777 != 0o700
+            or archive != private / "image.oci.tar"
+            or private.is_symlink()
+            or not private.is_dir()
+            or private.stat().st_uid != os.getuid()
+            or private.stat().st_mode & 0o777 != 0o700
+            or archive.is_symlink()
+            or archive.exists()
+        ):
+            raise BuildError("oci-export-path")
+    except OSError as exc:
+        raise BuildError("oci-export-path") from exc
+    try:
+        recipe = RECIPE.read_bytes()
+    except OSError as exc:
+        raise BuildError("build-recipe-identity") from exc
+    if hashlib.sha256(recipe).hexdigest() != recipe_sha256:
+        raise BuildError("build-recipe-identity")
+    _, elapsed = _build(work, run_id, started, archive=archive, recipe=recipe)
+    if not 0 <= elapsed <= PREPARATION_SECONDS:
+        raise BuildError("build-report")
+    return {
+        **_pins(recipe_sha256=recipe_sha256),
+        "elapsed_seconds": round(elapsed, 3),
+    }
+
+
+def _build(work, run_id, started, *, archive=None, recipe=None):
     builder, node, volume, tag = _names(run_id)
-    started = time.monotonic()
     deadline = started + PREPARATION_SECONDS
     build_deadline = deadline - CLEANUP_SECONDS
+    if archive is not None and (
+        os.getuid() == 0 or _docker(
+            work, build_deadline, "docker-preflight", "info", "--format",
+            "{{.CgroupDriver}} {{.CgroupVersion}}",
+        ).strip() != "systemd 2"
+    ):
+        raise BuildError("docker-preflight")
     before = _images(work, build_deadline, "docker-baseline")
     if (any(_resources(work, build_deadline, "docker-baseline", node, volume))
             or _tag_id(work, build_deadline, "docker-baseline", tag) is not None
@@ -268,9 +334,18 @@ def prepare(work, run_id):
         raise BuildError("build-owner-record") from exc
     context = work / "build-context"
     failure = None
+    image_id = None
     try:
-        context.mkdir(mode=0o700)
-        shutil.copyfile(RECIPE, context / "Dockerfile")
+        try:
+            context.mkdir(mode=0o700)
+            if recipe is None:
+                shutil.copyfile(RECIPE, context / "Dockerfile")
+            else:
+                (context / "Dockerfile").write_bytes(recipe)
+        except OSError as exc:
+            if archive is None:
+                raise
+            raise BuildError("build-export-context") from exc
         _acquire_appimage(work, build_deadline)
         _docker(
             work, build_deadline, "builder-create", "buildx", "create",
@@ -278,15 +353,36 @@ def prepare(work, run_id):
             "--driver-opt", f"image={BUILDKIT_IMAGE}", "--driver-opt", "restart-policy=no",
             output=False,
         )
-        _docker(
-            work, build_deadline, "image-build", "buildx", "build", "--builder", builder,
-            "--platform", PLATFORM, "--pull", "--no-cache", "--load", "--provenance=false",
-            "--secret", "id=ubuntu_ca,src=/etc/ssl/certs/ca-certificates.crt",
-            "--tag", tag, "--label", f"{RUN_LABEL}={run_id}", str(context), output=False,
+        options = (
+            "buildx", "build", "--builder", builder, "--platform", PLATFORM,
+            "--pull", "--no-cache",
         )
-        image_id = _verified_image(work, build_deadline, "image-identity", tag, run_id, before)
-        if image_id is None:
-            raise BuildError("image-identity")
+        secret = (
+            "--secret", "id=ubuntu_ca,src=/etc/ssl/certs/ca-certificates.crt",
+        )
+        if archive is None:
+            _docker(
+                work, build_deadline, "image-build", *options, "--load",
+                "--provenance=false", *secret, "--tag", tag, "--label",
+                f"{RUN_LABEL}={run_id}", str(context), output=False,
+            )
+            image_id = _verified_image(work, build_deadline, "image-identity", tag, run_id, before)
+            if image_id is None:
+                raise BuildError("image-identity")
+        else:
+            try:
+                with archive.open("xb") as output:
+                    os.fchmod(output.fileno(), 0o600)
+                    _docker(
+                        work, build_deadline, "image-build", *options,
+                        "--output", "type=oci,dest=-", "--provenance=false",
+                        "--sbom=false", *secret, str(context), output=False,
+                        output_file=output,
+                    )
+                    if not os.fstat(output.fileno()).st_size:
+                        raise BuildError("oci-export-path")
+            except OSError as exc:
+                raise BuildError("oci-export-path") from exc
         if BUILDKIT_ID not in _images(work, build_deadline, "builder-identity"):
             raise BuildError("builder-identity")
     except (BuildError, OSError) as exc:
@@ -302,8 +398,12 @@ def prepare(work, run_id):
             raise
     if failure is not None:
         raise failure
-    report = {
-        **_pins(tag), "image_id": image_id, "elapsed_seconds": round(time.monotonic() - started, 3),
-    }
-    validate_report(report, run_id)
-    return report
+    if archive is not None:
+        if (
+            _tag_id(work, deadline, "image-cleanup", tag) is not None
+            or _images(work, deadline, "image-cleanup") != before
+        ):
+            raise BuildError("image-cleanup")
+        if context.exists() or (work / "buildx-config").exists():
+            raise BuildError("build-scratch-cleanup")
+    return image_id, time.monotonic() - started
