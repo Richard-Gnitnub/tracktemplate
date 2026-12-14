@@ -235,6 +235,38 @@ A further confirmation test is not necessary for this scope. This
 decision does not start a run. Phase 11 stays Not started. Keep Flatpak
 desktop compatibility.
 
+<a id="oci-public-delivery-panel"></a>
+
+## D-GOV-030 Public access to the specified OCI image
+
+On 2026-12-14, Richard gives approval for public access to the
+[specified Linux amd64 OCI image](#issue-266-image-for-the-xo-001-test).
+This approval applies if the checks for distribution give PASS results.
+Use one method to supply the image for FreeCAD checks on GitHub.
+Keep the execution authority for each workload and the limits in
+[D-GOV-029](#oci-xo001-routine-admission-panel).
+
+Codex checked the archive. Independent reviewers examined the available
+evidence about rights. The archive and the three image layers match the
+retained SHA-256 values. The checks for distribution have yet to give
+PASS results.
+
+| Finding and control | Owner and time |
+| --- | --- |
+| The base layer contains Ubuntu logos. The image also contains added Ubuntu packages. Check the rights to supply the exact image with these logos. [Canonical policy](https://canonical.com/legal/intellectual-property-policy) | Provenance owner, before public access. |
+| The FreeCAD layer contains the Conda build of OpenH264. Cisco's patent terms apply only to the binary that Cisco supplies. Check which rights apply to public access to the Conda build. [OpenH264 terms](https://www.openh264.org/faq.html) | Provenance owner, before public access. |
+| Supply the notices and the matching source that each applicable licence requires. The [FreeCAD release](https://github.com/FreeCAD/FreeCAD/releases/tag/1.1.4) supplies the FreeCAD source. The image also contains Ubuntu and Conda packages. | Provenance and release owners, before public access. |
+
+After the checks for distribution give PASS results, use the
+[existing validation release](https://github.com/Richard-Gnitnub/tracktemplate/releases/tag/validation-l1-current-source-b53cc4e)
+to supply the archive. Use the same archive for each approved workload.
+Check the asset ID, size and SHA-256. Keep the checks of the OCI manifest,
+configuration and layers. After Docker loads the image, check its ID
+before FreeCAD starts.
+
+The image is available on the operator's computer and the USB drive.
+Phase 11 stays Not started.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
