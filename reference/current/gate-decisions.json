@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "current_phase": 10,
-  "updated_on": "2026-12-13",
+  "updated_on": "2026-12-14",
   "decisions": [
     {
       "id": "D-P6-008",
@@ -398,6 +398,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-entry-exit-response-acceptance-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-entry-exit-response-acceptance-panel"
+    },
+    {
+      "id": "D-P10-010",
+      "decided_on": "2026-12-14",
+      "status": "Accepted",
+      "decision": "Richard gives authority for the Addon 0.1.0 and exact host profile in the panel record. This authority applies only to that Addon on FreeCAD 1.1.4 R45039. Exit 10-5 stays Pending.",
+      "authority": "I approve the exact Addon-only FreeCAD 1.1.4 R45039 profile and pinned 0.1.0 package. Record the Level 3 decision. Keep beta acceptance separate. No FreeCAD run.",
+      "exclusions": "Keep the limits of the seven Workbench commands and the installation evidence. Keep the repository contract, risk statuses and deadlines. Use a different decision for beta acceptance. Use the applicable authority to start FreeCAD or to qualify a host profile with the repository contract. Use the applicable authority for publication, release, output clearance, migration, or legacy retirement.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-10-beta-addon-admission-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-10-beta-addon-admission-panel"
     }
 
   ]
