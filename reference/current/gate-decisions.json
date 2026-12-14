@@ -442,6 +442,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#oci-xo001-confirmation-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#oci-xo001-confirmation-panel"
+    },
+    {
+      "id": "D-GOV-029",
+      "decided_on": "2026-12-14",
+      "status": "Accepted",
+      "decision": "Richard gives approval for usual use of the specified OCI image on GitHub Actions. This approval applies only to XO-001 Selected Export in SVG format with the CSV option on. Keep the inputs, host profile, comparison and limits in D-GOV-028.",
+      "authority": "I approve routine GitHub OCI use. Record the Level 3 decision. No more runs or matrix.",
+      "exclusions": "Before usual use, get an independent review of the launcher on protected main. Use an approved method that restricts access to the exact archive. Keep the original comparison, containment, cleanup, evidence retention and Flatpak desktop compatibility. This decision does not start a run, give approval for other workloads, or open Phase 11.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#oci-xo001-routine-admission-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#oci-xo001-routine-admission-panel"
     }
 
   ]

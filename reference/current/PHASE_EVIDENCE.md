@@ -201,6 +201,40 @@ available host memory. Use the fixture, Addon and comparison from the
 Phase 11 stays Not started. Use a separate owner decision for usual use
 in GitHub Actions. Keep Flatpak desktop compatibility.
 
+<a id="oci-xo001-routine-admission-panel"></a>
+
+## D-GOV-029 GitHub OCI use for XO-001
+
+On 2026-12-14, Richard gives approval for usual use of the
+[specified Linux amd64 OCI image](#issue-266-image-for-the-xo-001-test)
+on GitHub Actions for XO-001. Use `Selected Export` in SVG format with
+the CSV option on. Keep the fixture, Addon, comparison and limits in
+[D-GOV-028](#oci-xo001-confirmation-panel).
+
+Richard is the project owner. Codex gave Richard the evidence. An
+independent QA reviewer did a check of the result. The review recommends
+**Proceed with bounded conditions**.
+
+The [confirmation test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49341252893)
+used protected `main` at `525ee384704841af03fcf17a964074bf87a1c74f`.
+The selected image matched the retained manifest and configuration.
+The FreeCAD test took 101.453 s. All five SVG cutting paths and both CSV
+rows matched the [issue 390 result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49312760649)
+within its comparison rules. The runtime, renderer, profile, cleanup and
+artifact checks gave PASS results. The reviewer checked the
+[result artifact](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49341252893/artifacts/16785845096)
+and the copies on the operator's computer and the USB drive.
+
+| Risk control | Owner and time |
+| --- | --- |
+| Use an approved method that restricts access to the exact archive. Check its size, hash, manifest, configuration and layers. Check the loaded image ID. Stop if a check fails. Codex removed the temporary key and the setting for the exact commit after the confirmation test. The project owner has yet to approve a method for usual use. | CI tooling and provenance owners, before usual use. |
+| Get an independent review of the launcher on protected `main`. Keep the runtime, renderer, profile and containment checks. Use the existing fixture and export checks. Run one job at a time. Use only the first attempt. | Validation and QA owners, before usual use and when the launcher changes. |
+| Check cleanup and get the exact artifact from GitHub. Keep the permitted evidence in GitHub Actions for 30 days. Keep a separate copy. Keep evidence of failures. | QA and recovery owners, after each run. |
+
+A further confirmation test is not necessary for this scope. This
+decision does not start a run. Phase 11 stays Not started. Keep Flatpak
+desktop compatibility.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel

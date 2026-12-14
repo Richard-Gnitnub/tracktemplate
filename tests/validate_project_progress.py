@@ -1577,6 +1577,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          'b89d26ea39fb09bc7ddf5010711985b763c045c2f75621cd448cf180e387d964'),
         ('D-GOV-028',
          'b4971d378b7eea3dc29c6235344081d22e01eabb24b0438e26afc119385a293a'),
+        ('D-GOV-029',
+         'd4509dc2ffc2e922500d13d9f7e2eab9a3c7669861bb9c4390355d8b3deff353'),
     ):
         added_rows = [
             line for line in compact_plan.splitlines()
@@ -8534,7 +8536,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 40
+        and len(records) == 41
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8593,6 +8595,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (37, 'D-P10-011', 'eaef3a64ae275ba9ee5a007063a5b0dad516576b0470b4b466518b85fef579e0'),
         (38, 'D-P10-012', 'e7012c939fd48b4f5c2b8778cc0a1997f320821580665cf7f7a8b09bce7289f3'),
         (39, 'D-GOV-028', 'ddf6187aa7940f760cc936efc1af3f2c8e12bab2e74b26b5109dcb864786d53b'),
+        (40, 'D-GOV-029', 'c320b2521bd3660f1361861f259b3f2a59c8756854404ce98102100e404d801a'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -10087,7 +10090,7 @@ def _validate_decisions(plan: str) -> None:
         and "current decision register" in decision_flat
         and "contains the full text of D-P6-008. It also contains decisions "
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
-        "It contains decisions D-GOV-024 to D-GOV-026 and D-GOV-028. "
+        "It contains decisions D-GOV-024 to D-GOV-026, D-GOV-028 and D-GOV-029. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
         "It also contains decisions D-P10-004 to D-P10-012."
         in decision_flat,
@@ -10114,7 +10117,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P9-041", "D-P10-001", "D-P10-002", "D-P10-003", "D-P10-004",
            "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008", "D-P10-009",
            "D-P10-010", "D-P10-011", "D-P10-012", "D-GOV-023",
-           "D-GOV-024", "D-GOV-025", "D-GOV-026", "D-GOV-028"},
+           "D-GOV-024", "D-GOV-025", "D-GOV-026", "D-GOV-028", "D-GOV-029"},
         "project-plan decisions differ from the current and frozen registers",
     )
 
