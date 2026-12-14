@@ -128,6 +128,27 @@ It makes sure that the input file and the previous output have no changes.
 Keep only the result file in GitHub Actions for 30 days.
 Keep a copy as specified in [Recovery and Backup](../RECOVERY_AND_BACKUP.md#data-that-the-independent-backup-must-cover).
 
+## Issue 266 OCI image file
+
+Richard gives approval for one GitHub Actions task with `build-export` in
+[issue 266](https://github.com/Richard-Gnitnub/tracktemplate/issues/266).
+Use Ubuntu 24.04 for Linux amd64 and the
+[inputs for the OCI image](#issue-390-oci-readiness-check).
+The time limit for assembly and cleanup is 570 s. This time includes
+25 s for cleanup. The time limit for the GitHub Actions task is 30 min.
+
+The task does a check of the OCI manifest and of the data in `config` and
+`layers`. The task uses the OpenPGP public key to make `image.oci.tar.gpg`.
+GitHub Actions keeps `image.oci.tar.gpg` and `result.json` for 24 h.
+Keep the OpenPGP private key on the operator's computer.
+
+After you get the two files, use the private key to get `image.oci.tar`.
+Do a check of `image.oci.tar`. Use
+[independent preservation](../RECOVERY_AND_BACKUP.md#data-that-the-independent-backup-must-cover)
+for `image.oci.tar` and `result.json`.
+
+The task does not start FreeCAD.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
