@@ -89,6 +89,51 @@ class HostedOciReadiness(unittest.TestCase):
     def test_container_start_failure_names_its_gate_operation(self):
         self._check_gate_failure("container-start", self._command_error(), "command-exit", 1)
 
+    def test_container_start_failure_records_safe_owned_state_before_cleanup(self):
+        cli = subprocess.CalledProcessError(
+            1, [PRIVATE_FAILURE_DETAIL],
+            stderr=f"OCI runtime create failed: {PRIVATE_FAILURE_DETAIL}".encode(),
+        )
+        state = {
+            "Status": "created", "ExitCode": 128,
+            "Error": (
+                "OCI runtime create failed: error mounting /tmp/.X11-unix/X99: "
+                f"not a directory: {PRIVATE_FAILURE_DETAIL}"
+            ),
+        }
+        report, calls = self._check_gate_failure(
+            "container-start", cli, "command-exit", 1, start_inspect={"State": state},
+        )
+        diagnostic = report["docker_start_failure"]
+        self.assertEqual(set(diagnostic), {
+            "state", "container_exit_code", "cli_error", "daemon_error",
+        })
+        self.assertEqual(diagnostic["state"], "created")
+        self.assertEqual(diagnostic["container_exit_code"], 128)
+        self.assertIn("oci-runtime", diagnostic["cli_error"])
+        self.assertTrue({"oci-runtime", "mount-not-directory", "x11-socket"}
+                        <= set(diagnostic["daemon_error"]))
+        self.assertEqual(calls, [
+            ("inspect", None), ("inspect", "1" * 64), ("cleanup", None),
+        ])
+        self.assertNotIn("/tmp/.X11-unix/X99", (self.work / entry.REPORT).read_text())
+
+    def test_failed_start_inspect_preserves_original_gate_failure(self):
+        cli = self._command_error()
+        inspect_error = subprocess.CalledProcessError(
+            17, [PRIVATE_FAILURE_DETAIL], stderr=PRIVATE_FAILURE_DETAIL.encode(),
+        )
+        report, calls = self._check_gate_failure(
+            "container-start", cli, "command-exit", 1, start_inspect=inspect_error,
+        )
+        diagnostic = report["docker_start_failure"]
+        self.assertIsNone(diagnostic["state"])
+        self.assertIsNone(diagnostic["container_exit_code"])
+        self.assertEqual(diagnostic["daemon_error"], [])
+        self.assertEqual(calls, [
+            ("inspect", None), ("inspect", "1" * 64), ("cleanup", None),
+        ])
+
     def test_cgroup_limits_failure_names_its_gate_operation(self):
         error = PermissionError(errno.EACCES, PRIVATE_FAILURE_DETAIL)
         self._check_gate_failure("cgroup-limits", error, "os-error", errno.EACCES)
@@ -170,11 +215,14 @@ class HostedOciReadiness(unittest.TestCase):
         return subprocess.CalledProcessError(1, [PRIVATE_FAILURE_DETAIL],
                                              output=output, stderr=output)
 
-    def _check_gate_failure(self, operation, error, kind, code, *, cleanup_error=None):
+    def _check_gate_failure(self, operation, error, kind, code, *,
+                            start_inspect=None, cleanup_error=None):
         guard = entry.guard
         _, _, _, tag = entry.build._names(self.identity["run_id"])
         build = dict(entry.build._pins(tag), image_id="sha256:" + "b" * 64, elapsed_seconds=1.0)
         group = Path("/sys/fs/cgroup/fake")
+        calls = []
+        inspect_results = iter((None, start_inspect or {"State": {"Pid": 2}}))
 
         def command(*args, **kwargs):
             if args[:2] == (guard.DOCKER, "info"):
@@ -186,6 +234,19 @@ class HostedOciReadiness(unittest.TestCase):
             if args[:2] == ("dpkg-query", "-W"):
                 return guard.XVFB_VERSION
             self.fail(f"Unexpected command in offline gate test: {args[0]}")
+
+        def inspect(owner):
+            calls.append(("inspect", owner.get("id")))
+            result = next(inspect_results)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        def cleanup_once(_work):
+            calls.append(("cleanup", None))
+            if cleanup_error is not None:
+                raise cleanup_error
+            return dict.fromkeys(("container", "deadline", "display"), True)
 
         with contextlib.ExitStack() as stack:
             for module, name, value in (
@@ -211,14 +272,9 @@ class HostedOciReadiness(unittest.TestCase):
                     side_effect=error if gate == operation else None,
                 ))
             stack.enter_context(patch.object(guard, "_user_bus", side_effect=contextlib.nullcontext))
-            stack.enter_context(patch.object(
-                guard, "_container", side_effect=[None, {"State": {"Pid": 2}}],
-            ))
+            stack.enter_context(patch.object(guard, "_container", side_effect=inspect))
             stack.enter_context(patch.object(guard, "_text", side_effect=command))
-            cleanup = stack.enter_context(patch.object(
-                guard, "cleanup", side_effect=cleanup_error,
-                return_value=dict.fromkeys(("container", "deadline", "display"), True),
-            ))
+            cleanup = stack.enter_context(patch.object(guard, "cleanup", side_effect=cleanup_once))
             self.assertEqual(entry._run(self.work, self.identity), 1)
             cleanup.assert_called_once_with(self.work)
         self.assertFalse((self.work / "private" / "profile" / "start").exists())
@@ -230,6 +286,7 @@ class HostedOciReadiness(unittest.TestCase):
         self.assertIsNone(report["probe"])
         self.assertTrue(all(report["cleanup"].values()))
         self.assertNotIn(PRIVATE_FAILURE_DETAIL, (self.work / entry.REPORT).read_text())
+        return report, calls
 
     def _finish(self, outcome, *, container_clean=True):
         with (

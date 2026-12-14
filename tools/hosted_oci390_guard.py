@@ -48,6 +48,41 @@ COMMAND_ERROR_REASONS = {
     "service-bus": ("failed to connect to bus", "cannot connect to bus"),
     "daemon-unavailable": ("cannot connect to the docker daemon",),
 }
+DOCKER_START_TOKENS = {
+    **COMMAND_ERROR_REASONS,
+    "daemon-response": ("error response from daemon",),
+    "container-state": ("already running", "marked for removal", "has stopped"),
+    "overlay-storage": ("error creating overlay mount", "overlayfs", "failed to mount rootfs"),
+    "disk-space": ("no space left on device", "disk quota exceeded"),
+    "network-setup": ("initialize networking", "set up container networking", "network sandbox"),
+    "logging-driver": ("logging driver", "failed to initialize logger", "log driver"),
+    "containerd-task": ("failed to create task", "failed to start task"),
+    "shim-task": ("shim task", "shim disconnected", "failed to start shim"),
+    "oci-runtime": ("oci runtime", "runc create", "runc run"),
+    "container-init": ("during container init", "unable to start container process"),
+    "runtime-hook": ("error running hook", "failed to run hook", "prestart hook"),
+    "apparmor": ("apparmor", "docker-default"),
+    "seccomp": ("seccomp",),
+    "cgroup": ("cgroup", "failed to write", "scope unit"),
+    "mount-target": ("mount destination", "mountpoint", "mount via procfd"),
+    "mount-propagation": ("not a shared mount", "mount propagation"),
+    "readonly-rootfs": ("error setting rootfs as readonly", "readonly rootfs"),
+    "rootfs-jail": ("jailing process inside rootfs", "pivot_root"),
+    "mount-not-directory": ("not a directory",),
+    "mount-existing-path": ("file exists",),
+    "mount-source-type": ("mount a directory onto a file", "mount a file onto a directory"),
+    "x11-socket": ("/tmp/.x11-unix/x99",),
+    "xauthority": ("/run/oci390/xauthority",),
+    "shared-memory": ("/dev/shm", "ipc namespace"),
+    "working-directory": ("chdir to cwd", "working directory"),
+    "entrypoint": ("exec:", "executable file not found", "exec format error"),
+    "user-lookup": ("unable to find user", "unable to find group"),
+    "timeout": ("deadline exceeded", "timed out"),
+    "connection": ("connection refused", "connection reset", "transport is closing"),
+}
+DOCKER_CONTAINER_STATES = {
+    "created", "running", "paused", "restarting", "removing", "exited", "dead",
+}
 X_SOCKET = Path("/tmp/.X11-unix/X99")
 PROFILE_ENV = {
     "HOME": "user-home", "FREECAD_USER_HOME": "user-home",
@@ -161,6 +196,61 @@ def _container(owner):
     )
     return record
 
+
+
+def _docker_error_tokens(message):
+    if isinstance(message, bytes):
+        message = message[:4096].decode(errors="replace")
+    if not isinstance(message, str) or not message.strip():
+        return []
+    message = message[:4096].lower()
+    tokens = [name for name, patterns in DOCKER_START_TOKENS.items()
+              if any(pattern in message for pattern in patterns)]
+    return tokens or ["unclassified"]
+
+
+def _docker_start_failure(owner, stderr):
+    result = {"state": None, "container_exit_code": None,
+              "cli_error": _docker_error_tokens(stderr), "daemon_error": []}
+    try:
+        record = _container(owner)
+        state = record["State"] if record is not None else {}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return result
+    if type(state) is not dict:
+        return result
+    status, code = state.get("Status"), state.get("ExitCode")
+    if type(status) is str and status in DOCKER_CONTAINER_STATES:
+        result["state"] = status
+    if type(code) is int and 0 <= code <= 255:
+        result["container_exit_code"] = code
+    result["daemon_error"] = _docker_error_tokens(state.get("Error"))
+    return result
+
+
+def public_docker_start_failure(record):
+    """Allow only known Docker states, bounded status and fixed error tokens."""
+    if type(record) is not dict or record.keys() != {
+        "state", "container_exit_code", "cli_error", "daemon_error",
+    }:
+        return None
+    state, code = record["state"], record["container_exit_code"]
+    if state is not None and (
+        type(state) is not str or state not in DOCKER_CONTAINER_STATES
+    ):
+        return None
+    if code is not None and (type(code) is not int or not 0 <= code <= 255):
+        return None
+    allowed = DOCKER_START_TOKENS.keys() | {"unclassified"}
+    for key in ("cli_error", "daemon_error"):
+        tokens = record[key]
+        if (type(tokens) is not list or len(tokens) > len(allowed)
+                or any(type(token) is not str or token not in allowed
+                       for token in tokens)
+                or len(set(tokens)) != len(tokens)
+                or ("unclassified" in tokens and len(tokens) != 1)):
+            return None
+    return record
 
 
 def _manager_unit():
@@ -584,6 +674,12 @@ def run(work, image_id, control, assessment):
             assessment["guard_failure"] = str(error)
         if gate_operation is not None:
             assessment["gate_failure"] = _gate_failure(gate_operation, error)
+        if gate_operation == "container-start" and isinstance(
+            error, subprocess.CalledProcessError,
+        ):
+            assessment["docker_start_failure"] = _docker_start_failure(
+                owner, error.stderr,
+            )
         raise
     finally:
         assessment["cleanup"] = cleanup(work)

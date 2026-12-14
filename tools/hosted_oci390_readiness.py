@@ -233,6 +233,9 @@ def _finish(work, identity, run_outcome):
         "guard_stage": assessment.get("guard_stage"),
         "guard_failure": assessment.get("guard_failure"),
         "gate_failure": guard.public_gate_failure(assessment.get("gate_failure")),
+        "docker_start_failure": guard.public_docker_start_failure(
+            assessment.get("docker_start_failure"),
+        ),
         "host_available_at_launch_bytes": journal.get("memory_available_at_launch_bytes"),
         "probe": receipt, "cleanup": cleanup,
     }
