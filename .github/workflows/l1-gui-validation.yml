@@ -17,6 +17,7 @@ on:
           - rea-b8-rail-ends
           - c12-bc
           - xo001-svg
+          - xo001-menu
       stage:
         description: Separately admitted GUI stage
         required: true
@@ -34,7 +35,7 @@ on:
         required: false
         type: string
       xo001_dispatch_sha:
-        description: Reviewed dispatch commit for the XO-001 SVG check
+        description: Reviewed dispatch commit for the XO-001 check
         required: false
         type: string
 
@@ -792,7 +793,8 @@ jobs:
 
   oci390-xo001-comparison:
     if: >-
-      inputs.workload == 'xo001-svg' && inputs.stage == 'gui' &&
+      (inputs.workload == 'xo001-svg' || inputs.workload == 'xo001-menu') &&
+      inputs.stage == 'gui' &&
       inputs.lifecycle_diagnostic == false &&
       inputs.xo001_dispatch_sha == github.sha &&
       github.ref == 'refs/heads/agent/oci390-xo001-comparison' &&
@@ -832,7 +834,7 @@ jobs:
           XO001_READ_TOKEN: ${{ github.token }}
         run: python3 -B tools/hosted_oci390_xo001_comparison.py acquire
 
-      - name: Build the pinned OCI image and check XO-001 SVG and CSV
+      - name: ${{ inputs.workload == 'xo001-menu' && 'Check the XO-001 menu in the pinned OCI image' || 'Build the pinned OCI image and check XO-001 SVG and CSV' }}
         id: oci390_comparison_run
         timeout-minutes: 19
         run: python3 -B tools/hosted_oci390_xo001_comparison.py run

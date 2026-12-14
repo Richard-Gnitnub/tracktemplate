@@ -344,12 +344,92 @@ class OciComparisonControls(unittest.TestCase):
             self.assertEqual(archive.getnames(), [comparison.REPORT])
         self.assertEqual(self._readback(), 1)
 
+    def test_menu_pass_uses_own_start_file_and_seals_only_report(self):
+        self.identity["scope"] = comparison.MENU_SCOPE
+        control = comparison._stage_control(self.work / "private", menu_only=True)
+        native_entry = control / "tools/hosted_oci390_xo001_menu.py"
+        self.assertTrue(native_entry.is_file())
+        self.assertIn("['start'](menu_only=True)", (control / "XO001.FCMacro").read_text())
+        expected = self._stage_menu_receipt()
+        self._record_success()
+        with (
+            patch.object(comparison, "_driver_diagnostic") as export_driver,
+            patch.object(comparison, "_prove_outputs") as export_proof,
+        ):
+            self._finish("success")
+        export_driver.assert_not_called()
+        export_proof.assert_not_called()
+        report = self._menu_archive()
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["menu_diagnostic"], expected)
+        self.assertIsNone(report["proof"])
+        self.assertEqual(self._readback(), 0)
+
+    def test_menu_preserves_failed_call_labels_without_export(self):
+        self.identity["scope"] = comparison.MENU_SCOPE
+        expected = self._stage_menu_receipt(status="FAIL", stage="read-action-text",
+                                            error_class="RuntimeError", action_match_count=None)
+        self._record_success(sentinels=False)
+        self._finish("failure")
+        report = self._menu_archive()
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["menu_diagnostic"], expected)
+        self.assertIsNone(report["proof"])
+        self.assertEqual(self._readback(), 1)
+
+    def test_menu_receipt_cannot_override_absent_mode_sentinel(self):
+        self.identity["scope"] = comparison.MENU_SCOPE
+        self._stage_menu_receipt()
+        self._record_success(sentinels=False)
+        self._finish("success")
+        self.assertEqual(self._menu_archive()["status"], "FAIL")
+        self.assertEqual(self._readback(), 1)
+
+    def test_menu_receipt_cannot_override_unexpected_output(self):
+        self.identity["scope"] = comparison.MENU_SCOPE
+        self._stage_menu_receipt()
+        sealed = self.work / "private" / "stage"
+        (sealed / "exports" / "unexpected.svg").write_text("synthetic")
+        self._record_success()
+        self._finish("success")
+        self.assertEqual(self._menu_archive()["status"], "FAIL")
+        self.assertEqual(self._readback(), 1)
+
+    def _stage_menu_receipt(self, **changes):
+        sealed = self.work / "private" / "stage"
+        witness = sealed / comparison.original_staging.PRIOR_WITNESS
+        witness.parent.mkdir(parents=True)
+        witness.write_bytes(b"Prior export witness\n")
+        record = {
+            "schema_version": 1,
+            "status": "PASS",
+            "stage": "complete",
+            "error_class": None,
+            "fixture_sha256": comparison.original_staging.FIXTURE_IDENTITY["sha256"],
+            "outline_selected": True,
+            "action_match_count": 1,
+            "cleanup": {
+                "document_closed": True, "selection_cleared": True,
+                "fixture_unchanged": True, "output_unchanged": True,
+            },
+        }
+        record.update(changes)
+        comparison.files._record(sealed / comparison.menu.REPORT, record)
+        return record
+
+    def _menu_archive(self):
+        with tarfile.open(self.work / comparison.ARCHIVE, "r:") as archive:
+            self.assertEqual(archive.getnames(), [comparison.REPORT])
+            with archive.extractfile(comparison.REPORT) as stream:
+                return json.load(stream)
+
     def test_workflow_selects_one_comparison_path(self):
         workflow = (ROOT / comparison.host.WORKFLOW).read_text()
         shared, job = workflow.split("\n  oci390-xo001-comparison:\n", 1)
         self.assertIn("group: issue230-native-geometry\n  cancel-in-progress: false", shared)
         for condition in (
-            "inputs.workload == 'xo001-svg'", "inputs.stage == 'gui'",
+            "(inputs.workload == 'xo001-svg' || inputs.workload == 'xo001-menu')",
+            "inputs.stage == 'gui'",
             "inputs.lifecycle_diagnostic == false", "inputs.xo001_dispatch_sha == github.sha",
             "github.ref == 'refs/heads/agent/oci390-xo001-comparison'",
             "github.run_attempt == 1", "runs-on: ubuntu-24.04", "timeout-minutes: 30",
