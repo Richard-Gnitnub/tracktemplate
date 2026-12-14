@@ -2026,7 +2026,7 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
                 row, "| Complete — accepted 2026-10-03 |", "| Open |",
             ),
         )),
-        "Only Phase 10 may be open under D-P10-001",
+        "No phase may be open under D-P10-012",
     )
     phase9 = table_row_containing(plan, "| 9B | Core RC chair")
     expect_rejected(
@@ -2035,7 +2035,7 @@ def validate_phase8_exit2_acceptance_mutations() -> None:
             plan, phase9,
             replace_once(phase9, "Complete — accepted 2026-12-04", "Open"),
         )),
-        "Only Phase 10 may be open under D-P10-001",
+        "No phase may be open under D-P10-012",
     )
 
 
@@ -5080,7 +5080,7 @@ def validate_phase9_closeout_opening_mutations() -> None:
     expect_rejected(
         "phase10-opening/phase-11-opened-without-authority",
         lambda: progress._validate_plan_shape(opened),
-        "Only Phase 10 may be open under D-P10-001",
+        "No phase may be open under D-P10-012",
     )
     closeout = read("reference/history/phase-closeouts/PHASE9B_CLOSEOUT.md")
     register = json.loads(read("reference/current/gate-decisions.json"))
@@ -5261,6 +5261,43 @@ def validate_phase10_exit4_acceptance_mutations() -> None:
         "phase10-exit4/runtime-scope-widened",
         lambda: progress._validate_dp10_006_acceptance(widened, record),
         "D-P10-006 accepted evidence or bounded conditions drifted",
+    )
+
+
+def validate_phase10_closeout_mutations() -> None:
+    """Keep formal closeout separate from opening Phase 11."""
+    archive = read("reference/history/phase-closeouts/PHASE10_CLOSEOUT.md")
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    record = next(item for item in register["decisions"] if item["id"] == "D-P10-012")
+    widened = replace_once(
+        archive, f'> {record["authority"]}', "> Close Phase 10 and open Phase 11.",
+    )
+    expect_rejected(
+        "phase10-closeout/owner-authority-widened",
+        lambda: progress._validate_phase10_closeout(widened, record),
+        "D-P10-012 exact owner authority or panel route drifted",
+    )
+
+    gate = table_row_containing(archive, "| 10-5 |")
+    wrong_route = replace_once(
+        archive, gate,
+        replace_once(gate, progress.DP10_011_ANCHOR, progress.PHASE10_EXIT4_ANCHOR),
+    )
+    expect_rejected(
+        "phase10-closeout/exit-5-acceptance-route-redirected",
+        lambda: progress._validate_phase10_closeout(wrong_route, record),
+        "D-P10-012 Exit 10-5 acceptance route drifted",
+    )
+
+    plan = read("reference/PROJECT_PLAN.md")
+    phase10 = table_row_containing(plan, "| 10 | Workbench integration")
+    reopened = replace_once(
+        plan, phase10, replace_once(phase10, "Complete — accepted 2026-12-14", "Open"),
+    )
+    expect_rejected(
+        "phase10-closeout/phase-10-reopened-without-authority",
+        lambda: progress._validate_plan_shape(reopened),
+        "No phase may be open under D-P10-012",
     )
 
 
@@ -5889,7 +5926,7 @@ def validate_phase9_exit3_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit3/accepted-closeout-reopened",
         lambda: progress._validate_plan_shape(closed),
-        "Only Phase 10 may be open under D-P10-001",
+        "No phase may be open under D-P10-012",
     )
     validation = read("reference/VALIDATION.md")
     paragraph = paragraph_containing(
@@ -6232,7 +6269,7 @@ def validate_phase9_exit1_admission_mutations() -> None:
     expect_rejected(
         "phase9-exit1/phase9b-reopened",
         lambda: progress._validate_plan_shape(opened),
-        "Only Phase 10 may be open under D-P10-001",
+        "No phase may be open under D-P10-012",
     )
     document = json.loads(read(
         "reference/history/phase-closeouts/PHASE9A_GATE_DECISIONS.json"
@@ -6531,7 +6568,7 @@ def validate_project_plan_mutations() -> None:
                 "| Open |",
             ),
         )),
-        "Only Phase 10 may be open under D-P10-001",
+        "No phase may be open under D-P10-012",
     )
 
     exit2_row = table_row_containing(
@@ -10359,6 +10396,7 @@ def main() -> None:
     validate_set001_export_scope_mutations()
     validate_phase10_exit1_acceptance_mutations()
     validate_phase10_exit4_acceptance_mutations()
+    validate_phase10_closeout_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()
