@@ -1,0 +1,343 @@
+"""Coordinate one hosted OCI comparison using the retained XO-001 SVG proof."""
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import shutil
+import sys
+import tarfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from tools import hosted_c12_bc_validation as files  # noqa: E402
+from tools import hosted_oci390_guard as guard  # noqa: E402
+from tools import hosted_oci390_readiness as host  # noqa: E402
+from tools import hosted_oci390_xo001_probe as probe  # noqa: E402
+from tools import hosted_oci390_xo001_stage as staging  # noqa: E402
+from tools import hosted_transition_performance as shared  # noqa: E402
+from tools import hosted_xo001_svg_validation as xo001  # noqa: E402
+from tools import l1_private_payload as payload  # noqa: E402
+from tools import stage_xo001_svg_workbench as original_staging  # noqa: E402
+from tools.oci390 import build  # noqa: E402
+
+
+REF = "refs/heads/agent/oci390-xo001-comparison"
+JOB = "oci390-xo001-comparison"
+SCOPE = "ISSUE-390-OCI-XO001-COMPARISON-001"
+ARCHIVE = xo001.ARCHIVE
+REPORT = "result.json"
+BASELINE = {"run_id": 49150617168, "artifact_id": 16691647887,
+            "report_sha256": "5a8b23a9944ae17b3f6d34df8a16c2c74f440795849ad06a1d2512248d9e1f17"}
+READINESS = {"run_id": 49268324658, "artifact_id": 16741178246,
+             "commit": "337abd01ba22820ef56e58f088c80a9ed9a1be58",
+             "report_sha256": "7168997c5509b2ee286b654da1381fdfc8184e294b1d8ade7eaec7a14b9b067f"}
+CONTROL_FILES = (
+    "tools/hosted_oci390_xo001_probe.py",
+    "tools/hosted_oci390_probe.py",
+    "tests/hosted_l1_gui_suite.py",
+)
+MACRO = """import sys
+from runpy import run_path
+
+sys.dont_write_bytecode = True
+run_path('/control/tools/hosted_oci390_xo001_probe.py')['start']()
+"""
+PHASES = {"runtime-preparation", "control-staging", "guarded-comparison", "complete"}
+GUARD_STAGES = {"preflight", "display", "gate", "probe", "complete"}
+require = files.require
+
+
+def _dispatch(environ):
+    expected = dict(
+        shared.HOST_IDENTITY, GITHUB_REF=REF, GITHUB_JOB=JOB,
+        GITHUB_WORKFLOW_REF=f"{shared.REPOSITORY}/{host.WORKFLOW}@{REF}",
+    )
+    require(
+        os.getuid() != 0 and os.uname().machine == "x86_64"
+        and all(environ.get(key) == value for key, value in expected.items())
+        and not any(environ.get(key, "").lower() in ("1", "true") for key in (
+            "RUNNER_DEBUG", "ACTIONS_STEP_DEBUG", "ACTIONS_RUNNER_DEBUG",
+        )), "Expected first-attempt hosted comparison",
+    )
+    release = Path("/etc/os-release").read_text(encoding="utf-8")
+    require(re.search(r"^ID=ubuntu$", release, re.MULTILINE)
+            and re.search(r'^VERSION_ID="24\.04"$', release, re.MULTILINE),
+            "Expected Ubuntu 24.04")
+    event = files._read(Path(environ["GITHUB_EVENT_PATH"]))
+    inputs, source = event["inputs"], environ["GITHUB_SHA"]
+    require(
+        shared._sha(source, 40) and source == environ.get("OCI390_DISPATCH_SHA")
+        and source == inputs.get("xo001_dispatch_sha")
+        and inputs.get("workload") == "xo001-svg" and inputs.get("stage") == "gui"
+        and inputs.get("lifecycle_diagnostic") in (False, "false")
+        and event["repository"]["full_name"] == shared.REPOSITORY
+        and event["repository"]["private"] is False,
+        "OCI comparison dispatch scope differs",
+    )
+    require(
+        ROOT == files._directory(Path(environ["GITHUB_WORKSPACE"]))
+        and files._git(ROOT, "rev-parse", "HEAD") == source
+        and not files._git(ROOT, "status", "--porcelain=v1", "--untracked-files=all"),
+        "Expected exact clean checkout",
+    )
+    run_id = environ["GITHUB_RUN_ID"]
+    require(shared._id(run_id), "Invalid run identity")
+    prefix = files._directory(Path(environ["RUNNER_TEMP"]))
+    return prefix / f"oci390-{run_id}", {
+        "scope": SCOPE, "run_id": run_id, "attempt": 1, "dispatch_sha": source,
+    }
+
+
+def _stage_control(private):
+    control = private / "control"
+    for name in CONTROL_FILES:
+        target = control / name
+        target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        files._regular(ROOT / name)
+        shutil.copyfile(ROOT / name, target)
+    (control / "XO001.FCMacro").write_text(MACRO, encoding="utf-8")
+    return control
+
+
+def _stage_pin(work):
+    sealed = files._directory(work / "private" / "stage")
+    digest = sha256(host._read_bounded(
+        sealed / original_staging.STAGE_MANIFEST, original_staging.STAGE_MANIFEST_MAX_BYTES,
+    )).hexdigest()
+    require(digest == staging.OCI_STAGE_SHA256, "Rebound stage differs")
+    return sealed
+
+
+def _acquire(work, token):
+    started = time.monotonic()
+    record = {"status": "FAIL", "asset": xo001.SOURCE}
+    try:
+        host._reserve(60 + 570 + 300 + 240)
+        staging.acquire(work, token)
+        _stage_pin(work)
+        record.update(status="PASS", stage_sha256=staging.OCI_STAGE_SHA256)
+    finally:
+        record["elapsed_seconds"] = round(time.monotonic() - started, 3)
+        files._record(work / "evidence" / "acquire.json", record)
+
+
+def _run(work, identity):
+    private = files._directory(work / "private")
+    journal = {"phase": "runtime-preparation", "build": None, "assessment": {}}
+    try:
+        acquired = files._read(work / "evidence" / "acquire.json")
+        require(acquired["status"] == "PASS", "Input acquisition did not pass")
+        _stage_pin(work)
+        host._reserve(570 + 300 + 240)
+        journal["build"] = build.prepare(work, identity["run_id"])
+        journal["phase"] = "control-staging"
+        control = _stage_control(private)
+        host._reserve(300 + 210)
+        journal["phase"] = "guarded-comparison"
+        guard.run_xo001(work, journal["build"]["image_id"], control, journal["assessment"])
+        journal["phase"] = "complete"
+    except build.BuildError as error:
+        journal["build_error"] = error.stage
+        return 1
+    except Exception:
+        return 1
+    finally:
+        files._record(work / "evidence" / "journal.json", journal)
+    return 0
+
+
+def _read_mapping(path):
+    try:
+        value = files._read(path)
+    except (OSError, ValueError):
+        return {}
+    return value if type(value) is dict else {}
+
+
+def _read_live_readiness(stage):
+    try:
+        record = json.loads(host._read_bounded(stage / probe.RECEIPT, 8192))
+        scope = probe.read_scope(stage) if record["status"] == "PASS" else None
+        return probe.validate_receipt(record, scope)
+    except (OSError, ValueError, TypeError, KeyError, AssertionError):
+        return None
+
+
+def _prove_outputs(work):
+    sealed = _stage_pin(work)
+    published = Path("/evidence/exports")
+    proof = xo001._proof(
+        sealed, xo001.RESULT_SENTINEL, installed_sha256=staging.OCI_INSTALLED_SHA256,
+        publication_root=published,
+    )
+    binding = files._read(sealed / original_staging.STAGE_MANIFEST)
+    directory, identities = xo001._export_files(
+        sealed, proof["output_directory"], binding["xo_svg_reference"],
+        publication_root=published,
+    )
+    require(identities == proof["files"] and set(identities) == xo001.EXPORTS,
+            "Preservable exports changed")
+    exports = {}
+    for name, identity in identities.items():
+        data = host._read_bounded(directory / name, xo001.EXPORT_LIMIT)
+        require(xo001._identity(data) == {key: identity[key] for key in ("bytes", "sha256")},
+                "Preservable bytes changed")
+        exports[name] = data
+    return proof, exports
+
+
+def _cleanup(work, run_id):
+    guarded = host._cleanup_call(guard.cleanup, work)
+    built = host._cleanup_call(build.cleanup, work, run_id)
+    cleanup = {
+        "container": guarded.get("container") is True,
+        "deadline": guarded.get("deadline") is True,
+        "display": guarded.get("display") is True,
+        "builder": built.get("builder") is True,
+        "build_cache": built.get("cache") is True,
+        "images": built.get("image") is True,
+        "scratch": False,
+    }
+    if all(value for name, value in cleanup.items() if name != "scratch"):
+        try:
+            sealed = work / "private" / "stage"
+            if os.path.lexists(sealed):
+                files._directory(sealed)
+                original_staging._discard_stage(sealed, sealed.lstat())
+            cleanup["scratch"] = built.get("scratch") is True and host._scratch_cleanup(work)
+        except (OSError, ValueError):
+            pass
+    return cleanup
+
+
+def _finish(work, identity, outcome):
+    acquired = _read_mapping(work / "evidence" / "acquire.json")
+    journal = _read_mapping(work / "evidence" / "journal.json")
+    assessment = journal.get("assessment", {})
+    phase, guard_stage = journal.get("phase"), assessment.get("guard_stage")
+    build_proof, guard_proof = journal.get("build"), assessment.get("guard")
+    try:
+        build.validate_report(build_proof, identity["run_id"])
+    except (build.BuildError, ValueError, TypeError):
+        build_proof = None
+    try:
+        guard.validate_guard_report(guard_proof)
+    except (guard.GuardFailure, ValueError, TypeError):
+        guard_proof = None
+    sealed = work / "private" / "stage"
+    receipt = _read_live_readiness(sealed)
+    driver_stage = _read_mapping(sealed / "result.json").get("stage")
+    acquire_stage = _read_mapping(work / "evidence" / "acquire-result.json").get("stage")
+    proof, exports = None, {}
+    if (
+        outcome == "success" and phase == "complete"
+        and acquired.get("status") == "PASS" and build_proof is not None
+        and guard_stage == "complete" and guard_proof is not None
+        and assessment.get("xo001_sentinels") is True
+        and receipt is not None and receipt["status"] == "PASS"
+    ):
+        try:
+            proof, exports = _prove_outputs(work)
+        except (*xo001.STAGE_ERRORS, KeyError, AttributeError):
+            pass
+    cleanup = _cleanup(work, identity["run_id"])
+    passed = proof is not None and all(cleanup.values())
+    build_error = journal.get("build_error")
+    report = {
+        "schema_version": 1, "identity": identity, "status": "PASS" if passed else "FAIL",
+        "run_outcome": outcome if outcome in shared.STATES else "unavailable",
+        "phase": phase if phase in PHASES else "unavailable",
+        "baseline": BASELINE, "reviewed_readiness": READINESS,
+        "asset": xo001.SOURCE, "stage_sha256": staging.OCI_STAGE_SHA256,
+        "acquisition": {
+            "status": "PASS" if acquired.get("status") == "PASS" else "FAIL",
+            "elapsed_seconds": acquired.get("elapsed_seconds"),
+            "stage": acquire_stage if acquire_stage in {"download", "rebind", "complete"}
+            else None,
+        },
+        "build": build_proof, "build_error": build_error if build_error in build.ERROR_STAGES else None,
+        "guard": guard_proof, "guard_stage": guard_stage if guard_stage in GUARD_STAGES else None,
+        "gate_failure": guard.public_gate_failure(assessment.get("gate_failure")),
+        "docker_start_failure": guard.public_docker_start_failure(
+            assessment.get("docker_start_failure"),
+        ),
+        "live_readiness": receipt,
+        "driver_stage": driver_stage
+        if type(driver_stage) is str and driver_stage in xo001.DRIVER_STAGES else None,
+        "proof": proof if passed else None, "cleanup": cleanup,
+    }
+    data = original_staging._json_bytes(report)
+    require(len(data) <= xo001.REPORT_LIMIT, "Comparison report exceeds byte limit")
+    with tarfile.open(work / ARCHIVE, "x", format=tarfile.USTAR_FORMAT) as archive:
+        payload._add_bytes(archive, REPORT, data)
+        if passed:
+            for name, content in sorted(exports.items()):
+                payload._add_bytes(archive, name, content)
+
+
+def _verify(work, identity, environ):
+    require(environ.get("OCI390_UPLOAD") == environ.get("OCI390_READBACK") == "success"
+            and shared._id(environ.get("OCI390_ARTIFACT_ID")), "Artifact transport failed")
+    readback = files._directory(work / "readback")
+    require({p.name for p in readback.iterdir()} == {ARCHIVE}, "Unexpected artifact members")
+    bound = xo001.REPORT_LIMIT + len(xo001.EXPORTS) * xo001.EXPORT_LIMIT + 10_240
+    original = host._read_bounded(work / ARCHIVE, bound)
+    require(host._read_bounded(readback / ARCHIVE, bound) == original,
+            "Artifact readback differs")
+    archive, members = payload._archive_records(readback / ARCHIVE)
+    with archive:
+        result = archive.getmember(REPORT)
+        require(0 < result.size <= xo001.REPORT_LIMIT, "Public result exceeds bound")
+        with archive.extractfile(result) as stream:
+            record = json.load(stream)
+        require(record["identity"] == identity, "Comparison identifies another execution")
+        passed = record["status"] == "PASS"
+        names = {REPORT} | (xo001.EXPORTS if passed else set())
+        require({member.name for member in members} == names, "Unexpected evidence members")
+        if passed:
+            for name in xo001.EXPORTS:
+                member = archive.getmember(name)
+                require(0 < member.size <= xo001.EXPORT_LIMIT, "Published export exceeds bound")
+                with archive.extractfile(member) as stream:
+                    expected = record["proof"]["files"][name]
+                    require(xo001._identity(stream.read()) == {
+                        key: expected[key] for key in ("bytes", "sha256")
+                    }, "Published export identity differs")
+    print("TRACKTEMPLATE_OCI390_XO001_PRESERVED_SHA256=" + sha256(original).hexdigest())
+    return 0 if passed else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("prepare", "acquire", "run", "finish", "verify"))
+    args = parser.parse_args()
+    os.umask(0o077)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    try:
+        work, identity = _dispatch(os.environ)
+        if args.stage == "prepare":
+            host._prepare(work)
+            return 0
+        files._directory(work)
+        if args.stage == "acquire":
+            _acquire(work, os.environ["XO001_READ_TOKEN"])
+            return 0
+        if args.stage == "run":
+            return _run(work, identity)
+        if args.stage == "finish":
+            _finish(work, identity, os.environ.get("OCI390_RUN_OUTCOME"))
+            return 0
+        return _verify(work, identity, os.environ)
+    except Exception:
+        print(f"TRACKTEMPLATE_OCI390_XO001_ENTRY_FAILURE={args.stage}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

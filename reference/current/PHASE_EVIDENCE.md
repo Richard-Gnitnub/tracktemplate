@@ -82,6 +82,19 @@ preservation for a copy of the readiness report. This approval applies only to
 this check. Do not make export files.
 
 
+## Issue 390 XO-001 test
+
+Richard gives approval for one OCI test of XO-001 in GitHub Actions.
+Use the OCI image and limits from the
+[OCI readiness result](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49268324658).
+Use the XO-001 input from the
+[Flatpak test](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49150617168).
+Compare the SVG and CSV files with the files from the Flatpak test.
+
+Get an independent review. Keep the evidence for 30 days in GitHub Actions.
+Use independent preservation for the evidence.
+This approval applies only to this test.
+
 <a id="phase-10-beta-exit-acceptance-panel"></a>
 
 ## D-P10-011 Phase 10 Exit 5 acceptance panel
