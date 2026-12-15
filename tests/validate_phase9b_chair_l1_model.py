@@ -33,8 +33,8 @@ from validate_phase9a_chair_model_scale import (  # noqa: E402
     REQUEST,
     assert_diagnostic,
     request_rejections,
+    reuse_request_jaw,
 )
-from validate_phase9a_chair_rail_interface import _reuse_request_jaw  # noqa: E402
 from validate_phase9a_chair_seat import (  # noqa: E402
     canonical_json,
     resign_package,
@@ -189,7 +189,7 @@ def validate_inner_jaw_reuse(full_size):
     original = dict(full_size.geometry.components)["inner-jaw"]
     parameters = original.parameters
     construct = chair_research.construct_chair_l1_inner_jaw
-    with _reuse_request_jaw("construct_chair_l1_inner_jaw") as info:
+    with reuse_request_jaw("construct_chair_l1_inner_jaw") as info:
         build = chair_research.construct_chair_l1_inner_jaw
         first = build(parameters)
         equivalent = replace(parameters)
@@ -278,7 +278,7 @@ def validate_rejections(record, manifest):
     ):
         # Only the request varies. The three outer-jaw parts retain their
         # own parameter bindings, so rebuild them with each assembly.
-        with _reuse_request_jaw("construct_chair_l1_inner_jaw") as info:
+        with reuse_request_jaw("construct_chair_l1_inner_jaw") as info:
             for name, request, code in request_rejections():
                 before = copy.deepcopy(request)
                 try:

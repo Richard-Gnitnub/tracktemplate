@@ -5,9 +5,11 @@ The inherited fixture describes no physical chair. Exact arithmetic and
 numerical checks here establish no manufacturing or rail-fit tolerance.
 """
 
+from contextlib import contextmanager
 import copy
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from fractions import Fraction
+from functools import lru_cache
 import hashlib
 from pathlib import Path
 import sys
@@ -156,6 +158,55 @@ def validate_projection(model, full_size):
     )
 
 
+@contextmanager
+def reuse_request_jaw(name):
+    """Reuse one frozen boundary only while testing the same package."""
+    construct = lru_cache(maxsize=1)(getattr(chair_research, name))
+
+    def build(parameters):
+        # The complete frozen parameter record contains exact Fractions.
+        jaw = construct(parameters)
+        assert jaw.parameters == parameters
+        return replace(jaw, parameters=parameters)
+
+    with patch.object(chair_research, name, build):
+        yield construct.cache_info
+
+
+def validate_jaw_reuse(assembly):
+    """Check both synthetic jaw bindings and exact gauge-face displacement."""
+    components = dict(assembly.components)
+    for role, name in (
+        ("inner-jaw", "construct_chair_inner_jaw"),
+        ("outer-jaw", "construct_chair_outer_jaw"),
+    ):
+        original = components[role]
+        parameters = original.parameters
+        construct = getattr(chair_research, name)
+        with reuse_request_jaw(name) as info:
+            build = getattr(chair_research, name)
+            first = build(parameters)
+            equivalent = replace(parameters)
+            second = build(equivalent)
+            assert first == second == original and first is not second
+            assert second.parameters is equivalent
+            assert info().misses == info().hits == 1
+
+            # Half the synthetic 6 mm head width sets the gauge face.
+            # A float key would lose this change.
+            delta = Fraction(1, 10 ** 17)
+            changed = replace(parameters, rail_head_width_mm=6 + 2 * delta)
+            variant = build(changed)
+            assert variant == construct(changed)
+            assert variant.vertices != original.vertices
+            assert dict(variant.landmarks)["gauge-face-at-seat"] == (
+                0, -3 - delta, 8,
+            )
+            assert build(parameters) == original
+            assert info().misses == 3
+        assert getattr(chair_research, name) is construct
+
+
 def validate_model_scale():
     record, manifest = assembly_tests.synthetic_assembly_package_records()
     original = copy.deepcopy((record, manifest))
@@ -218,17 +269,32 @@ def validate_model_scale():
             pass
         else:
             raise AssertionError("unsupported domain scale was accepted")
-    for name, bad_request, code in request_rejections():
-        retained = copy.deepcopy(bad_request)
-        try:
-            chair_model_research.prepare_chair_model_research(
-                package, text, bad_request,
-            )
-        except chair_model_research.ChairModelResearchError as error:
-            assert_diagnostic(error, code)
-        else:
-            raise AssertionError(name + ": invalid request accepted")
-        assert bad_request == retained
+    validate_jaw_reuse(full_size.geometry)
+    # Only the request varies. Keep all signed package changes uncached.
+    rejected = set()
+    with (
+        reuse_request_jaw("construct_chair_inner_jaw") as inner,
+        reuse_request_jaw("construct_chair_outer_jaw") as outer,
+        patch.object(
+            chair_model_research, "project_chair_assembly_to_model",
+            side_effect=AssertionError("invalid input reached model projection"),
+        ),
+    ):
+        for name, bad_request, code in request_rejections():
+            retained = copy.deepcopy(bad_request)
+            try:
+                chair_model_research.prepare_chair_model_research(
+                    package, text, bad_request,
+                )
+            except chair_model_research.ChairModelResearchError as error:
+                assert_diagnostic(error, code)
+            else:
+                raise AssertionError(name + ": invalid request accepted")
+            assert bad_request == retained
+            rejected.add(name)
+        assert len(rejected) >= 32
+        for info in (inner(), outer()):
+            assert info.misses == 1 and info.hits == len(rejected) - 1
     for name, bad, related in assembly_tests._mutations(record, manifest):
         resign_package(bad, related)
         try:
