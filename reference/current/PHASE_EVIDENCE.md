@@ -503,20 +503,20 @@ Exits 11-3 and 11-4 stay Pending. This result gives no approval to migrate a use
 
 On 2026-12-15, the independent review of the [migration test](../../tests/freecad_validate_phase4_plain_line_transition_migration.py) gave **PASS WITH FINDINGS**.
 One local test at `93128e6` used the installed [RC1 Addon](#phase-11-rc1-package-panel) in FreeCAD `1.1.4 R45039`.
-The main window was visible. The limits were 4 GiB and five minutes.
+The value of `window_visible` was `true`. The limits were 4 GiB and five minutes.
 
 The test software used the same 44 `assert` statements as in `FreeCADCmd`.
-For each copy of a B14, synthetic B15 or mixed document, one `Undo` removed both records.
+For each copy of a B14, synthetic B15 or mixed document, one `Undo` removed the Entry and Exit records.
 One `Redo` put the Entry and Exit records back. The Addon rejected duplicate identities.
-After FreeCAD saved and opened each copy again, the data agreed with the data before `Save`.
+After `Save`, FreeCAD opened each copy again. The data agreed with the data before `Save`.
 
 A simulated error during the second write to a different B14 copy left that copy and its history unchanged.
 All source files stayed unchanged. FreeCAD closed all test documents. No test process stayed active.
-The timer and service were both inactive after the stop command gave code `5`.
+After the command to stop the timer and service gave code `5`, the two values of `ActiveState` were `inactive`.
 
-**Finding for Exit 11-4.** The log contained 33 errors with the message `NameError: name 'Gui' is not defined`.
-In a separate test without FreeCAD, `runpy.run_path` temporarily replaced `__main__`.
-The new module did not contain `Gui`. The log does not show which FreeCAD operations had this error.
+**Finding for Exit 11-4.** The command output contained 33 errors with the text `<class 'NameError'>: name 'Gui' is not defined`.
+In a test without FreeCAD, `runpy.run_path` used a temporary `__main__`.
+This `__main__` did not contain `Gui`. The command output does not show which FreeCAD operations had this error.
 The cause and the effect on the GUI are unknown.
 
 The tests apply only to `plain-line-spacing-matched-transition-intent` on copies.
