@@ -1544,6 +1544,16 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
         "PROJECT_PLAN.md lost the Core/Layout paragraph separation",
     )
     compact_plan = plan.replace(required_separator, required_separator.replace("\n\n", "\n"), 1)
+    # D-P11-002 split the register paragraph without adding dashboard content.
+    register_break = (
+        "registers own their historical decisions below.\n\n"
+        "The [current decision register](current/gate-decisions.json)"
+    )
+    _require(
+        compact_plan.count(register_break) == 1,
+        "PROJECT_PLAN.md lost the decision register separation",
+    )
+    compact_plan = compact_plan.replace(register_break, register_break.replace("\n\n", " "), 1)
     # Preserve the exact authorised dashboard additions.
     for decision_id, expected_digest in (
         ('D-P9-018',
@@ -1607,6 +1617,8 @@ def _validate_plan_shape(plan: str) -> dict[int | str, dict[str, object]]:
          '526455c479f3a5319db77a2f0ecdc972f258fcc49babc03180c61e4bf01f7f80'),
         ('D-P11-001',
          'eed509f0050b21d89ba16432960d0414285a5428a80f2671fc7e449f3f0bd452'),
+        ('D-P11-002',
+         'a652110101ee2c28f1f2bb4d0cf799a85ceca5430e608b7fb27e42564644a175'),
     ):
         added_rows = [
             line for line in compact_plan.splitlines()
@@ -8563,13 +8575,13 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         set(document) == set(archive)
         and document["schema_version"] == 1
         and document["current_phase"] == 11
-        and document["updated_on"] == "2026-12-14",
+        and document["updated_on"] == "2026-12-15",
         "Phase 11 current decision header drifted",
     )
     records = document["decisions"]
     _require(
         isinstance(records, list)
-        and len(records) == 46
+        and len(records) == 47
         and records[:2] == [
             archive["decisions"][0], archive["decisions"][11],
         ],
@@ -8634,6 +8646,7 @@ def _validate_current_decision_register(document: dict[str, object]) -> None:
         (43, 'D-GOV-032', '5d2369c438dcd935ad6a590c3f3c866f7a56af253c68faec41a634b2a3642f2f'),
         (44, 'D-GOV-033', 'bd6d82f52500a40fa2d0d12984b02f069d3a4a64e25e4b37caddfd915bbf656f'),
         (45, 'D-P11-001', 'e7995ddb3539987fcf706db0858621298c2b4a846da78bb5e0dc295bb12c6a7b'),
+        (46, 'D-P11-002', 'dc2122c5ba0942eaf13264b74cb15118ab94152283f0617d1b70679efe22a82d'),
     ):
         encoded = json.dumps(
             records[index], ensure_ascii=False, sort_keys=True,
@@ -9166,6 +9179,33 @@ def _validate_rc1_input(evidence: str) -> None:
         and all(prior and gap for _, prior, gap in rows.values()),
         "RC1 comparison must retain evidence and gaps for all pending exits",
     )
+
+
+def _validate_rc1_package(evidence: str, record: dict, recipe: bytes) -> None:
+    """Bind the internal repair package independently of the original beta."""
+    heading = "D-P11-002 Internal RC1 package"
+    anchor = "phase-11-rc1-package-panel"
+    marker = f'<a id="{anchor}"></a>'
+    target = f"reference/current/PHASE_EVIDENCE.md#{anchor}"
+    panel = direct_section_content(evidence, heading)
+    _require(
+        record["id"] == "D-P11-002"
+        and record["evidence"] == record["panel_record"] == target
+        and evidence.count(marker) == 1
+        and f"## {heading}\n\n{marker}\n" in evidence
+        and _blockquote_paragraphs(panel) == [record["authority"]]
+        and hashlib.sha256(_semantic_markdown(panel).encode("utf-8")).hexdigest()
+        == "a7c1c8108feeaa715bfe33e7047132e30fc3d3db42bdeffa99eac9ea999ea36e",
+        "D-P11-002 internal package authority or panel drifted",
+    )
+    _require(
+        hashlib.sha256(recipe).hexdigest()
+        == "232cab8b4945ac397f73bd9fadbb503f7c51f1a284aa1adffd91de0b6dc33d0e",
+        "D-P11-002 package recipe drifted",
+    )
+    pin = json.loads(recipe)
+    for key in ("protected_source_commit", "fixture_commit", "manifest_sha256"):
+        _require(pin[key] in panel, f"D-P11-002 package identity missing: {key}")
 
 
 def _validate_phase9b_holding(evidence: str) -> None:
@@ -10203,7 +10243,7 @@ def _validate_decisions(plan: str) -> None:
         "D-P9-010 to D-P9-022, D-P9-030 to D-P9-033 and D-P9-036 to D-P9-041. "
         "It contains decisions D-GOV-024 to D-GOV-026 and D-GOV-028 to D-GOV-033. "
         "It contains decisions D-P10-001, D-P10-002, and D-P10-003. "
-        "It also contains decisions D-P10-004 to D-P10-012. It also contains D-P11-001."
+        "It also contains decisions D-P10-004 to D-P10-012. It also contains D-P11-001 and D-P11-002."
         in decision_flat,
         "Phase 7 closeout or current decision-register ownership is missing",
     )
@@ -10229,7 +10269,7 @@ def _validate_decisions(plan: str) -> None:
            "D-P10-005", "D-P10-006", "D-P10-007", "D-P10-008", "D-P10-009",
            "D-P10-010", "D-P10-011", "D-P10-012", "D-GOV-023",
            "D-GOV-024", "D-GOV-025", "D-GOV-026", "D-GOV-028", "D-GOV-029", "D-GOV-030",
-           "D-GOV-031", "D-GOV-032", "D-GOV-033", "D-P11-001"},
+           "D-GOV-031", "D-GOV-032", "D-GOV-033", "D-P11-001", "D-P11-002"},
         "project-plan decisions differ from the current and frozen registers",
     )
 
@@ -12119,6 +12159,11 @@ def main() -> None:
     _validate_dp9_013_policy(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_013_architecture(_read(ARCHITECTURE_PATH))
     _validate_current_decision_register(_load_json(CURRENT_DECISIONS_PATH))
+    _validate_rc1_package(
+        _read(CURRENT_EVIDENCE_PATH),
+        _load_json(CURRENT_DECISIONS_PATH)["decisions"][46],
+        (ROOT / "tools/development_addon/rc1_candidate.json").read_bytes(),
+    )
     _validate_dp9_019_combinations(
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][13],

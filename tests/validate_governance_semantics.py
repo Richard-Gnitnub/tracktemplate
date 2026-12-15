@@ -5339,6 +5339,52 @@ def validate_rc1_input_mutations() -> None:
         )
 
 
+def validate_rc1_package_mutations() -> None:
+    """Reject substitution of the beta or widening the internal decision."""
+    plan = read("reference/PROJECT_PLAN.md")
+    separator = "decisions below.\n\nThe [current decision register]"
+    joined = replace_once(plan, separator, separator.replace("\n\n", " "))
+    expect_rejected(
+        "rc1-package/missing-register-break",
+        lambda: progress._validate_plan_shape(joined),
+        "PROJECT_PLAN.md lost the decision register separation",
+    )
+    expect_rejected(
+        "rc1-package/extra-dashboard-line",
+        lambda: progress._validate_plan_shape(plan + "Extra dashboard content.\n"),
+        "PROJECT_PLAN.md exceeded its 190-line dashboard content budget",
+    )
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    records = register["decisions"]
+    record = next(item for item in records if item["id"] == "D-P11-002")
+    recipe = read("tools/development_addon/rc1_candidate.json").encode()
+    beta = read("tools/development_addon/beta_candidate.json").encode()
+    expect_rejected(
+        "rc1-package/missing-decision",
+        lambda: progress._validate_current_decision_register(
+            {**register, "decisions": [item for item in records if item is not record]},
+        ),
+        "current decision chain incomplete or widened",
+    )
+    expect_rejected(
+        "rc1-package/wider-authority",
+        lambda: progress._validate_rc1_package(
+            evidence, {**record, "authority": "Release RC1."}, recipe,
+        ),
+        "D-P11-002 internal package authority or panel drifted",
+    )
+    for key in ("protected_source_commit", "fixture_commit", "manifest_sha256"):
+        value = json.loads(recipe)[key].encode()
+        replacement = json.loads(beta)[key].encode()
+        changed = recipe.replace(value, replacement)
+        expect_rejected(
+            "rc1-package/beta-" + key,
+            lambda payload=changed: progress._validate_rc1_package(evidence, record, payload),
+            "D-P11-002 package recipe drifted",
+        )
+
+
 def validate_phase10_closeout_mutations() -> None:
     """Keep formal closeout separate from opening Phase 11."""
     archive = read("reference/history/phase-closeouts/PHASE10_CLOSEOUT.md")
@@ -10474,6 +10520,7 @@ def main() -> None:
     validate_phase10_closeout_mutations()
     validate_phase11_opening_mutations()
     validate_rc1_input_mutations()
+    validate_rc1_package_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()

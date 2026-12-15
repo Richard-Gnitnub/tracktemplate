@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "current_phase": 11,
-  "updated_on": "2026-12-14",
+  "updated_on": "2026-12-15",
   "decisions": [
     {
       "id": "D-P6-008",
@@ -508,6 +508,17 @@
       "evidence": "reference/current/PHASE_EVIDENCE.md#phase-11-opening-panel",
       "panel_required_under_current_policy": true,
       "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-11-opening-panel"
+    },
+    {
+      "id": "D-P11-002",
+      "decided_on": "2026-12-15",
+      "status": "Accepted",
+      "decision": "Richard gives approval for the change to the Addon for RC1 tests only. The status of the input is `internal-qualification-only`. After the merge of PR #414, use the copy with the correction to the Transition display mode. Keep the seven commands and the host profile for the Addon in D-P10-010.",
+      "authority": "lets do that",
+      "exclusions": "Keep the approved beta and B15. This decision gives no approval to start FreeCAD, change the version or publish RC1. It gives no approval for a migration or for production output. All seven Phase 11 exits stay Pending.",
+      "evidence": "reference/current/PHASE_EVIDENCE.md#phase-11-rc1-package-panel",
+      "panel_required_under_current_policy": true,
+      "panel_record": "reference/current/PHASE_EVIDENCE.md#phase-11-rc1-package-panel"
     }
 
   ]
