@@ -5,11 +5,9 @@ These planes describe the finite research source construction. The tests
 establish no physical rail fit or manufacturing acceptance tolerance.
 """
 
-from contextlib import contextmanager
 import copy
 from dataclasses import FrozenInstanceError, replace
 from fractions import Fraction
-from functools import lru_cache
 import hashlib
 from pathlib import Path
 import sys
@@ -35,6 +33,7 @@ from validate_phase9a_chair_model_scale import (  # noqa: E402
     REQUEST,
     assert_diagnostic,
     request_rejections,
+    reuse_request_jaw,
 )
 from validate_phase9a_chair_seat import (  # noqa: E402
     canonical_json,
@@ -479,28 +478,13 @@ def mismatch_cases(record, manifest):
         yield purpose + "=" + value, bad, related
 
 
-@contextmanager
-def _reuse_request_jaw(name):
-    """Reuse one frozen boundary only while testing the same package."""
-    construct = lru_cache(maxsize=1)(getattr(chair_research, name))
-
-    def build(parameters):
-        # The complete frozen parameter record contains exact Fractions.
-        jaw = construct(parameters)
-        assert jaw.parameters == parameters
-        return replace(jaw, parameters=parameters)
-
-    with patch.object(chair_research, name, build):
-        yield construct.cache_info
-
-
 def validate_jaw_reuse(result):
     """Check fresh bindings and an exact change below float precision."""
     assembly = result.model_research.full_size_research.geometry
     original = dict(assembly.components)["inner-jaw"]
     parameters = original.parameters
     construct = chair_research.construct_chair_inner_jaw
-    with _reuse_request_jaw("construct_chair_inner_jaw") as info:
+    with reuse_request_jaw("construct_chair_inner_jaw") as info:
         build = chair_research.construct_chair_inner_jaw
         first = build(parameters)
         equivalent = replace(parameters)
@@ -559,8 +543,8 @@ def validate_rejections(record, manifest, package, text, *, reuse_jaws=False):
     # caller and all signed mutations keep the original constructors.
     if reuse_jaws:
         with (
-            _reuse_request_jaw("construct_chair_inner_jaw") as inner,
-            _reuse_request_jaw("construct_chair_outer_jaw") as outer,
+            reuse_request_jaw("construct_chair_inner_jaw") as inner,
+            reuse_request_jaw("construct_chair_outer_jaw") as outer,
         ):
             count = _reject_invalid_requests(package, text)
             assert count >= 32

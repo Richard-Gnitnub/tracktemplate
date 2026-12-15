@@ -40,11 +40,10 @@ from validate_phase9a_chair_model_scale import (  # noqa: E402
     VOLUME_FACTOR,
     assert_diagnostic,
     request_rejections,
+    reuse_request_jaw,
+    validate_jaw_reuse,
 )
-from validate_phase9a_chair_rail_interface import (  # noqa: E402
-    _reuse_request_jaw,
-    load_package,
-)
+from validate_phase9a_chair_rail_interface import load_package  # noqa: E402
 from validate_phase9a_chair_seat import (  # noqa: E402
     canonical_json,
     resign_package,
@@ -316,40 +315,6 @@ def validate_model(model, full_size):
     assert model.request_signature == "sha256:" + expected
 
 
-def validate_jaw_reuse(assembly):
-    """Check both S1J jaw bindings and exact gauge-face displacement."""
-    components = dict(assembly.components)
-    for role, name in (
-        ("inner-jaw", "construct_chair_inner_jaw"),
-        ("outer-jaw", "construct_chair_outer_jaw"),
-    ):
-        original = components[role]
-        parameters = original.parameters
-        construct = getattr(chair_research, name)
-        with _reuse_request_jaw(name) as info:
-            build = getattr(chair_research, name)
-            first = build(parameters)
-            equivalent = replace(parameters)
-            second = build(equivalent)
-            assert first == second == original and first is not second
-            assert second.parameters is equivalent
-            assert info().misses == info().hits == 1
-
-            # Half the synthetic 6 mm head width sets the gauge face.
-            # A float key would lose this change.
-            delta = Fraction(1, 10 ** 17)
-            changed = replace(parameters, rail_head_width_mm=6 + 2 * delta)
-            variant = build(changed)
-            assert variant == construct(changed)
-            assert variant.vertices != original.vertices
-            assert dict(variant.landmarks)["gauge-face-at-seat"] == (
-                0, -3 - delta, 8,
-            )
-            assert build(parameters) == original
-            assert info().misses == 3
-        assert getattr(chair_research, name) is construct
-
-
 def main():
     record, manifest = synthetic_s1j_package_records()
     assert validate_document(manifest) == []
@@ -400,8 +365,8 @@ def main():
     # Only the request varies. Keep all signed package changes uncached.
     previous = rejections
     with (
-        _reuse_request_jaw("construct_chair_inner_jaw") as inner,
-        _reuse_request_jaw("construct_chair_outer_jaw") as outer,
+        reuse_request_jaw("construct_chair_inner_jaw") as inner,
+        reuse_request_jaw("construct_chair_outer_jaw") as outer,
         patch.object(
             chair_model_research, "project_chair_assembly_to_model",
             side_effect=AssertionError("invalid input reached model projection"),
