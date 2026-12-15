@@ -5,9 +5,11 @@ These planes describe the finite research source construction. The tests
 establish no physical rail fit or manufacturing acceptance tolerance.
 """
 
+from contextlib import contextmanager
 import copy
 from dataclasses import FrozenInstanceError, replace
 from fractions import Fraction
+from functools import lru_cache
 import hashlib
 from pathlib import Path
 import sys
@@ -477,7 +479,63 @@ def mismatch_cases(record, manifest):
         yield purpose + "=" + value, bad, related
 
 
-def validate_rejections(record, manifest, package, text):
+@contextmanager
+def _reuse_request_jaw(name):
+    """Reuse one frozen boundary only while testing the same package."""
+    construct = lru_cache(maxsize=1)(getattr(chair_research, name))
+
+    def build(parameters):
+        # The complete frozen parameter record contains exact Fractions.
+        jaw = construct(parameters)
+        assert jaw.parameters == parameters
+        return replace(jaw, parameters=parameters)
+
+    with patch.object(chair_research, name, build):
+        yield construct.cache_info
+
+
+def validate_jaw_reuse(result):
+    """Check fresh bindings and an exact change below float precision."""
+    assembly = result.model_research.full_size_research.geometry
+    original = dict(assembly.components)["inner-jaw"]
+    parameters = original.parameters
+    construct = chair_research.construct_chair_inner_jaw
+    with _reuse_request_jaw("construct_chair_inner_jaw") as info:
+        build = chair_research.construct_chair_inner_jaw
+        first = build(parameters)
+        equivalent = replace(parameters)
+        second = build(equivalent)
+        assert first == second == original and first is not second
+        assert second.parameters is equivalent
+        assert info().hits == info().misses == 1
+        changed = replace(
+            parameters,
+            rail_web_face_top_from_rail_bottom_mm=Fraction("18.000000000000001"),
+        )
+        variant = build(changed)
+        assert variant == construct(changed)
+        assert variant.vertices != original.vertices
+        assert build(parameters) == original
+        assert info().misses == 3
+    assert chair_research.construct_chair_inner_jaw is construct
+
+
+def _reject_invalid_requests(package, text):
+    rejected = set()
+    for name, request, code in request_rejections():
+        try:
+            chair_rail_research.prepare_chair_rail_research(
+                package, text, request,
+            )
+        except definitions.ChairDefinitionError as error:
+            assert_diagnostic(error, code)
+            rejected.add(name)
+        else:
+            raise AssertionError(name + ": invalid model request accepted")
+    return len(rejected)
+
+
+def validate_rejections(record, manifest, package, text, *, reuse_jaws=False):
     """Preserve inherited rejections and reject exact cross-input drift."""
     for name, bad, related in mismatch_cases(record, manifest):
         retained = copy.deepcopy((bad, related))
@@ -497,15 +555,19 @@ def validate_rejections(record, manifest, package, text):
         else:
             raise AssertionError(name + ": signed mismatch accepted")
         assert (bad, related) == retained
-    for name, request, code in request_rejections():
-        try:
-            chair_rail_research.prepare_chair_rail_research(
-                package, text, request,
-            )
-        except definitions.ChairDefinitionError as error:
-            assert_diagnostic(error, code)
-        else:
-            raise AssertionError(name + ": invalid model request accepted")
+    # Only the standalone request loop reuses boundaries. The FreeCAD
+    # caller and all signed mutations keep the original constructors.
+    if reuse_jaws:
+        with (
+            _reuse_request_jaw("construct_chair_inner_jaw") as inner,
+            _reuse_request_jaw("construct_chair_outer_jaw") as outer,
+        ):
+            count = _reject_invalid_requests(package, text)
+            assert count >= 32
+            for info in (inner(), outer()):
+                assert info.misses == 1 and info.hits == count - 1
+    else:
+        _reject_invalid_requests(package, text)
     corrupt = copy.deepcopy(record)
     corrupt["definition"]["description"] += " Unsigned corruption."
     unsupported = copy.deepcopy(record)
@@ -605,7 +667,7 @@ def validate_rail_interface():
     assert definitions.chair_definition_package_status(
         package, text,
     )["production_geometry_authorized"] is False
-    validate_rejections(record, manifest, package, text)
+    validate_rejections(record, manifest, package, text, reuse_jaws=True)
     validate_exact_residuals(previous.full_size_research)
     for ratio, expected_foot in (("1", 7), ("4", Fraction(37, 4))):
         other_record, other_manifest = synthetic_rail_package_records(ratio)
@@ -621,6 +683,7 @@ def validate_rail_interface():
             result.model_research.request_signature
         )
     assert (record, manifest) == retained
+    validate_jaw_reuse(result)
 
 
 def main():

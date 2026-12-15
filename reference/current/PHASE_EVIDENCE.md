@@ -600,6 +600,23 @@ All six tests gave the same PASS result for `117 legacy cases`. We measured only
 | `2040430` | 39.78 (38.45 to 40.03) | 36.62 (35.85 to 37.09) | 239124 |
 | With the change | 9.39 (7.63 to 9.86) | 8.43 (7.53 to 9.15) | 243548 |
 
+## Test of `validate_phase9a_chair_rail_interface.py`
+
+In the [standalone test](../../tests/validate_phase9a_chair_rail_interface.py), `request_rejections` supplied 32 different inputs for the same package.
+For each input, `prepare_chair_rail_research` checked the assembly and rejected the input.
+
+For these 32 inputs, the validator used `construct_chair_inner_jaw` and `construct_chair_outer_jaw` one time each.
+In the previous version, the validator used each function 32 times.
+The validator uses the result of each function again only if all input values for that function stay the same.
+
+We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests gave the same PASS result. We measured only this validator.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB |
+| --- | ---: | ---: | ---: |
+| `42556f0` | 30.95 (30.63 to 30.98) | 30.95 (30.62 to 30.97) | 41680 |
+| With the change | 18.15 (17.56 to 18.22) | 18.15 (17.56 to 18.22) | 42232 |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
