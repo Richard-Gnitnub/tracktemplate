@@ -436,7 +436,7 @@ class TrackTemplateDevelopmentWorkbench(FreeCADGui.Workbench):
     """Expose the installed modular package through the Workbench."""
 
     MenuText = "TrackTemplate (Development)"
-    ToolTip = "Use the TrackTemplate development tools."
+    ToolTip = "Create and edit model railway track templates."
     qualification = None
     _menu_appended = False
     _menu_ready = False

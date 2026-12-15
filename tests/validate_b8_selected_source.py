@@ -159,8 +159,9 @@ class B8SelectedSourceTests(unittest.TestCase):
         self.assertEqual(read_selected_b8_intent(f.document, f.record), f.intent)
         setattr(f.record, REA_INTENT_JSON_PROPERTY,
                 rea_trackwork_intent_to_json(replace(f.intent, handing="Right-hand")))
-        with self.assertRaisesRegex(ValueError, "left-hand"):
+        with self.assertRaisesRegex(ValueError, "left-hand") as caught:
             read_selected_b8_intent(f.document, f.record)
+        self.assertIn("toe at 1500 mm", str(caught.exception))
 
     def test_create_menu_checks_live_host_without_shape(self):
         f = self.f

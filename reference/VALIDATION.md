@@ -777,7 +777,7 @@ This command also examines the GUI host boundary:
 ```bash
 tools/freecad_bridge/run-isolated \
   tools/freecad_bridge/freecad-cli execute-code \
-  'assert __import__("FreeCAD").GuiUp; import runpy; runpy.run_path("tests/freecad_validate_phase4_plain_line_transition_migration.py", run_name="__main__")'
+  'from tools.freecad_bridge.transition_migration import run_gui_migration; run_gui_migration("tests/freecad_validate_phase4_plain_line_transition_migration.py")'
 ```
 
 Use `runpy.run_path` instead of `execute-code --file` for this validator. The

@@ -459,16 +459,24 @@ class EditorTests(unittest.TestCase):
         panel = self.panel()
         panel.records_combo.setCurrentIndex(0)
         panel.edit_button.clicked.emit(False)
+        intent = self.controller.editing_intent
+        self.assertEqual(
+            panel.identity_label.text(),
+            f"{intent.entity_id} | {intent.template_set_id}",
+        )
+        self.assertEqual(panel.status_label.text(), "Editing trackwork.")
         self.assertEqual(float(panel.ratio_edit.text()),
                          original["crossing_ratio"])
         self.assertEqual(float(panel.chainage_edit.text()),
                          original["reference_chainage_mm"])
         panel.apply_button.clicked.emit(False)
         self.assertIsNone(panel.last_error)
+        self.assertEqual(panel.status_label.text(), "Changes applied.")
         self.assertEqual(getattr(obj, REA_INTENT_JSON_PROPERTY), canonical)
         self.assertEqual(self.doc.commits, 1)
         panel.ratio_edit.setText("9.25")
         panel.cancel_button.clicked.emit(False)
+        self.assertEqual(panel.identity_label.text(), "New REA B/C record")
         self.assertEqual(getattr(obj, REA_INTENT_JSON_PROPERTY), canonical)
         self.assertEqual(self.doc.commits, 1)
 
@@ -517,9 +525,17 @@ class EditorTests(unittest.TestCase):
                 addTab=lambda page, name: tabs.append((page, name)),
             ),
         )
+        widgets = qt_widgets()
+        widgets.QLabel = Mock(side_effect=Text)
         first = editor.attach_rea_trackwork_panel(
-            dialog, self.controller, qt_widgets(), minimum_radius_mm=600.0,
+            dialog, self.controller, widgets, minimum_radius_mm=600.0,
         )
+        widgets.QLabel.assert_any_call(
+            "Source limits apply. Production is unavailable. "
+            "Use Rebuild display after reopening or changing a host."
+        )
+        self.assertEqual(first.identity_label.text(), "New REA B/C record")
+        self.assertEqual(first.status_label.text(), "")
         second = editor.attach_rea_trackwork_panel(
             dialog, self.controller, qt_widgets(), minimum_radius_mm=600.0,
         )

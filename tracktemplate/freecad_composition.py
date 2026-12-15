@@ -317,7 +317,7 @@ def build_selected_b8_turnout(document, *, command_enabled):
     obj = _selected_b8_object(document)
     source = snapshot_b8_source(document, obj)
     folder = QFileDialog.getExistingDirectory(
-        gui.getMainWindow(), "Select the reviewed B8 inputs folder", "",
+        gui.getMainWindow(), "Select the B8 inputs folder", "",
     )
     if not folder:
         return None
@@ -375,14 +375,13 @@ def activate_transition_editing(
         document = app.ActiveDocument
     if document is None:
         raise RuntimeError(
-            "Open a document with canonical Entry/Exit transitions before "
-            "activating transition editing."
+            "Open a document with an Entry or Exit transition."
         )
 
     records = read_transition_objects(document)
     if not records:
         raise RuntimeError(
-            "The active document contains no canonical transitions to attach."
+            "The active document has no Entry or Exit transitions."
         )
     unsupported = tuple(
         state.intent.transition_id
@@ -391,7 +390,7 @@ def activate_transition_editing(
     )
     if unsupported:
         raise RuntimeError(
-            "The bounded B16 lifecycle supports Entry/Exit transitions only: "
+            "Only Entry and Exit transitions can be edited. Unsupported: "
             + ", ".join(unsupported)
         )
 
@@ -619,8 +618,8 @@ def launch_workflow_with_rea_editor(session, qualification):
                 "Turnouts and Crossovers (C10 / REA B/C)..."
             )
             dialog.turnout_manager_button.setToolTip(
-                "Open the existing C10 tools or the source REA B/C "
-                "research editor. Production qualification remains pending."
+                "Open the C10 tools or the REA B/C editor. "
+                "REA B/C is not approved for production."
             )
         elif type(dialog) is manager_class:
             if getattr(dialog, "_tracktemplate_rea_panel", None) is None:
@@ -652,10 +651,10 @@ def launch_workflow_with_rea_editor(session, qualification):
                     dialog, controller, module.QtWidgets,
                     minimum_radius_mm=module.CROSSOVER_DEFAULT_MINIMUM_RADIUS,
                     choose_b8_heel_model=lambda: choose_preview_model(
-                        "Select the reviewed B8 model",
+                        "Select the B8 model",
                     ),
                     choose_b8_heel_closure_model=lambda: choose_preview_model(
-                        "Select the reviewed L1 chair model",
+                        "Select the L1 chair model",
                     ),
                     choose_b8_closure_folder=(
                         lambda: module.QtWidgets.QFileDialog.getExistingDirectory(
@@ -663,12 +662,12 @@ def launch_workflow_with_rea_editor(session, qualification):
                         )
                     ),
                     choose_c925_s1_model=lambda: choose_preview_model(
-                        "Select the reviewed S1 chair model",
+                        "Select the S1 chair model",
                     ),
                     choose_b8_reference_inputs=(
                         lambda: (
                             module.QtWidgets.QFileDialog.getExistingDirectory(
-                                dialog, "Select the reviewed B8 inputs folder", "",
+                                dialog, "Select the B8 inputs folder", "",
                             )
                         )
                     ),
