@@ -385,54 +385,91 @@ It gives no approval for physical fit, production output or a migration.
 
 ## RC1 output tests for Exits 11-3 and 11-4
 
-On 2026-12-15, three local tests of `Core Generate SET-001` gave PASS results after independent review.
-The tests used the installed [D-P11-002 Addon](#phase-11-rc1-package-panel) in FreeCAD `1.1.4 R45039`.
-Each test used a copy of the same input file.
-Each test simulated the selection of the output directory and supplied the path automatically.
+On 2026-12-15, all nine settings in the table had a PASS result after independent review.
+The results apply to `Core Generate SET-001` and `Selected Export XO-001`. Both exits stay Pending.
+
+The local tests used the installed [D-P11-002 Addon](#phase-11-rc1-package-panel) in FreeCAD `1.1.4 R45039`.
+Each test used a copy of the input for that command and one type of output.
+The tests supplied the directory path automatically. They did not test manual selection of the directory.
 The limits for each test were 4 GiB and five minutes.
 
-| Output type | CSV | Total files | SHA-256 of the independent review receipt |
-| --- | --- | --- | --- |
-| STEP | On | 4 | `bb8c57a40db1578803ce2df7f58d1a71a8714a22df08b38a562f08333e7dea9a` |
-| STEP | Off | 3 | `ebe5bb51c88fa2d5b347808048c1bee09046e89a495914c488551dc93975f92b` |
-| STL | Off | 2 | `59f68bfeef25e16f8983f85479a8b9a820a8ebf71a137f7ae8a37bd5aca4d5bf` |
+| Command input | File type | CSV | Total files | SHA-256 of the independent review record |
+| --- | --- | --- | --- | --- |
+| SET-001 | STEP | On | 4 | `bb8c57a40db1578803ce2df7f58d1a71a8714a22df08b38a562f08333e7dea9a` |
+| SET-001 | STEP | Off | 3 | `ebe5bb51c88fa2d5b347808048c1bee09046e89a495914c488551dc93975f92b` |
+| SET-001 | STL | Off | 2 | `59f68bfeef25e16f8983f85479a8b9a820a8ebf71a137f7ae8a37bd5aca4d5bf` |
+| SET-001 | DXF | Off | 6 | `e00b433ab9ea797e8e648f162f0af1df032b2f2bdfebcf5ccac2f11d54ff412a` |
+| SET-001 | SVG | Off | 6 | `a933ca9a2dd1c9f5e177d6521c233ee0ff893e6843c4259170ae3629c56c9d94` |
+| XO-001 | SVG | On | 2 | `816b02c17050a686ea1e2a83878fb70dbfea9e0e93c26d3a4d16420b79b4bbf0` |
+| XO-001 | DXF | Off | 1 | `f0a28fc24216412140e77814451941a90d81499816ee714f242b9a8be36689a7` |
+| XO-001 | STL | Off | 1 | `90b65fd3a601d1813e50f758d69c0d40d79b9c260547f169d9023da67d6ad718` |
+| XO-001 | STEP | Off | 1 | `d167e2f34f262802cbae164f647ecb05b37eceac89d4f4f093a5a5f72339d935` |
 
-FreeCAD read the two STEP files again in each STEP test.
-For each file, the value of `solids` was 2. The check `shape.isValid()` gave `True` for each file.
-Only the dates and times in `FILE_NAME` were different from those in the [Phase 10 files](#installed-set-001-step-export).
-The CSV file showed `Success` for the two STEP files.
-It showed `Skipped` for the `CuttingProfile` item and the two centrelines.
-
-For the STL file, the value of `facets` was 8,392. All 419,684 bytes were the same as in the [Phase 10 STL file](#installed-set-001-stl-export).
-
-In the two tests with CSV off, the command did not prepare CSV entries or write a CSV file.
-
+The nine PASS results included 19 geometry files, five SET-001 manifests and two CSV files.
 In each test, the command made all the files available in one directory operation.
-The total number of files for each test includes `Core_Dependency_Manifest.json`.
-The checks of the ten items in `dependencies`, the file hashes and cleanup gave PASS results.
-The source and the previous output did not change.
-The usual FreeCAD files `user.cfg` and `system.cfg` did not change.
+The checks of the file hashes and cleanup gave PASS results.
+The source, the previous output and the usual FreeCAD files `user.cfg` and `system.cfg` did not change.
+
 The USB copy includes the results, the GTK and Qt diagnostics and the independent reviews.
+The file `results.json` for the nine settings has SHA-256
+`e3b5fc79b859885314f347a29bb75576c32b7df6d50132315f7a964e7f503537`.
 
-Evidence of correct output from FreeCAD is necessary for six more [RC1 tests](#rc1-defects-and-workflow-coverage-for-exits-11-1-to-11-3).
-Each test uses one type of output.
+**Core Generate SET-001.** The checks of the ten items in `dependencies` gave PASS results for each `Core_Dependency_Manifest.json`.
+With CSV off, the command did not prepare CSV entries or write a CSV file.
 
-| Command | CSV off | CSV on |
-| --- | --- | --- |
-| Core Generate SET-001 | DXF and SVG | None |
-| Selected Export XO-001 | DXF, STL and STEP | SVG |
+- FreeCAD read both STEP files again in each STEP test. Each file had two solids. The check `shape.isValid()` gave `True` for each file.
+  Only the dates and times in `FILE_NAME` were different from those in the [Phase 10 files](#installed-set-001-step-export).
+  The CSV file showed `Success` for both STEP files. It showed `Skipped` for the `CuttingProfile` item and the two centrelines.
+- The STL file had 8,392 facets. All 419,684 bytes were the same as in the [Phase 10 STL file](#installed-set-001-stl-export).
+- Only the temporary object identifiers were different in the [five DXF files](#set-001-dxf-export-in-the-workbench) and the [five SVG files](#installed-set-001-svg-export).
 
-For these six tests, 22 checks without FreeCAD gave PASS results after independent review.
-Six checks simulated errors in the functions that write the output files.
-Two checks used changes to the SET-001 input. Four checks used simulated errors during the XO-001 source check.
-In six checks, the test made the output directory before the command used `renameat2`.
-In four checks, the test removed the XO-001 selection.
+**Selected Export XO-001.** Each test used the document tree to select the cutting profile.
+The tests checked the warning about chairs and the confirmation dialog. The default was **Cancel**.
 
-In each check, the command made no new files available.
-It kept the previous output and removed the temporary files.
-These checks do not show that the command can put a FreeCAD `App.Document` in its previous condition after an error.
-The independent review receipt has SHA-256
-`a031d34acb4a84e0a1f1817c4f29572c0ce26b46ad6d7bccba844fa6ef4e0f19`.
+- The [SVG file](#installed-xo-001-svg-and-step-exports) had five closed paths at a scale of 1:1.
+  The two CSV entries agreed with the reference after separate checks of the time and the destination.
+  The log had five `hasher mismatch` messages. The cause is unknown.
+- The 2,331 `LINE` items in the [DXF file](#installed-xo-001-dxf-export) had the same geometry and sequence as the reference items.
+- The [STL file](#installed-xo-001-stl-export) had 9,320 facets. All 466,084 bytes were the same as in the reference file.
+- FreeCAD read the [STEP file](#installed-xo-001-svg-and-step-exports) again. It had three solids.
+  Only the date and time in `FILE_NAME` were different from the reference.
+
+**First XO-001 STEP test.** The export and cleanup checks gave PASS results.
+The test software then detected an active FreeCAD session. It gave a FAIL result but did not identify the process.
+The independent review identified a `fixture-or-harness-defect` in the diagnostic record.
+The first review result stays `BLOCKED` (SHA-256 prefix `ca734d849dfa`).
+
+With Richard's approval, one more test permitted a separate `FreeCADCmd` process.
+This process operated at the same time as the Workbench. No process from the test stayed active.
+The table gives the result of this second test. It does not identify the cause of the first failure.
+
+**Checks without FreeCAD.** All 32 checks gave PASS results.
+In each check, the command made no new files available. It kept the previous output and removed the temporary files.
+
+- Ten checks for SET-001 STEP and STL included file errors, changes to the input and an existing output directory.
+  The independent reviews for STEP with CSV on, STEP with CSV off and STL have SHA-256 prefixes
+  `02960a08bd9f`, `c0f6508ab266` and `16b201ea67b5`, respectively.
+- For the other six settings, six checks simulated errors in the functions that write the output files.
+  Two checks used changes to the SET-001 input. Four checks simulated errors during the XO-001 source check.
+  In six checks, the test made the output directory before the command used `renameat2`.
+  In four checks, the test removed the XO-001 selection. The independent review has SHA-256
+  `a031d34acb4a84e0a1f1817c4f29572c0ce26b46ad6d7bccba844fa6ef4e0f19`.
+
+**Exit assessment.** [D-P11-003](#phase-11-exit-5-acceptance-panel) requires the applicable checks of rollback, cleanup and product performance before acceptance of either exit.
+
+- **11-3.** All seven commands have GUI test results.
+  The [Transition and B8 tests](#rc1-transition-and-straight-b8-checks) used different manifests from RC1.
+  All 158 files in the corrected Transition copy agreed with RC1. For B8, only `transition_coin_viewprovider.py` was different.
+
+  The [migration test](#rc1-defects-and-workflow-coverage-for-exits-11-1-to-11-3) applies only to copies of one family of documents.
+  The evidence does not show if RC1 supports this upgrade on the specified host.
+
+- **11-4.** The 32 checks do not show that FreeCAD restores the previous document state after an error.
+  The [RC1 assessment](#phase-11-rc1-qualification-input) still needs a comparison of this version with the applicable automated, headless, GUI, persistence and cache test results.
+
+  The time for an export test does not give the time for Edit or for Edit through Export.
+  The medians and ranges for repeated cold and warm tests are still necessary.
+  The [Track 2 limits](#phase-9b-exit-6-acceptance-panel) apply only to the cold tests.
 
 # Phase 10 Opening Record
 
