@@ -116,6 +116,76 @@ The [Phase 11 plan](https://github.com/Richard-Gnitnub/tracktemplate/blob/d5a3db
 gives the full requirements. This check used no new assembly of the Addon or FreeCAD test.
 The check gives no authority for execution, output clearance, publication or release.
 
+## RC1 defects and workflow coverage for Exits 11-1 to 11-3
+
+The offline check on 2026-12-15 used the [input for RC1](#phase-11-rc1-qualification-input)
+and protected `main` at `b5a9003d55c8523349ffea98e033348f0d21df1a`.
+The [seven commands](#phase-10-exit-1-acceptance-panel) have previous test results.
+Of the previous FreeCAD tests, only the [manual first start](#phase-10-private-addon-first-start) used this Addon.
+FreeCAD showed the menu and opened a 360 mm Exit. The test did not use the commands.
+
+**11-1 and 11-2.** The check found no evidence of a known open error of the types in
+[11-1](#phase-11-exit-conditions). It found no open blocker or critical error in these workflows.
+The check included the results and 20 of the 21 open GitHub issues. It did not include issue #408.
+The [24 risks](risks.json) keep their status.
+
+The check found no “accepted lesser issue” in these workflows.
+The effect of the diagnostics in the table is unknown.
+Before the owner accepts a “lesser issue”, record its effect and a workaround that the tests show is correct.
+
+| Finding | Effect and disposition |
+| --- | --- |
+| [Edit Transition](#reviewed-edit-transition-and-coin-result) | The [operator guide](../OPERATOR_GUIDE.md#transitions) does not tell the user to select the preview. The [test](../../tests/freecad_gui_validate_development_transition_editor.py) opened Edit, selected a preview element with the API and opened Edit again. In the offline [selection check](../../tracktemplate/freecad_composition.py) for Entry and Exit, Apply was available for one simulated preview element with the correct identity. Apply was not available for the full object or two elements. After FreeCAD opened the file again, the Coin method `setDisplayMode` rejected two requests with empty strings. The effect on the preview is unknown. |
+| [Exports](#exit-10-4-offline-validation-matrix) | The XO-001 SVG test gave five `hasher mismatch` messages. The checks of the paths and the CSV file gave PASS results. The bytes in the SET-001 SVG, STL and STEP files were different from those in the previous output. The checks of the page, mesh and bounds are not sufficient to show that the output is equivalent. Compare the geometry. |
+| Previous FAIL results | Keep the [closed finding about the Edit menu](#edit-transition-and-coin-findings) and the record of the difference in the host profile. Keep the six FAIL results before export. The corrected SET-001 STL, XO-001 SVG and XO-001 STL tests gave PASS results. The [FAIL result for LMS STEP](#lms-chair-record-and-templot-development-panel) does not apply to these workflows. |
+| Issues | #213 and #215 are about resources and the previous human interface. #187 and #216 are about physical fit and the selection of chairs. #220, #230 and #266 are about tests. The other 13 issues are about proposals, research or documentation. None of the 20 issues shows an error in this Addon. |
+
+**11-3.** The [238 standalone checks](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49481373482)
+gave PASS results on the same Git tree. The [14 workflow families](../contracts/phase1-workflow-coverage.json)
+include station, spacing, host, timber, crossover and chair tests.
+Keep the [previous evidence and limits](../CAPABILITY_MATRIX.md#matrix) for these workflows.
+Use the checks in the table for RC1 qualification.
+It is not necessary to examine the closed finding about the Edit menu again.
+It is not necessary to do the tests again with the versions that gave FAIL results.
+
+| Workflow | Tests to do again on RC1 | Missing evidence |
+| --- | --- | --- |
+| [Create and Edit Transition](#create-transition-in-the-workbench) | Use Create Transition to make a 420 mm Exit. Do a check of Undo and Redo. Use Edit Transition to change the length to 360 mm. Use Save As. Open the file again. Do a check of the identity and length. | Include Entry. Use the mouse to select the preview element. Start Edit Transition again to read the selection. Before and after you open the file again, examine the identity, Apply and the geometry that FreeCAD shows. |
+| [Validate Transition](#validate-transition-in-the-workbench) | In the same test, make sure that Validate Transition is available only when you select the transition. Include checks before selection and after you remove the selection. | Use the corrected menu to start Validate Transition. Do a check of the centreline, the active document and the cleanup. The previous test gave 359.997 mm for the file with SHA-256 prefix `0cd0280b5ed3`. The first start used the file with prefix `55c166fd3b33`. |
+| [Create B8](#create-b8-turnout-in-the-workbench) and [Build B8](#build-b8-reference-turnout-in-the-workbench) | Use the same straight Normal B8 and the two specified inputs. Do a check of application cancellation. Make sure that the source data do not change. | The previous Create test cancelled the directory selection. Complete Build from the new record. After Save, open the file again. Make sure that the file contains 98 chairs, 16 rail parts and 32 timbers. |
+| [Core Generate SET-001](#set-001-dxf-export-in-the-workbench) | With CSV off, do a check of five DXF files, five SVG files, one STL file and two STEP files. | In each [manifest](../../tracktemplate/adapters/freecad/set001_export.py), examine the hashes for the installed files, the export software and the output files. The [STEP test with CSV on](../../tests/validate_set001_export_route.py) used standalone Python. Use the installed Addon to do the STEP test with CSV on. |
+| [Selected Export XO-001](#installed-xo-001-svg-and-step-exports) | In the document tree, select XO-001 Integrated Cutting Profile. Examine the warning and the confirmation. Use SVG with CSV on. Use DXF, STL and STEP with CSV off. | Compare the five closed SVG paths at 1:1, the CSV entries, the DXF lines and the linked solid. Examine the diagnostics. The [Docker test](../../tools/stage_xo001_svg_workbench.py) uses a different Addon manifest. |
+
+Use [one format at a time](#phase-9b-exit-1-acceptance-panel) with the same document state.
+For each format in 11-4, do the exact output checks. Do the tests for errors in each format.
+Include changes to the source, errors in the export software and [publication without replacement](#phase-9b-exit-5-acceptance-panel).
+After an error, make sure that the software restores the previous state.
+Do a check of cleanup for each format.
+
+The [Phase 4 fixture](../history/phase-closeouts/PHASE4_CLOSEOUT.md#phase-4-closeout-panel)
+applies only to `plain-line-spacing-matched-transition-intent` on copies.
+The [migration test](../../tests/freecad_validate_phase4_plain_line_transition_migration.py)
+uses the checkout and its host contract. Before you claim that the upgrade is available,
+make sure that the family and host profile have approval.
+Do the [detection, assessment and migration checks](../VALIDATION.md) again with B14,
+synthetic B15 and mixed inputs. Do the migration test in headless FreeCAD and in the GUI.
+
+Make sure that the source stays the same.
+Make sure that the migration uses one transaction.
+Do a check of the identity, Undo and Redo.
+After Save, open the file again to examine the data.
+Make sure that the software rejects a duplicate identity.
+After the simulated B14 write error, make sure that the software restores the previous state.
+
+An Addon update gives no evidence of document migration.
+
+Keep the legacy chair bodies as a reference when you compare the results.
+The [Phase 9A results](../history/phase-closeouts/PHASE9A_CLOSEOUT.md#phase-9a-closeout-panel)
+for the chair definitions and the assisted S1 pilot have `reference-only` status.
+The clean installation check with the external package and S1 stays with 11-5.
+
+Exits 11-1 to 11-3 stay Pending. This check did not start FreeCAD or change project authority.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
