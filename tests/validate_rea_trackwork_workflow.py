@@ -3,6 +3,7 @@
 
 from dataclasses import replace
 from decimal import Decimal, localcontext
+from functools import lru_cache
 import ast
 import hashlib
 import importlib
@@ -10,6 +11,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 import types
 import unittest
 from unittest.mock import patch
@@ -19,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from validate_phase9b_rea_bc_consumers import host, railway_module
+import validate_phase9b_rea_bc_consumers as consumers
+from validate_phase9b_rea_bc_consumers import host
 from validate_rea_trackwork_document import FakeDocument, FakeView
 from tracktemplate.adapters.freecad.rea_turnout_state import (
     FreeCADReaTrackworkStore,
@@ -51,12 +54,20 @@ def scene_factory(entity_id, lines):
 
 def complete_railway_module():
     """Add unchanged connector helpers to the existing bounded fixture."""
-    module = railway_module()
-    contract = json.loads((ROOT / (
-        "reference/contracts/phase1-transition-pilot.json"
-    )).read_text())
-    path = ROOT / contract["source_state"]["b15"]["path"]
-    tree = ast.parse(path.read_text())
+    path, source = consumers.checked_b15_source()
+    railway, connector = _workflow_code(path, source)
+    module = consumers.build_railway_module(railway)
+    exec(connector, module.__dict__)
+    return module
+
+
+@lru_cache(maxsize=1)
+def _workflow_code(path, source):
+    """Compile both helper sets from the same checked B15 bytes."""
+    tree = ast.parse(source.decode("utf-8"))
+    railway = consumers.compile_railway(path, tree)
+    # Resolve dependencies against the actual host bindings on a miss.
+    module = consumers.build_railway_module(railway)
     functions = {node.name: node for node in tree.body
                  if isinstance(node, ast.FunctionDef)}
     selected = set()
@@ -68,11 +79,65 @@ def complete_railway_module():
         selected.add(name)
         pending.extend(node.id for node in ast.walk(functions[name])
                        if isinstance(node, ast.Name))
-    exec(compile(ast.Module(body=[node for node in tree.body
-                                  if isinstance(node, ast.FunctionDef)
-                                  and node.name in selected], type_ignores=[]),
-                 str(path), "exec"), module.__dict__)
-    return module
+    connector = compile(ast.Module(
+        body=[node for node in tree.body if isinstance(node, ast.FunctionDef)
+              and node.name in selected], type_ignores=[],
+    ), str(path), "exec")
+    return railway, connector
+
+
+def validate_fixture_reuse():
+    """Check the two binding scopes and reject stale fixture code."""
+    source = (
+        b"raise AssertionError('Unselected statement executed')\n"
+        b"TRACKS = [[1]]\n"
+        b"class _CrossoverCandidateFailure(Exception): pass\n"
+        b"def turnout_mapping_metrics(): return TRACKS[0][0]\n"
+        b"def _crossover_offset_polyline(): return turnout_mapping_metrics()\n"
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        contract = root / "reference/contracts/phase1-transition-pilot.json"
+        contract.parent.mkdir(parents=True)
+
+        def install(data, name="sample.FCMacro"):
+            (root / name).write_bytes(data)
+            identity = {"path": name,
+                        "sha256": hashlib.sha256(data).hexdigest()}
+            contract.write_text(json.dumps({
+                "source_state": {"b15": identity},
+            }))
+
+        with patch.object(consumers, "ROOT", root):
+            install(source)
+            first = complete_railway_module()
+            first.TRACKS[0][0] = 9
+            second = complete_railway_module()
+            base = second.turnout_mapping_metrics
+            connector = second._crossover_offset_polyline
+            assert base.__code__ is first.turnout_mapping_metrics.__code__
+            original = first._crossover_offset_polyline
+            assert connector.__code__ is original.__code__
+            assert base.__globals__ is not second.__dict__
+            assert connector.__globals__ is second.__dict__
+            failure = first._CrossoverCandidateFailure
+            assert failure is not second._CrossoverCandidateFailure
+            assert original() == 9
+            assert connector() == 1
+
+            changed = source.replace(b"[[1]]", b"[[2]]")
+            (root / "sample.FCMacro").write_bytes(changed)
+            with unittest.TestCase().assertRaises(AssertionError):
+                complete_railway_module()
+            install(changed)
+            assert complete_railway_module()._crossover_offset_polyline() == 2
+            install(source)
+            assert complete_railway_module()._crossover_offset_polyline() == 1
+            install(source, "other.FCMacro")
+            other = complete_railway_module()
+            assert other.turnout_mapping_metrics.__code__.co_filename == str(
+                root / "other.FCMacro"
+            )
 
 
 class WorkflowTests(unittest.TestCase):
@@ -911,6 +976,7 @@ class WorkflowTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    validate_fixture_reuse()
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.defaultTestLoader.loadTestsFromTestCase(WorkflowTests),
     )
