@@ -1,6 +1,7 @@
 """Prove complete straight-route arithmetic and inherited host compatibility."""
 
 import ast
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -30,19 +31,29 @@ def snapshot(value):
     return [type(value).__name__, value]
 
 
-def load(path, vector_type=legacy.Point):
-    namespace, definitions = legacy._load_straight_namespace(path)
-    tree = ast.parse(path.read_text())
+@lru_cache(maxsize=2)
+def _straight_code(path, source, function_names, constant_names):
+    """Keep the B14 and B15 programs separate from per-case state."""
+    tree = ast.parse(source.decode("utf-8"), filename=str(path))
+    program = legacy._compile_straight(
+        path, tree, function_names, constant_names,
+    )
     node = next(
         node
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
         and node.name == "new_straight_manager_id"
     )
-    exec(
-        compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"),
-        namespace,
+    manager = ast.Module(body=[node], type_ignores=[])
+    return program, compile(manager, str(path), "exec")
+
+
+def load(path, vector_type=legacy.Point):
+    program, manager = _straight_code(
+        path, path.read_bytes(), legacy.FUNCTION_NAMES, legacy.CONSTANT_NAMES,
     )
+    namespace, definitions = legacy._build_straight_namespace(program)
+    exec(manager, namespace)
     events = {"uuid": [], "vectors": [], "clones": []}
 
     def uuid4():
@@ -67,6 +78,60 @@ def load(path, vector_type=legacy.Point):
 
     namespace["clone_straight_config"] = clone
     return namespace, definitions, events
+
+
+def validate_code_reuse():
+    """Reuse the program while keeping each route and its evidence separate."""
+    source = (
+        b"raise AssertionError('Unselected statement executed')\n"
+        b"TRACKS = [[1]]\n"
+        b"EXTRA = 3\n"
+        b"def extra(): return 4\n"
+        b"def new_straight_manager_id(): return uuid.uuid4().hex\n"
+        b"def clone_straight_config(config, index=0): return list(config)\n"
+        b"def route(): return TRACKS[0][0]\n"
+    )
+    names = ("new_straight_manager_id", "clone_straight_config", "route")
+    with (
+        tempfile.TemporaryDirectory() as directory,
+        mock.patch.object(legacy, "FUNCTION_NAMES", names),
+        mock.patch.object(legacy, "CONSTANT_NAMES", ("TRACKS",)),
+    ):
+        path = Path(directory) / "straight.FCMacro"
+        path.write_bytes(source)
+        first, definitions, events = load(path)
+        first["TRACKS"][0][0] = 9
+        first["clone_straight_config"]([1])
+        first["vector_xy"](1, 2)
+        assert first["new_straight_manager_id"]() == "generated-001"
+        definitions["functions"].clear()
+        definitions["constants"].clear()
+
+        class OtherPoint(legacy.Point):
+            pass
+
+        second, fresh, logs = load(path, OtherPoint)
+        assert first["route"].__code__ is second["route"].__code__
+        assert first["route"]() == 9 and second["route"]() == 1
+        assert second["route"].__globals__ is second
+        assert set(fresh["functions"]) == set(names)
+        assert set(fresh["constants"]) == {"TRACKS"}
+        assert all(events[key] and not logs[key] for key in events)
+        assert type(second["vector_xy"](1, 2)) is OtherPoint
+        assert second["new_straight_manager_id"]() == "generated-001"
+        assert "extra" not in second and "EXTRA" not in second
+
+        path.write_bytes(source.replace(b"[[1]]", b"[[2]]"))
+        assert load(path)[0]["route"]() == 2
+        path.write_bytes(source)
+        assert load(path)[0]["route"]() == 1
+        other = path.with_name("other.FCMacro")
+        other.write_bytes(source)
+        assert load(other)[0]["route"].__code__.co_filename == str(other)
+        with mock.patch.object(legacy, "FUNCTION_NAMES", (*names, "extra")):
+            assert load(other)[0]["extra"]() == 4
+        with mock.patch.object(legacy, "CONSTANT_NAMES", ("TRACKS", "EXTRA")):
+            assert load(other)[0]["EXTRA"] == 3
 
 
 def cases(namespace):
@@ -904,6 +969,7 @@ def validate_binding():
 
 
 def validate():
+    validate_code_reuse()
     count = validate_calculations()
     validate_guards_and_failures()
     validate_contract()
