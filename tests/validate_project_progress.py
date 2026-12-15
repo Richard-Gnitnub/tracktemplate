@@ -9136,6 +9136,38 @@ def _validate_phase11_opening(evidence: str, record: dict) -> None:
     )
 
 
+def _validate_rc1_input(evidence: str) -> None:
+    """Check the proposed payload against its recipe, separate from gate credit."""
+    section = direct_section_content(evidence, "Proposed RC1 qualification input")
+    text = _semantic_text(section)
+    recipe = ROOT / "tools" / "development_addon" / "beta_candidate.json"
+    pin = _load_json(recipe)
+    _require(
+        hashlib.sha256(recipe.read_bytes()).hexdigest()
+        == "c04c1df950254d7c56e5955b630f00d07b176b91759a6e1e5ada30ff4e6c8e44"
+        and f"unchanged Addon {pin['package_version']}" in text
+        and f"source commit {pin['protected_source_commit']}" in text
+        and f"fixture commit {pin['fixture_commit']}" in text
+        and f"manifest SHA-256 is {pin['manifest_sha256']}" in text
+        and f"all {pin['payload_count']} files agreed with the manifest" in text,
+        "Proposed RC1 input differs from the reviewed Addon recipe",
+    )
+    rows = _structured_table_rows(
+        section,
+        ("Exit", "Existing evidence and limits", "Evidence still necessary"),
+        "RC1 qualification evidence",
+    )
+    _require(
+        "Phase 11 stays Open at 0/7. All seven exits are Pending." in text
+        and list(rows) == [
+            f"[11-{i}](#phase-11-exit-conditions)"
+            for i, _ in enumerate(EXPECTED_PHASE11_CRITERIA, 1)
+        ]
+        and all(prior and gap for _, prior, gap in rows.values()),
+        "RC1 comparison must retain evidence and gaps for all pending exits",
+    )
+
+
 def _validate_phase9b_holding(evidence: str) -> None:
     """Keep opening authority and the current bounded exit status."""
     preamble_section = direct_section_content(
@@ -10631,6 +10663,12 @@ def _validate_capability_matrix(matrix: str) -> None:
             diagnostic + ": " + fragment,
         )
 
+    _require(
+        ("proposed RC1 input", "current/PHASE_EVIDENCE.md#phase-11-rc1-qualification-input")
+        in MARKDOWN_LINK_RE.findall(preamble)
+        and "limits the beta to the seven Workbench commands and their tested inputs" in preamble_flat,
+        "capability matrix lost the seven-command beta scope or RC1 evidence route",
+    )
     rows = _structured_table_rows(
         direct_section_content(matrix, "Matrix"),
         (
@@ -10651,69 +10689,74 @@ def _validate_capability_matrix(matrix: str) -> None:
         (
             "Straight track",
             "C — bounded straight/station workflow",
-            "P — bounded Core straight-route and station calculations with "
-            "selected B16 callers only",
+            "P — B16 straight routes, station calculations and checks of connected tracks",
+            "P — alignment and station data",
             "A",
             "A",
             "A",
-            "A",
-            "A",
-            "[Phase 1 workflow inventory](phase-evidence/"
-            "PHASE1_INVENTORY.md#release-critical-workflow-coverage-inventory), "
-            "[straight/station series](benchmarks/"
-            "2026-07-20-b14-straight-station-workflow-series.md), "
-            "[Phase 7 station mapping contract](contracts/phase7-station-mapping.md), "
-            "[Phase 7 straight-route contract](contracts/phase7-straight-route.md), "
-            "[Phase 7 connected-route contract](contracts/"
-            "phase7-connected-straight-validation.md)",
+            "P — B16 test of connected tracks",
+            "[Phase 1 workflow inventory](phase-evidence/PHASE1_INVENTORY.md#"
+            "release-critical-workflow-coverage-inventory), [straight/station "
+            "series](benchmarks/2026-07-20-b14-straight-station-workflow-series.md), [Phase "
+            "7 station mapping contract](contracts/phase7-station-mapping.md), [Phase 7 "
+            "straight-route contract](contracts/phase7-straight-route.md), [Phase 7 "
+            "connected-route contract](contracts/phase7-connected-straight-validation.md), "
+            "[D-P7-005](history/phase-closeouts/PHASE7_CLOSEOUT.md#"
+            "phase-7-exit-1-admission-panel)",
             "Partial",
         ),
         (
             "Curves",
             "C — bounded curve/easement create, edit and output oracles",
-            "P — Entry/Exit transition slice only",
-            "P — transition-state v1 only",
+            "P — B16 alignment calculations, Entry/Exit and export of the prepared SET-001 "
+            "curved plain line",
+            "P — alignment data and transition-state v1",
             "P — transition centreline only",
-            "P — transition centreline only",
-            "P — private-development DXF only",
-            "P — transition records only",
-            "[Phase 1 workflow contract](contracts/"
-            "phase1-workflow-coverage.json); [Phase 5 closeout](history/"
-            "phase-closeouts/PHASE5_CLOSEOUT.md); [Phase 6 evidence](history/phase-closeouts/"
-            "PHASE6_CLOSEOUT.md)",
+            "P — transition centreline and prepared SET-001 solids",
+            "P — SET-001 formats and separate Entry/Exit DXF",
+            "P — previous B16 test and transition records",
+            "[Phase 1 workflow contract](contracts/phase1-workflow-coverage.json); [Phase 5 "
+            "closeout](history/phase-closeouts/PHASE5_CLOSEOUT.md); [Phase 6 "
+            "evidence](history/phase-closeouts/PHASE6_CLOSEOUT.md), [D-P7-005](history/"
+            "phase-closeouts/PHASE7_CLOSEOUT.md#phase-7-exit-1-admission-panel), [Installed "
+            "exports](current/PHASE_EVIDENCE.md#exit-10-4-offline-validation-matrix)",
             "Partial",
         ),
         (
             "Euler transitions",
             "C — accepted B14/B15 calculation and workflow evidence",
-            "C — bounded B16 Entry/Exit slice",
+            "C — `Create Transition`, `Edit Transition` and `Validate Transition` for Entry/"
+            "Exit in the test conditions",
             "C — signed transition-state v1 boundary",
             "C — accepted bounded centreline view",
             "C — transient exact centreline",
             "P — private-development DXF only",
-            "C — bounded transition records",
-            "[Transition pilot](contracts/phase1-transition-pilot.json); "
-            "[Phase 5 closeout](history/phase-closeouts/PHASE5_CLOSEOUT.md); "
-            "[Phase 6 evidence](history/phase-closeouts/PHASE6_CLOSEOUT.md)",
+            "C — bounded transition records and the saved 360 mm Exit",
+            "[Transition pilot](contracts/phase1-transition-pilot.json); [Phase 5 "
+            "closeout](history/phase-closeouts/PHASE5_CLOSEOUT.md); [Phase 6 "
+            "evidence](history/phase-closeouts/PHASE6_CLOSEOUT.md), [D-P10-005](current/"
+            "PHASE_EVIDENCE.md#phase-10-exit-1-acceptance-panel), [First start](current/"
+            "PHASE_EVIDENCE.md#phase-10-private-addon-first-start)",
             "Partial",
         ),
         (
             "Multiple parallel tracks",
             "C — fixed two-track fixture",
-            "P — bounded Entry/Exit records, secondary-alignment preparation "
-            "and straight-route checks in B16 only",
-            "P",
+            "P — B16 alignment preparation and straight routes. Entry/Exit tests on Track 2 "
+            "in SET-001",
+            "P — alignment and transition records",
             "P — representative pair only",
             "P — transition records only",
-            "A",
-            "P",
-            "[Workflow coverage contract](contracts/"
-            "phase1-workflow-coverage.json), [Phase 5 closeout](history/"
-            "phase-closeouts/PHASE5_CLOSEOUT.md#"
-            "representative-multi-object-selection-and-edit-tranche), "
-            "[Phase 7 preparation contract](contracts/phase7-track-preparation.md), "
-            "[Phase 7 connected-route contract](contracts/"
-            "phase7-connected-straight-validation.md)",
+            "P — Track 2 DXF in the test",
+            "P — transition records",
+            "[Workflow coverage contract](contracts/phase1-workflow-coverage.json), [Phase "
+            "5 closeout](history/phase-closeouts/PHASE5_CLOSEOUT.md#"
+            "representative-multi-object-selection-and-edit-tranche), [Phase 7 preparation "
+            "contract](contracts/phase7-track-preparation.md), [Phase 7 connected-route "
+            "contract](contracts/phase7-connected-straight-validation.md), "
+            "[D-P7-005](history/phase-closeouts/PHASE7_CLOSEOUT.md#"
+            "phase-7-exit-1-admission-panel), [D-P9-037](current/PHASE_EVIDENCE.md#"
+            "phase-9b-exit-6-acceptance-panel)",
             "Partial",
         ),
         (
@@ -10752,80 +10795,97 @@ def _validate_capability_matrix(matrix: str) -> None:
         (
             "Turnouts",
             "C — bounded REA C10 lifecycle oracle",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
-            "[Workflow coverage contract](contracts/"
-            "phase1-workflow-coverage.json); [turnout series](benchmarks/"
-            "2026-07-20-b14-standalone-turnout-workflow-series.md)",
+            "P — `Create B8 Turnout` and `Build B8 Reference Turnout` for the straight "
+            "Normal B8",
+            "P — B8 record and previous TO-001 tests",
+            "U",
+            "P — 16 rail parts and 32 timbers in the B8 reference model",
+            "P — previous TO-001 SVG and CSV. Direct REA B/C production export stays "
+            "outside the scope",
+            "P — previous TO-001 and B8 models",
+            "[Workflow coverage contract](contracts/phase1-workflow-coverage.json); "
+            "[turnout series](benchmarks/"
+            "2026-07-20-b14-standalone-turnout-workflow-series.md), [Phase 8](history/"
+            "phase-closeouts/PHASE8_CLOSEOUT.md#phase-8-exit-conditions), "
+            "[D-P10-005](current/PHASE_EVIDENCE.md#phase-10-exit-1-acceptance-panel), [B8 "
+            "solids](current/PHASE_EVIDENCE.md#b8-rail-and-timber-solids), "
+            "[D-P9-038](current/PHASE_EVIDENCE.md#phase-9b-exit-1-rea-export-deferral-panel)",
             "Partial",
         ),
         (
             "Crossovers",
             "C — bounded XO-001 geometry and lifecycle evidence",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
-            "[Crossover feasibility contract](contracts/"
-            "phase1-crossover-feasibility.json); [workflow coverage contract]"
-            "(contracts/phase1-workflow-coverage.json)",
+            "P — `Selected Export XO-001` for the prepared cutting profile and linked solid",
+            "P — XO-001 identities and topology",
+            "U",
+            "P — prepared XO-001 solid",
+            "P — XO-001 formats only",
+            "P — previous XO-001 tests",
+            "[Crossover feasibility contract](contracts/phase1-crossover-feasibility.json); "
+            "[workflow coverage contract](contracts/phase1-workflow-coverage.json), [Phase "
+            "8](history/phase-closeouts/PHASE8_CLOSEOUT.md#phase-8-exit-conditions), "
+            "[Installed exports](current/PHASE_EVIDENCE.md#"
+            "exit-10-4-offline-validation-matrix)",
             "Partial",
         ),
         (
             "Sleepers and turnout timbers",
             "C — bounded automatic crossover-timbering evidence",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
-            "[Timbering contract](contracts/phase1-crossover-timbering.json); "
-            "[Phase 1 workflow inventory](phase-evidence/PHASE1_INVENTORY.md#"
-            "release-critical-workflow-coverage-inventory)",
+            "P — timber decisions in TO-001 and XO-001. The B8 reference model has 32 timbers",
+            "P — timber identities and positions",
+            "U",
+            "P — B8 reference timbers",
+            "U — separate timber output",
+            "P — previous TO-001, XO-001 and B8 tests",
+            "[Timbering contract](contracts/phase1-crossover-timbering.json); [Phase 1 "
+            "workflow inventory](phase-evidence/PHASE1_INVENTORY.md#"
+            "release-critical-workflow-coverage-inventory), [D-P9-012](current/"
+            "PHASE_EVIDENCE.md#phase-9b-exit-2-acceptance-panel), [D-P10-005](current/"
+            "PHASE_EVIDENCE.md#phase-10-exit-1-acceptance-panel), [B8 solids](current/"
+            "PHASE_EVIDENCE.md#b8-rail-and-timber-solids)",
             "Partial",
         ),
         (
             "Chair analysis",
             "C — bounded logical analysis, invalidation and persistence evidence",
-            "A — chair analysis is not migrated",
-            "A",
-            "A",
-            "A",
-            "A",
-            "A",
+            "P — previous TO-001 and XO-001 tests of input changes and reuse",
+            "P — chair decisions and identities",
+            "U",
+            "—",
+            "P — SVG and CSV tests kept the chair records in the document. The files "
+            "contain no chair solids",
+            "P — TO-001 and XO-001 records",
             "[Chair persistence contract](contracts/"
             "phase1-chair-analysis-persistence.json); [chair invalidation "
-            "contract](contracts/phase1-chair-analysis-invalidation.json)",
+            "contract](contracts/phase1-chair-analysis-invalidation.json), "
+            "[D-P9-012](current/PHASE_EVIDENCE.md#phase-9b-exit-2-acceptance-panel)",
             "Partial",
         ),
         (
             "Procedural chairs and support components",
             "P — five-box bodies are legacy gap evidence, not the production "
             "oracle",
-            "P — neutral package validation boundary only",
+            "P — package checks and reference assemblies. The `Build B8 Reference Turnout` "
+            "command uses 98 chairs from the supplied model",
             "P — chair-definition package v1",
-            "A",
-            "A",
-            "A",
-            "P — serialisable package, not supported FreeCAD product persistence",
-            "[Chair package fixture](../tests/fixtures/"
-            "chair-definition-v1-contract.json); [architecture boundary]"
-            "(ARCHITECTURE.md#chair-definition-and-procedural-geometry-contract)",
+            "U",
+            "P — B8 and C10 reference assemblies",
+            "U — no production clearance",
+            "P — package data and the saved B8 reference model",
+            "[Chair package fixture](../tests/fixtures/chair-definition-v1-contract.json); "
+            "[architecture boundary](ARCHITECTURE.md#"
+            "chair-definition-and-procedural-geometry-contract), [D-P9-040](current/"
+            "PHASE_EVIDENCE.md#phase-9b-exit-3-acceptance-panel), [B8 solids](current/"
+            "PHASE_EVIDENCE.md#b8-rail-and-timber-solids), [Placement limits](current/"
+            "PHASE_EVIDENCE.md#offline-chair-placement-coverage-for-exit-9b-3)",
             "Partial",
         ),
         (
             "Platforms",
             "P — substantial B14 source exists; the accepted inventory retains "
             "physical platform and wider-workflow gaps",
-            "P — bounded Core platform-transition and input calculations "
-            "selected in B16 only",
+            "P — B16 input checks and calculations for platform alignment, length, position "
+            "and height",
             "A",
             "A",
             "A",
@@ -10833,10 +10893,10 @@ def _validate_capability_matrix(matrix: str) -> None:
             "A",
             "[B14 oracle](../AdvancedTurnout.FCMacro), [Phase 1 workflow "
             "inventory](phase-evidence/PHASE1_INVENTORY.md#"
-            "release-critical-workflow-coverage-inventory), "
-            "[Phase 7 platform-core contract](contracts/phase7-platform-core.md), "
-            "[Phase 7 platform-input contract](contracts/"
-            "phase7-platform-input-validation.md)",
+            "release-critical-workflow-coverage-inventory), [Phase 7 platform-core "
+            "contract](contracts/phase7-platform-core.md), [Phase 7 platform-input "
+            "contract](contracts/phase7-platform-input-validation.md), [D-P7-003](history/"
+            "phase-closeouts/PHASE7_CLOSEOUT.md#phase-7-exit-2-admission-panel)",
             "Partial",
         ),
         (
@@ -10856,46 +10916,51 @@ def _validate_capability_matrix(matrix: str) -> None:
         (
             "SVG",
             "C — fixed plain-line selected and Generate-path output oracles",
-            "A",
-            "P — bounded transition intent exists, not an SVG output contract",
+            "P — installed SET-001 and XO-001 commands",
+            "P — prepared records",
             "—",
-            "P — centreline-only exact seam",
-            "A",
+            "P — cutting profiles",
+            "P — five SET-001 files with CSV off and one XO-001 file with CSV on",
             "—",
-            "[Workflow coverage contract](contracts/"
-            "phase1-workflow-coverage.json); [selected-export series](benchmarks/"
-            "2026-07-19-b14-ordinary-track-selected-export-series.md)",
+            "[Workflow coverage contract](contracts/phase1-workflow-coverage.json); "
+            "[selected-export series](benchmarks/"
+            "2026-07-19-b14-ordinary-track-selected-export-series.md), [SET-001](current/"
+            "PHASE_EVIDENCE.md#installed-set-001-svg-export), [XO-001](current/"
+            "PHASE_EVIDENCE.md#installed-xo-001-svg-and-step-exports)",
             "Partial",
         ),
         ("DXF",),
         (
             "STL",
             "C — fixed plain-line legacy output oracle",
-            "A",
-            "A for solids/meshes",
+            "P — installed SET-001 and XO-001 commands",
+            "P — prepared records",
             "—",
-            "A for required production solids/meshes",
-            "A",
+            "P — prepared solids",
+            "P — SET-001 and XO-001 binary STL files",
             "—",
-            "[Workflow coverage contract](contracts/"
-            "phase1-workflow-coverage.json); [create-time export series]"
-            "(benchmarks/"
-            "2026-07-19-b14-ordinary-track-create-time-export-series.md)",
+            "[Workflow coverage contract](contracts/phase1-workflow-coverage.json); "
+            "[create-time export series](benchmarks/"
+            "2026-07-19-b14-ordinary-track-create-time-export-series.md), [SET-001](current/"
+            "PHASE_EVIDENCE.md#installed-set-001-stl-export), [XO-001](current/"
+            "PHASE_EVIDENCE.md#installed-xo-001-stl-export)",
             "Partial",
         ),
         (
             "STEP",
             "C — fixed plain-line legacy output oracle",
-            "A",
-            "A for B-rep production scope",
+            "P — installed SET-001 and XO-001 commands",
+            "P — prepared records",
             "—",
-            "A for required production B-reps",
-            "A",
+            "P — prepared solids",
+            "P — SET-001 and XO-001 solids. The FAIL result for the LMS STEP reload stays",
             "—",
-            "[Workflow coverage contract](contracts/"
-            "phase1-workflow-coverage.json); [create-time export series]"
-            "(benchmarks/"
-            "2026-07-19-b14-ordinary-track-create-time-export-series.md)",
+            "[Workflow coverage contract](contracts/phase1-workflow-coverage.json); "
+            "[create-time export series](benchmarks/"
+            "2026-07-19-b14-ordinary-track-create-time-export-series.md), [SET-001](current/"
+            "PHASE_EVIDENCE.md#installed-set-001-step-export), [XO-001](current/"
+            "PHASE_EVIDENCE.md#installed-xo-001-svg-and-step-exports), [LMS limits](current/"
+            "PHASE_EVIDENCE.md#lms-chair-record-and-templot-development-panel)",
             "Partial",
         ),
         (
@@ -10994,13 +11059,14 @@ def _validate_capability_matrix(matrix: str) -> None:
             dxf_flat = [_semantic_text(cell) for cell in dxf]
             for index, fragment in (
                 (1, "fixed plain-line selected and Generate-path output oracles"),
-                (2, "private-development Entry/Exit writer only"),
-                (3, "bounded transition intent exists"),
+                (2, "installed SET-001 and XO-001 commands and a separate Entry/Exit writer"),
+                (3, "prepared records and bounded transition intent"),
                 (5, "transient transition centreline"),
                 (6, "deterministic output"),
                 (6, "supported-model failure safety"),
                 (6, "owner-accepted under D-P6-005"),
                 (6, "bounded private-development Entry/Exit route only"),
+                (6, "Separate installed tests for SET-001 and XO-001"),
             ):
                 _require(
                     fragment in dxf_flat[index],
@@ -11029,6 +11095,8 @@ def _validate_capability_matrix(matrix: str) -> None:
                         "history/phase-closeouts/PHASE6_CLOSEOUT.md#"
                         "phase-6-exit-3-supported-model-evidence-admission-panel",
                     ),
+                    ("SET-001", "current/PHASE_EVIDENCE.md#set-001-dxf-export-in-the-workbench"),
+                    ("XO-001", "current/PHASE_EVIDENCE.md#installed-xo-001-dxf-export"),
                 ),
                 "capability matrix DXF evidence routing drifted",
             )
@@ -11069,6 +11137,19 @@ def _validate_capability_matrix(matrix: str) -> None:
             "acceptance."
         ),
         "capability matrix lost its spacing-transition evidence limits",
+    )
+    _require_paragraph(
+        evidence_limits,
+        "Core Generate SET-001 and Selected Export XO-001 each use one format "
+        "at a time. CSV is optional. Keep the dependency manifest with SET-001.",
+        "capability matrix lost its Workbench export or reference-model limits",
+    )
+    _require_paragraph(
+        evidence_limits,
+        "Output keeps private-development status. Project status stays unknown. "
+        "The B8 model has reference-only status. The chair tests give no "
+        "clearance for physical fit, production or publication.",
+        "capability matrix lost its Workbench export or reference-model limits",
     )
 
 
@@ -12032,6 +12113,7 @@ def main() -> None:
         _read(CURRENT_EVIDENCE_PATH),
         _load_json(CURRENT_DECISIONS_PATH)["decisions"][45],
     )
+    _validate_rc1_input(_read(CURRENT_EVIDENCE_PATH))
     _validate_phase9b_holding(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_012_admission(_read(CURRENT_EVIDENCE_PATH))
     _validate_dp9_013_policy(_read(CURRENT_EVIDENCE_PATH))

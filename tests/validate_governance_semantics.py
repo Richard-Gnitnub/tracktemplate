@@ -2302,6 +2302,19 @@ def validate_capability_matrix_mutations() -> None:
         "capability matrix lost its bounded decision boundary",
     )
 
+    for name, old, new, diagnostic in (
+        ("b8-scope", "for the straight Normal B8", "for every REA turnout",
+         "capability matrix structured row drifted: Turnouts"),
+        ("export-scope", "each use one format", "each use every format",
+         "capability matrix lost its Workbench export or reference-model limits"),
+    ):
+        changed = replace_once(matrix, old, new)
+        expect_rejected(
+            "capability-matrix/" + name,
+            lambda value=changed: progress._validate_capability_matrix(value),
+            diagnostic,
+        )
+
     dxf_row = table_row_containing(matrix, "| DXF |")
     dxf_safety_deleted = replace_once(
         dxf_row,
@@ -5282,7 +5295,10 @@ def validate_phase11_opening_mutations() -> None:
         lambda: progress._validate_phase11_opening(widened, record),
         "D-P11-001 exact owner authority or panel route drifted",
     )
-    changed = replace_once(evidence, "All seven exits are Pending.", "All exits are accepted.")
+    opening = paragraph_containing(evidence, "Richard starts Phase 11 at 0/7")
+    changed = replace_once(
+        evidence, opening, replace_once(opening, "All seven exits are Pending.", "All exits are accepted."),
+    )
     expect_rejected(
         "phase11-opening/contradictory-panel",
         lambda: progress._validate_phase11_opening(changed, record),
@@ -5300,6 +5316,27 @@ def validate_phase11_opening_mutations() -> None:
                 lambda value=changed: progress._validate_phase11_opening(value, record),
                 "Phase 11 criteria or pending exit conditions drifted",
             )
+
+
+def validate_rc1_input_mutations() -> None:
+    """Prevent substitution of the comparison checkout or premature RC credit."""
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    proposal = progress.direct_section_content(evidence, "Proposed RC1 qualification input")
+    pin = json.loads(read("tools/development_addon/beta_candidate.json"))
+    for name, old, new, diagnostic in (
+        ("wrong-fixture", pin["fixture_commit"], pin["protected_source_commit"],
+         "Proposed RC1 input differs from the reviewed Addon recipe"),
+        ("wrong-manifest", pin["manifest_sha256"], "0" * 64,
+         "Proposed RC1 input differs from the reviewed Addon recipe"),
+        ("premature-credit", "All seven exits are Pending.", "All exits are accepted.",
+         "RC1 comparison must retain evidence and gaps"),
+    ):
+        changed = replace_once(evidence, proposal, replace_once(proposal, old, new))
+        expect_rejected(
+            "rc1-input/" + name,
+            lambda value=changed: progress._validate_rc1_input(value),
+            diagnostic,
+        )
 
 
 def validate_phase10_closeout_mutations() -> None:
@@ -10436,6 +10473,7 @@ def main() -> None:
     validate_phase10_exit4_acceptance_mutations()
     validate_phase10_closeout_mutations()
     validate_phase11_opening_mutations()
+    validate_rc1_input_mutations()
     validate_phase9b_exit2_admission_mutations()
     validate_phase9b_exit5_admission_mutations()
     validate_phase9b_exit4_admission_mutations()

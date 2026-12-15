@@ -59,6 +59,63 @@ The seven criteria below are from the
 | 11-6 | Version, source commit, build inputs, artifact checksum, validation evidence, and known limitations are traceable. | Pending |
 | 11-7 | The user explicitly accepts the evidence and authorises creation/publication of the release candidate. | Pending |
 
+<a id="phase-11-rc1-qualification-input"></a>
+
+## Proposed RC1 qualification input
+
+The proposal for RC1 on 2026-12-14 uses the unchanged Addon `0.1.0` in
+[D-P10-010](#phase-10-beta-addon-admission-panel). It keeps the
+[seven Workbench commands](#phase-10-beta-feature-freeze-panel) and their limits.
+Phase 11 stays Open at 0/7. All seven exits are Pending.
+
+The [assembly inputs](../../tools/development_addon/beta_candidate.json)
+identify the source commit `953d33ce368a8be4a273eb15c70e6970361c1922`
+and the fixture commit `d30d2569e945c64646ee6f3dfd9d97bf28cd8ff7`.
+The installed manifest identifies the fixture commit. The manifest SHA-256 is
+`6109fd3f469db01c809812251cb1cea5327ce9d6a95e431349118f4521bacf5f`.
+The byte sizes and hashes for all 158 files agreed with the manifest.
+
+Of these files, 157 were the same on protected `main` at
+`08ac34eb2993329b6eef35d262cdf31c0e1d2613`. Only the compatibility contract
+in the Addon includes the host profile for Flatpak FreeCAD `1.1.4 R45039`.
+For the saved host data, the evaluator gave `qualified` with this contract
+and `unqualified` with the [repository contract](../contracts/phase1-compatibility.json).
+The proposal keeps manual installation and the two Flatpak commits in D-P10-010.
+
+The [Phase 10 export tests](#exit-10-4-offline-validation-matrix)
+used previous Addons. For all four XO-001 formats and SET-001 SVG, STL and STEP,
+157 of the 158 files were the same as in the Addon for RC1. Only the compatibility contract was different.
+
+The [SET-001 DXF test](#set-001-dxf-export-in-the-workbench) used 154 files from `c11e195`.
+The proposed Addon has four more files and six files with changes.
+The changes include the host profile, human interface and export software.
+These file checks give no RC1 test result.
+
+| Exit | Existing evidence and limits | Evidence still necessary |
+| --- | --- | --- |
+| [11-1](#phase-11-exit-conditions) | [D-P10-006](#phase-10-exit-4-acceptance-panel) keeps the failures, diagnostics and decision on the Edit menu. | Check each supported workflow for the defects in 11-1. Show that there are no known defects of these types. |
+| [11-2](#phase-11-exit-conditions) | None of the 21 open GitHub issues had a blocker or critical label. The [24 open risks](risks.json) are in the risk register. | Examine each defect. Close all blockers and critical defects. Record the effect and workaround for each lesser issue that the owner accepts. |
+| [11-3](#phase-11-exit-conditions) | [D-P10-005](#phase-10-exit-1-acceptance-panel) gives the tests and inputs for each command. The [Docker test](#oci-in-job-routine-admission-panel) includes only XO-001 SVG with CSV on. | Identify an applicable test result for each workflow necessary for release. Include the real GUI and supported upgrades of legacy documents. |
+| [11-4](#phase-11-exit-conditions) | The [Phase 10 matrix](#exit-10-4-offline-validation-matrix) gives results for the specified sources, hosts and inputs. The [Track 2 limits](#phase-9b-exit-6-acceptance-panel) apply only to cold journeys. [D-P10-009](#phase-10-entry-exit-response-acceptance-panel) applies to one Entry/Exit edit. | Get PASS results for the full matrix, with automated, FreeCAD headless, real GUI, persistence and cache checks. Compare the exact output for each format. Check failures, rollback and cleanup for each format. Do the cold and warm tests for Edit and for Edit through export again. Record the medians and ranges. Check the applicable performance limits. |
+| [11-5](#phase-11-exit-conditions) | The [first start](#phase-10-private-addon-first-start) showed the menu and opened a copy of the 360 mm Exit. The [operator guide](../OPERATOR_GUIDE.md) refers to previous tests. These tests include the [Addon Manager upgrade](#two-routes-for-addon-installation). | Make the necessary changes to the instructions for this Addon. Check the instructions. Show that a clean installation operates without the development checkout. Identify the [B8 inputs](#build-b8-reference-turnout-in-the-workbench) that the user supplies. Check the external chair package and S1 fixture without development data or saved shapes. Keep the [chair limits](#phase-9b-exit-3-acceptance-panel). |
+| [11-6](#phase-11-exit-conditions) | [PR #394](https://github.com/Richard-Gnitnub/tracktemplate/pull/394) gave the same manifest as the beta. [PR #411](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49385390712) gave 238 standalone PASS results for the same Git tree as the commit on `main` in this check. | Freeze the version, source, schema, public API and distribution procedure. Compare the results of two clean assemblies of the Addon. Record the inputs, package checksum, results, limitations and release notes. Check output sources, rights, licences, notices and dependency manifests for this version. |
+| [11-7](#phase-11-exit-conditions) | [D-P10-011](#phase-10-beta-exit-acceptance-panel) accepts the beta only. | Richard must accept the evidence and give explicit authority to make and publish RC1. |
+
+The [package file](../../tools/development_addon/package.xml) names the
+Workbench `TrackTemplate (Development)`. The version for release stays unknown.
+
+The Addon does not contain the [source record](../PROVENANCE.md)
+or the [licensing policy](../LICENSING_BOUNDARIES.md). The user must have
+access to these two documents from the links in [NOTICE.md](../../NOTICE.md).
+
+Keep B15 for comparison and rollback. The [restore drill](../RECOVERY_AND_BACKUP.md#backup-cadence-and-retention)
+for the complete scope in PR-13 stays necessary. Do the drill each month
+and again at the Phase 11 gate.
+
+The [Phase 11 plan](https://github.com/Richard-Gnitnub/tracktemplate/blob/d5a3db45ab68a192e3d37f9fad5deb9f66f7de81/reference/PROJECT_PLAN.md#L1063-L1099)
+gives the full requirements. This check used no new assembly of the Addon or FreeCAD test.
+The check gives no authority for execution, output clearance, publication or release.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
