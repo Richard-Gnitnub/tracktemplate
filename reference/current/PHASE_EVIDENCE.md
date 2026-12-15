@@ -186,6 +186,51 @@ The clean installation check with the external package and S1 stays with 11-5.
 
 Exits 11-1 to 11-3 stay Pending. This check did not start FreeCAD or change project authority.
 
+## RC1 Transition and straight B8 checks
+
+On 2026-12-15, Richard authorised three local tests for the
+[11-3 workflows](#rc1-defects-and-workflow-coverage-for-exits-11-1-to-11-3).
+Each test used FreeCAD `1.1.4 R45039` one time with limits of 4 GiB and 5 minutes.
+The first and third tests used the [Addon for the RC1 tests](#phase-11-rc1-qualification-input) without changes.
+The second test used a copy with one change to the display mode method.
+
+**Transitions.** The first two tests gave PASS results for **Create Transition**, **Undo** and **Redo**.
+In each test, the test software used the mouse in [Clarify Selection](../OPERATOR_GUIDE.md#transitions) to select the centreline.
+The test software then started **Edit Transition** again.
+The length changed from 420 mm to 360 mm for Exit and from 420 mm to 300 mm for Entry.
+
+After FreeCAD opened each file again, the transition had its initial identity and the new length.
+The test software used the API to select the full transition object.
+**Validate Transition** reported 359.997 mm for Exit and 299.998 mm for Entry.
+FreeCAD closed the two temporary documents in each test.
+
+The first test gave a PASS result with four `unknown-coin-view-mode` errors.
+The independent review of this test gave `PASS WITH FINDINGS`.
+The [previous Phase 10 test](#reviewed-edit-transition-and-coin-result) recorded two empty strings.
+
+For an empty string, the [changed method](../../tracktemplate/presentation/transition_coin_viewprovider.py)
+uses the mode from `getDefaultDisplayMode()`. It rejects other unknown values.
+The second test gave no Coin errors.
+For each of the six images, the bytes were the same as in the first test.
+The Addon in the first and third tests does not include this change.
+
+**Straight B8.** The third test gave a PASS result. It used **Create B8 Turnout** and then
+[**Build B8 Reference Turnout**](#build-b8-reference-turnout-in-the-workbench) on the new turnout.
+When the test selected **Cancel** in the Qt directory dialog, FreeCAD did not make a document.
+
+The test then supplied the directory path.
+**Build B8 Reference Turnout** made a different document.
+The data for the source turnout and the two input files did not change.
+After FreeCAD opened `B8Reference.FCStd` again, the model had 98 chairs, 16 rail parts and 32 timbers.
+All 138 shape files were the same as those in the reference model with SHA-256 prefix `773671671bd7`.
+
+**Independent reviews.** All three tests gave PASS results for the cleanup checks.
+The logs include the messages from GTK and Qt when FreeCAD started.
+The USB backup includes the test results and the independent reviews.
+The SHA-256 prefixes for the independent reviews, in the same sequence as the tests, are
+`109dc78f6175`, `a29bf7d03b7c` and `1f14fffc3dce`.
+Exit 11-3 stays Pending.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>

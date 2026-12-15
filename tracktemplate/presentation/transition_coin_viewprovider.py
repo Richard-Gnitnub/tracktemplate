@@ -440,7 +440,9 @@ class TransitionCoinViewProviderFixture:
         return TRANSITION_COIN_VIEW_MODE
 
     def setDisplayMode(self, mode):
-        """Accept only the registered development display mode."""
+        """Use the sole preview mode when a reopened view has no mode set."""
+        if mode == "":
+            return self.getDefaultDisplayMode()
         if mode != TRANSITION_COIN_VIEW_MODE:
             raise _view_error(
                 "unknown-coin-view-mode",
