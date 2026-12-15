@@ -1,4 +1,4 @@
-"""Exercise the combined RC1 test binding without a FreeCAD process or document."""
+"""Exercise the RC1 test bindings without a FreeCAD process or document."""
 
 import ast
 from contextlib import redirect_stdout
@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools import rc1_headless as suite  # noqa: E402
+from tools.freecad_bridge import transition_migration  # noqa: E402
 
 
 def assertions(source):
@@ -46,6 +47,37 @@ class ReviewedSources(unittest.TestCase):
                 self.assertIn(suite.PROFILE, changes[0][1])
             else:
                 self.assertEqual(before, after)
+
+
+class GuiMigration(unittest.TestCase):
+    def test_host_binding_and_restoration(self):
+        host = sys.modules["__main__"]
+        gui = SimpleNamespace(ActiveDocument=None)
+        app = SimpleNamespace(GuiUp=True)
+        modules = {"FreeCAD": app, "FreeCADGui": gui}
+        with TemporaryDirectory() as tmp, patch.dict(sys.modules, modules):
+            fixture = Path(tmp) / "migration.py"
+            # FreeCAD evaluates document callbacks in the current __main__.
+            callback = (
+                "import __main__\n"
+                "exec('Gui.ActiveDocument = 1', vars(__main__))\n"
+            )
+            fixture.write_text(callback)
+            result = transition_migration.run_gui_migration(fixture)
+            self.assertIs(result["Gui"], gui)
+            self.assertEqual(result["__name__"], "__main__")
+            self.assertEqual(result["__file__"], str(fixture))
+            self.assertEqual(gui.ActiveDocument, 1)
+            self.assertIs(sys.modules["__main__"], host)
+
+            fixture.write_text(callback + "raise AssertionError('fixture')\n")
+            with self.assertRaisesRegex(AssertionError, "fixture"):
+                transition_migration.run_gui_migration(fixture)
+            self.assertIs(sys.modules["__main__"], host)
+
+            app.GuiUp = False
+            with self.assertRaisesRegex(RuntimeError, "GUI is required"):
+                transition_migration.run_gui_migration(fixture)
 
 
 class Binding(unittest.TestCase):
