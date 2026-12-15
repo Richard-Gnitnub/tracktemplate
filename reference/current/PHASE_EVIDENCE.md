@@ -589,8 +589,8 @@ All six tests of the validator gave the same seven PASS results. We measured the
 
 The [validator](../../tests/validate_phase7_straight_route.py) uses bytecode again only if the path, file bytes, `FUNCTION_NAMES` and `CONSTANT_NAMES` stay the same.
 The validator used `load` 27 times for B14 and one time for B15.
-In `load`, the number of times that `ast.parse` read these files decreased from 56 to 2.
-The four other uses of `ast.parse` for these files stayed the same.
+For these files, the number of times that `load` used `ast.parse` decreased from 56 to 2.
+In each version, the validator also used `ast.parse` four times for these files.
 
 We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
 All six tests gave the same PASS result for `117 legacy cases`. We measured only this validator.
