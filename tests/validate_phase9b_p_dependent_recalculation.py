@@ -9,10 +9,12 @@ railway geometry. Qualified native and GUI proofs own those boundaries.
 import argparse
 import ast
 import copy
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 from types import ModuleType
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -99,6 +101,21 @@ class _Document:
         self.pending = None
 
 
+@lru_cache(maxsize=1)
+def _legacy_code(path, source):
+    """Keep only the compiled definitions, never a fixture's globals."""
+    tree = ast.parse(source.decode("utf-8"))
+    names = {
+        "is_any_generated_output", "is_generated_group",
+        "remove_all_generated_outputs",
+    }
+    functions = [node for node in tree.body
+                 if isinstance(node, ast.FunctionDef) and node.name in names]
+    assert {node.name for node in functions} == names
+    extracted = ast.Module(body=functions, type_ignores=[])
+    return compile(extracted, str(path), "exec")
+
+
 def _legacy_module():
     """Execute the frozen deletion code rather than imitate its outcome."""
     module = ModuleType("_dependent_legacy_witness")
@@ -112,16 +129,7 @@ def _legacy_module():
 
     exec("def _document_recompute(document):\n"
          "    document.recomputes += 1\n", module.__dict__)
-    tree = ast.parse(LEGACY.read_text(encoding="utf-8"))
-    names = {
-        "is_any_generated_output", "is_generated_group",
-        "remove_all_generated_outputs",
-    }
-    functions = [node for node in tree.body
-                 if isinstance(node, ast.FunctionDef) and node.name in names]
-    assert {node.name for node in functions} == names
-    extracted = ast.Module(body=functions, type_ignores=[])
-    exec(compile(extracted, str(LEGACY), "exec"), module.__dict__)
+    exec(_legacy_code(LEGACY, LEGACY.read_bytes()), module.__dict__)
     return module
 
 
@@ -899,6 +907,40 @@ def _expect_rejection(action, text=None):
     raise AssertionError("Invalid dependency was accepted")
 
 
+def validate_legacy_code_reuse():
+    """Reuse code only for identical input. Keep fixture state separate."""
+    source = (
+        b"raise AssertionError('Executed unrelated code')\n"
+        b"def is_any_generated_output(): return False\n"
+        b"def is_generated_group(): return False\n"
+        b"def remove_all_generated_outputs(): return GROUP_NAME, 1\n"
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "witness.FCMacro"
+        path.write_bytes(source)
+        with patch.object(sys.modules[__name__], "LEGACY", path):
+            first = _legacy_module()
+            first.GROUP_NAME = "changed"
+            second = _legacy_module()
+            original = first.remove_all_generated_outputs
+            reused = second.remove_all_generated_outputs
+            assert reused.__code__ is original.__code__
+            assert reused.__globals__ is second.__dict__
+            assert original() == ("changed", 1)
+            assert reused() == ("RailwayGroup", 1)
+
+            path.write_bytes(source.replace(b"1", b"2"))
+            assert _legacy_module().remove_all_generated_outputs()[1] == 2
+            path.write_bytes(source)
+            assert _legacy_module().remove_all_generated_outputs()[1] == 1
+
+        other = path.with_name("other.FCMacro")
+        other.write_bytes(source)
+        with patch.object(sys.modules[__name__], "LEGACY", other):
+            function = _legacy_module().remove_all_generated_outputs
+            assert function.__code__.co_filename == str(other)
+
+
 def validate_curved_host_without_route():
     """Native generated curved hosts have no RouteID or RouteName property."""
     fixture = _Fixture(integrated=True)
@@ -1537,6 +1579,7 @@ def validate_invocation_isolation():
 
 def validate():
     """Run focused orchestration contracts, without geometry acceptance."""
+    validate_legacy_code_reuse()
     validate_binding()
     validate_curved_host_without_route()
     validate_optional_host_metadata()

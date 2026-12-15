@@ -539,6 +539,20 @@ The test did not change any source file. No test process stayed active.
 This result is only for `plain-line-spacing-matched-transition-intent` on copies. Exit 11-4 stays Pending.
 The independent review has SHA-256 `d08c47feeaaf0831848e0a5dd4b67885471c8857e2ac1878c5656e870d5dcd09`.
 
+## B15 code in the standalone validator for dependent recalculation
+
+The [validator](../../tests/validate_phase9b_p_dependent_recalculation.py) uses the same code for three functions only if the B15 path and all file bytes are the same.
+The validator used `_legacy_module` 132 times. Each time, `_legacy_module` made a new `ModuleType` object.
+The function `ast.parse` read the B15 source only one time.
+
+On 2026-12-15, we did three pairs of local tests. We started Python `3.12.3` for each test.
+All six tests gave the same PASS result. The times apply only to this validator.
+
+| Version | Median time in s (range) | Median CPU time in s (range) |
+| --- | ---: | ---: |
+| `f7d42c7` | 63.04 (61.71 to 63.82) | 63.03 (61.68 to 63.80) |
+| With the change | 1.28 (1.20 to 1.30) | 1.25 (1.18 to 1.27) |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
