@@ -231,6 +231,52 @@ The SHA-256 prefixes for the independent reviews, in the same sequence as the te
 `109dc78f6175`, `a29bf7d03b7c` and `1f14fffc3dce`.
 Exit 11-3 stays Pending.
 
+## D-P11-002 Internal RC1 package
+
+<a id="phase-11-rc1-package-panel"></a>
+
+On 2026-12-15, Richard gave approval for the change to the Addon for RC1 tests only.
+Richard selected “Commit and integrate the repair, then update the RC1 package.”
+Richard wrote
+
+> lets do that
+
+Richard was the panel chair and made the decision. Codex gave the evidence to the safety/risk panel.
+The independent QA reviewer `/root/rc1_scope` examined the inputs and the risks.
+
+The panel recommendation was **Proceed with bounded conditions**.
+No one gave a different recommendation. All previous conditions stay the same.
+The decision does not change the controls or control effectiveness for the [24 risks](risks.json).
+The risk owners and deadlines stay the same.
+
+For RC1 tests after this decision, use the [new inputs](../../tools/development_addon/rc1_candidate.json).
+Their status is `internal-qualification-only`.
+Do not use the [initial inputs](#phase-11-rc1-qualification-input) for these tests.
+Keep the [approved beta](#phase-10-beta-addon-admission-panel) for rollback.
+
+The Addon version stays `0.1.0`. The seven commands and the host profile for the Addon stay the same.
+
+| Input | Identity |
+| --- | --- |
+| Source from [PR #414](https://github.com/Richard-Gnitnub/tracktemplate/pull/414) | `05eed03cf8e78135e3ddaf0c9314e018c6d160d2` |
+| Git fixture with the FreeCAD host profile for the Addon only | `e3ac67357ee44cc39b643ab1bac360dd0bf6bc1f` |
+| Necessary SHA-256 for the manifest | `2351fb3fd9b49963108650e5ac66569c40d662a7b1719309c742536de66926eb` |
+
+The [second Transition test](#rc1-transition-and-straight-b8-checks) used a copy of the beta with the correction to the display mode.
+Of the 158 files, only `transition_coin_viewprovider.py` changed.
+The B8 test used the beta. These two tests did not use the new manifest.
+
+| Owner | Condition |
+| --- | --- |
+| Integration | Before you make the Addon, make sure that [CI](https://github.com/Richard-Gnitnub/tracktemplate/actions/runs/49499431343) gave a PASS result for the specified commit. Make sure that protected `main` and the specified commit have the same Git tree. |
+| Packaging | Use [the host profile for the beta](../../tools/development_addon/beta_candidate.json) with [`recreate_fixture`](../../tools/verify_beta_addon_candidate.py). Use [the tool](../../tools/build_development_addon.py) two times, each time in a different empty directory. Before you use the Addon, make sure that each manifest has the specified SHA-256. Compare all 158 files in each Addon with the files in the corrected test copy. Keep a copy of the Addon and the two manifests for independent preservation. |
+| QA | Before a FreeCAD test, make sure that the two Flatpak commits are the same as in D-P10-010. Make sure that Richard gave approval for that test. |
+| Recovery | The deadline for the full [PR-13 restore drill](../RECOVERY_AND_BACKUP.md#backup-cadence-and-retention) was 2026-11-07. Do the drill at this time. Do the drill again at the Phase 11 gate. |
+| QA and rights | Before release, complete the [checks for Phase 11](#phase-11-exit-conditions). Include installation, product performance and the rights state for the specified version. |
+
+Phase 11 stays Open at 0/7. This decision gives no approval to start FreeCAD,
+publish RC1, change the host profile in the repository or accept a phase exit.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>

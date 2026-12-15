@@ -1,0 +1,17 @@
+{
+  "status": "internal-qualification-only",
+  "protected_source_commit": "05eed03cf8e78135e3ddaf0c9314e018c6d160d2",
+  "fixture_commit": "e3ac67357ee44cc39b643ab1bac360dd0bf6bc1f",
+  "fixture_identity": {
+    "name": "TrackTemplate private Addon fixture",
+    "email": "tracktemplate-test-fixture@example.invalid",
+    "date": "2026-12-15T00:00:00+00:00",
+    "message": "Private RC1 qualification fixture: retain the Addon-only host profile"
+  },
+  "manifest_sha256": "2351fb3fd9b49963108650e5ac66569c40d662a7b1719309c742536de66926eb",
+  "payload_count": 158,
+  "package_version": "0.1.0",
+  "beta_recipe_sha256": "c04c1df950254d7c56e5955b630f00d07b176b91759a6e1e5ada30ff4e6c8e44",
+  "expected_files_sha256": "c3cfe9ec8e541dea8abe2ed6214b551a2017717d1df437dbb03fca7f64018e69",
+  "decision": "D-P11-002"
+}

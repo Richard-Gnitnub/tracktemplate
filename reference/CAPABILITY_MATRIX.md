@@ -30,7 +30,10 @@ evidence only for the specified test conditions. They add no Workbench commands.
 [D-P10-011](current/PHASE_EVIDENCE.md#phase-10-beta-exit-acceptance-panel)
 accepts manual installation of Addon `0.1.0` on the specified host profile
 for Flatpak FreeCAD `1.1.4 R45039`. The [proposed RC1 input](current/PHASE_EVIDENCE.md#phase-11-rc1-qualification-input)
-uses this Addon. Phase 11 stays Open at 0/7.
+was this Addon. The initial check compared the files in the Addon with the files on protected `main`.
+For [RC1 tests only](current/PHASE_EVIDENCE.md#phase-11-rc1-package-panel),
+D-P11-002 identifies the copy with the correction to the Transition display mode.
+Phase 11 stays Open at 0/7.
 
 ## Status vocabulary
 
