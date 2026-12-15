@@ -277,6 +277,70 @@ The B8 test used the beta. These two tests did not use the new manifest.
 Phase 11 stays Open at 0/7. This decision gives no approval to start FreeCAD,
 publish RC1, change the host profile in the repository or accept a phase exit.
 
+## RC1 installation and recovery
+
+On 2026-12-15, two local tests on FreeCAD `1.1.4 R45039` gave PASS results after independent review.
+Each test ran one time with limits of 4 GiB and 5 minutes.
+The [PR-13 drill](../RECOVERY_AND_BACKUP.md#december-2026-restore-drill) completed the monthly restore.
+The drill at the Phase 11 gate stays necessary.
+
+**Exit 11-5.** The [direct installation](../OPERATOR_GUIDE.md#direct-installation) used the
+[D-P11-002 Addon](#phase-11-rc1-package-panel).
+The installed manifest and all 158 files agreed with those in the two Addon assemblies.
+A different file test put the beta in `Mod` again after replacement.
+The initial test could not move a read-only test directory. The test with a writable copy gave a PASS result.
+
+For the first start, FreeCAD used a different profile with test preferences.
+FreeCAD had no access to the development checkout.
+The selector activated **TrackTemplate (Development)**. The menu showed **Edit Transition**.
+FreeCAD read one Exit with identity `SET-001/curve-track/2/transition/exit` and length 359.9999999962357 mm.
+The saved state and the document bytes did not change.
+
+The logs contain the GTK and Qt messages from the two FreeCAD tests.
+The cleanup checks gave PASS results for the two FreeCAD tests. The operator profile did not change.
+The USB copy includes the two independent reviews. The receipt for the two tests has SHA-256
+`54d09d2013d282c8666ab43ce53a20038a97ac6987fbb504ca782674772a7504`.
+
+**External inputs.** In standalone Python, the installed Addon read the [B8 model and plan](../OPERATOR_GUIDE.md#straight-b8-reference-turnout).
+The S1 test used only `s1-assembly-reference-package.json` and `s1-assembly-reference-manifest.json` as inputs.
+The Addon read and wrote the same five chair components without the development checkout or saved shapes.
+It rejected a different manifest. Production stayed blocked.
+
+The [clean installation requirement](https://github.com/Richard-Gnitnub/tracktemplate/blob/d5a3db45ab68a192e3d37f9fad5deb9f66f7de81/reference/PROJECT_PLAN.md#L1077-L1079)
+also includes the [assisted S1 pilot](../phase-evidence/S1_PILOT_PLAN.md#bounded-exit-9a-3-acceptance-under-d-p9-009).
+The S1 test did not construct the S1 chair or examine it with the A0 rail.
+Exit 11-5 stays Pending.
+
+## S1 chair and rail in the installed RC1 Addon
+
+**The S1 test for Exit 11-5 gave a PASS result in standalone Python.** On 2026-12-15, the [installed Addon](#rc1-installation-and-recovery)
+made all five parts of the [S1 chair from D-P9-009](../phase-evidence/S1_PILOT_PLAN.md#bounded-exit-9a-3-acceptance-under-d-p9-009).
+The test used Python `3.12.3` with the external package and its manifest.
+The installed Addon had no access to the Git worktree, source evidence or files with FreeCAD shapes.
+
+The initial test for `49c72c2` gave an error because `ChairBaseResearchResult` has no `role`.
+The corrected test gave the same results for the installed Addon and `49c72c2`.
+At 1:1 and 1:76.2, the test compared 491 vertices, 968 edges and 487 faces.
+
+A different test used the [rail checks](../../tests/validate_phase9a_chair_rail_interface.py) and the
+[A0 rail](../phase-evidence/S1_PILOT_PLAN.md#s1-reference-comparison-criteria-under-d-p9-007).
+The test examined nine relations between 24 different points and eight planes.
+All 36 checks gave 0 for each value in `residuals_mm` and `model_residuals_mm`.
+
+The 12 areas where the chair touched the rail agreed with the specified values.
+The inner jaw touched the bottom of the rail head along an edge.
+The key and the outer jaw kept their specified overlap.
+The Addon rejected a change to the rail dimension `rail_web_face_top_from_rail_bottom_mm`.
+The test found a shorter seat. In a different check, it found that the key had no `positive-top-ridge`.
+
+An independent review gave a PASS result.
+The file `summary.json` with the test results has SHA-256 `b7bb741958a8ac6a09132215ede7b25d9a2faec70b5f5ed0104d01ac032d2326`.
+
+Six of the 25 files in the previous FreeCAD test changed. These include the FreeCAD adapter `chair_model_exact.py`.
+The [previous FreeCAD result](../phase-evidence/S1_PILOT_PLAN.md#bounded-exit-9a-3-acceptance-under-d-p9-009) is applicable only to the software and inputs from that test.
+The S1 test for RC1 used no FreeCAD process. The result gives no approval for physical fit or production.
+Exit 11-5 is Pending until the project owner accepts the evidence.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>

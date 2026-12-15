@@ -35,8 +35,8 @@ versioned backup and a tested restore.
 | Local Git history | Active | Protects committed content; it does not protect untracked or ignored files |
 | GitHub `main` | Active and verified 2026-07-28 | Strict, up-to-date `validation` from GitHub Actions app `15368` is required; administrator enforcement is active; force pushes and branch deletion remain blocked; no pull-request review count is required |
 | GitHub remote history | Active | Off-machine copy of pushed Git objects; not a complete backup of ignored assets and not independent of account/repository administration |
-| Independent project-data backup | **Operational for the complete declared project-data scope** | A dated, non-overwriting snapshot on a separate ext4 USB covers `.git`, ignored evidence, repository FCStd fixtures and the source archive; the owner confirmed no valuable external project files require backup |
-| Restore drill | **Passed on 2026-10-07 for the accepted 2026-10-04 set** | Passed and owner-accepted for the complete declared scope on 2026-07-22. See the [initial drill](backup-records/2026-07-22-initial-repository-backup-restore.md). The later drill used a separate empty target and the exact qualified FreeCAD 1.1.4 host. The next monthly drill is due by 2026-11-07. |
+| Independent project-data backup | **Operational for the complete declared project-data scope** | The [December set](#december-2026-restore-drill) includes Git history, local changes, ignored evidence and the external B8 files. |
+| Restore drill | **PASS on 2026-12-15** | [Initial drill](backup-records/2026-07-22-initial-repository-backup-restore.md). Passed and owner-accepted for the complete declared scope on 2026-07-22. Do the next monthly drill by 2027-01-15. Do the drill again at the Phase 11 gate. PR-13 stays open. |
 | Repeat and retention | **Active and verified again 2026-08-01** | The accepted cadence and hard-linked incremental retention were proved again by the [Phase 5 closeout snapshot](backup-records/2026-08-01-phase5-closeout-snapshot.md), covering Git and ignored Phase 5 raw evidence; QA-R01 remains closed |
 
 ## Initial implementation and remaining risk
@@ -619,6 +619,30 @@ The first repository-scope drill is recorded in
 Its remaining scope and acceptance conditions are controlling; the report does
 not extend protection beyond the complete project-data scope declared by the
 owner.
+
+### December 2026 restore drill
+
+The deadline for the full drill was 2026-11-07. The drill on 2026-11-30 included only selected worktrees.
+The drill on 2026-12-15 used USB set `2026-12-15-phase11-rc1-24c1705-01`.
+The set includes the external B8 document and four related files.
+The local copy also contains the temporary Flatpak installation and the previous OCI image files.
+The USB result does not include these two groups.
+
+The first extraction gave a FAIL result because `tar` set the directory permissions before it put all files in the directories.
+The second extraction used `--delay-directory-restore` in empty directories.
+All 298,362 entries agreed with the source inventory. These entries included 924 project FCStd files.
+
+After the change to 124 Git paths in the copy, the Git state of all 63 worktrees agreed with the source records.
+Ten worktrees had 98 paths with local changes.
+The restored commit on `main` was `24c1705975698d87468db57d7d58f22954f3c601`.
+The check with `git fsck --full` gave a PASS result.
+The SHA-256 values for the Templot ZIP, the B14 document and its ignored manifest agreed with the source values.
+
+FreeCAD `1.1.4 R45039` opened a read-only copy of the restored B14 document.
+The test found the active view and all nine specified object names and types.
+FreeCAD closed the copy without a save or an explicit recompute.
+The [independent review](current/PHASE_EVIDENCE.md#rc1-installation-and-recovery) gave a PASS result.
+The USB drive was unmounted after verification. The evidence does not show that the USB drive is in a different physical location.
 
 ## Recovery after an abnormally interrupted export
 
