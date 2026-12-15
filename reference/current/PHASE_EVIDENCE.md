@@ -558,10 +558,10 @@ All six tests gave the same PASS result. We measured the times only for this val
 ## B15 in `validate_rea_trackwork_workflow.py`
 
 The [validator](../../tests/validate_rea_trackwork_workflow.py) uses B15 bytecode again only if the path and all file bytes stay the same.
-For each of the 27 tests, [`checked_b15_source`](../../tests/validate_phase9b_rea_bc_consumers.py) checked the SHA-256 value of the B15 file.
-Each test used a new `ModuleType` object. The validator used `ast.parse` only one time for the B15 file.
+For each of the 27 tests, [`checked_b15_source`](../../tests/validate_phase9b_rea_bc_consumers.py) made sure that the SHA-256 value of the B15 file was correct.
+For each test, `build_railway_module` used `ModuleType` to make a new fixture. The validator used `ast.parse` only one time for the B15 file.
 
-On 2026-12-15, we did the local tests in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
 All six tests of the validator gave the same 27 PASS results. We measured the times only for this validator.
 
 | Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) |
