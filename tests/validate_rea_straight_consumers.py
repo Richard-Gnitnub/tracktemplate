@@ -3,6 +3,8 @@
 
 import ast
 from dataclasses import replace
+from functools import lru_cache
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -36,25 +38,37 @@ CALLERS = ("_rea_c10_local_point", "_rea_c10_offset_from_inner",
 INNER = "_rea_c10_inner_gauge_face"
 
 
-def actual_functions(module, names):
-    contract = json.loads((ROOT / (
-        "reference/contracts/phase1-transition-pilot.json"
-    )).read_text())
-    path = ROOT / contract["source_state"]["b15"]["path"]
-    tree = ast.parse(path.read_text())
+@lru_cache(maxsize=1)
+def _straight_code(path, source, names=None):
+    """Compile one selection. Only the full fixture needs railway setup."""
+    tree = ast.parse(source.decode("utf-8"))
+    railway = None
+    if names is None:
+        railway = consumers.compile_railway(path, tree)
+        module = consumers.build_railway_module(railway)
+        names = {name for name, value in vars(module).items()
+                 if isinstance(value, types.FunctionType)
+                 and value.__code__.co_filename.endswith(".FCMacro")}
     selected = [node for node in tree.body
                 if isinstance(node, ast.FunctionDef) and node.name in names]
     assert {node.name for node in selected} == set(names)
-    exec(compile(ast.Module(body=selected, type_ignores=[]), str(path), "exec"),
-         module.__dict__)
+    definitions = ast.Module(body=selected, type_ignores=[])
+    return railway, compile(definitions, str(path), "exec")
+
+
+def actual_functions(module, names):
+    """Install only the requested definitions into this host's globals."""
+    path, source = consumers.checked_b15_source()
+    _, code = _straight_code(path, source, frozenset(names))
+    exec(code, module.__dict__)
 
 
 def railway_module(bind=True):
-    module = consumers.railway_module()
-    names = {name for name, value in vars(module).items()
-             if isinstance(value, types.FunctionType)
-             and value.__code__.co_filename.endswith(".FCMacro")}
-    actual_functions(module, names)
+    """Bind nested B15 calls to the fresh module before adapter selection."""
+    path, source = consumers.checked_b15_source()
+    railway, code = _straight_code(path, source)
+    module = consumers.build_railway_module(railway)
+    exec(code, module.__dict__)
     if bind:
         module._rea_c10_inner_gauge_face = (
             rea_turnout_rails._ReaInnerGaugeAdapter(
@@ -62,6 +76,64 @@ def railway_module(bind=True):
             )
         )
     return module
+
+
+def validate_code_reuse():
+    """Keep the requested functions and their globals local to each host."""
+    source = (
+        b"raise AssertionError('Unselected statement executed')\n"
+        b"TRACKS = [[1]]\n"
+        b"def turnout_mapping_metrics(): return TRACKS[0][0]\n"
+        b"def extra(): return 3\n"
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        contract = root / "reference/contracts/phase1-transition-pilot.json"
+        contract.parent.mkdir(parents=True)
+
+        def install(data, name="test.FCMacro"):
+            (root / name).write_bytes(data)
+            identity = {
+                "path": name, "sha256": hashlib.sha256(data).hexdigest(),
+            }
+            contract.write_text(json.dumps({
+                "source_state": {"b15": identity},
+            }))
+
+        with patch.object(consumers, "ROOT", root):
+            install(source)
+            first = railway_module(False)
+            first.TRACKS[0][0] = 9
+            second = railway_module(False)
+            original = first.turnout_mapping_metrics
+            reused = second.turnout_mapping_metrics
+            assert original.__code__ is reused.__code__
+            assert reused.__globals__ is vars(second)
+            assert original() == 9 and reused() == 1
+            assert not hasattr(second, "extra")
+
+            left = types.ModuleType("left")
+            right = types.ModuleType("right")
+            actual_functions(left, ("extra",))
+            actual_functions(right, ("extra",))
+            assert left.extra.__code__ is right.extra.__code__
+            assert left.extra.__globals__ is vars(left)
+            assert right.extra.__globals__ is vars(right)
+            assert not hasattr(left, "turnout_mapping_metrics")
+            with unittest.TestCase().assertRaises(AssertionError):
+                actual_functions(left, ("missing",))
+
+            changed = source.replace(b"[[1]]", b"[[2]]")
+            (root / "test.FCMacro").write_bytes(changed)
+            with unittest.TestCase().assertRaises(AssertionError):
+                actual_functions(right, ("extra",))
+            install(changed)
+            assert railway_module(False).turnout_mapping_metrics() == 2
+            install(source)
+            assert railway_module(False).turnout_mapping_metrics() == 1
+            install(source, "other.FCMacro")
+            other = railway_module(False).turnout_mapping_metrics
+            assert other.__code__.co_filename == str(root / "other.FCMacro")
 
 
 class StraightConsumerTests(unittest.TestCase):
@@ -417,6 +489,7 @@ class StraightBindingTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    validate_code_reuse()
     result = unittest.main(exit=False)
     if result.result.wasSuccessful() and not result.result.skipped:
         print("REA B straight closure consumers and session binding passed")
