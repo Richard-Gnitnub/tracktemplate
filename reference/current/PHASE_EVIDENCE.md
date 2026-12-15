@@ -571,9 +571,10 @@ All six tests of the validator gave the same 27 PASS results. We measured the ti
 
 ## B15 in `validate_rea_straight_consumers.py`
 
-The [validator](../../tests/validate_rea_straight_consumers.py) uses B15 bytecode again only if the path, file bytes and selection of functions stay the same.
+The [validator](../../tests/validate_rea_straight_consumers.py) uses B15 bytecode again only if the path, file bytes and selection of `ast.FunctionDef` items stay the same.
 In the seven tests, the number of times that `ast.parse` read the B15 source decreased from 22 to 3.
-The three uses were for `actual_functions`, `railway_module` and the separate [`station_fixture_source`](../../tests/validate_phase7_straight_route.py) fixture.
+With the change, `_straight_code` used `ast.parse` one time for `actual_functions` and one time for `railway_module`.
+The [`station_fixture_source`](../../tests/validate_phase7_straight_route.py) fixture also used `ast.parse` one time.
 The validator used `checked_b15_source` 12 times to make sure that the SHA-256 value was correct.
 
 We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
