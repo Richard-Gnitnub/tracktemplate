@@ -476,6 +476,29 @@ In each check, the command made no new files available. It kept the previous out
   The medians and ranges for more than one cold journey and more than one warm cycle are necessary.
   The [Track 2 limits](#phase-9b-exit-6-acceptance-panel) apply only to the cold journeys.
 
+## RC1 migration and Transition persistence in `FreeCADCmd`
+
+On 2026-12-15, one local test used the installed [RC1 Addon](#phase-11-rc1-package-panel) in FreeCAD `1.1.4 R45039`.
+The [test software](../../tools/rc1_headless.py) at `e932dae` gave four PASS results after independent review.
+These results cover detection, assessment, migration and Transition persistence.
+
+The [migration test](../../tests/freecad_validate_phase4_plain_line_transition_migration.py) used copies of B14, synthetic B15 and mixed documents.
+Only `plain-line-spacing-matched-transition-intent` was in scope.
+For each copy, one transaction added the Entry and Exit records.
+The checks of identity, Undo, Redo and rejection of duplicate records gave PASS results.
+After FreeCAD saved and opened each copy again, the records agreed with the data before Save.
+
+A simulated error during the second B14 write left the copy and its history unchanged.
+All source files stayed unchanged.
+
+The limits were 4 GiB and five minutes.
+The command to stop the timer and service gave code `5` because the service was not loaded.
+The timer and service were inactive. FreeCAD closed all test documents. No test process stayed active.
+The independent review has SHA-256 `566da4c88b37f165da949c66cac632c4d8cf07f0c9f58e092f1f3fd3fdfb59e4`.
+
+The [GUI migration test](#rc1-defects-and-workflow-coverage-for-exits-11-1-to-11-3) stays necessary.
+Exits 11-3 and 11-4 stay Pending. This result gives no approval to migrate a user's document.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
