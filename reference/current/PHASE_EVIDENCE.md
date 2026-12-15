@@ -555,6 +555,20 @@ All six tests gave the same PASS result. We measured the times only for this val
 | `f7d42c7` | 63.04 (61.71 to 63.82) | 63.03 (61.68 to 63.80) |
 | With the change | 1.28 (1.20 to 1.30) | 1.25 (1.18 to 1.27) |
 
+## B15 in `validate_rea_trackwork_workflow.py`
+
+The [validator](../../tests/validate_rea_trackwork_workflow.py) uses B15 bytecode again only if the path and all file bytes stay the same.
+For each of the 27 tests, [`checked_b15_source`](../../tests/validate_phase9b_rea_bc_consumers.py) checked the SHA-256 value of the B15 file.
+Each test used a new `ModuleType` object. The validator used `ast.parse` only one time for the B15 file.
+
+On 2026-12-15, we did the local tests in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests of the validator gave the same 27 PASS results. We measured the times only for this validator.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) |
+| --- | ---: | ---: |
+| `c6e3ab7` | 50.89 (50.58 to 50.90) | 50.87 (50.57 to 50.89) |
+| With the change | 21.12 (21.04 to 21.12) | 21.08 (21.01 to 21.08) |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>

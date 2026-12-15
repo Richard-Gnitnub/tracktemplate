@@ -19,27 +19,38 @@ SENTINEL = "Phase 9B source B/C geometry consumers passed"
 
 def railway_module():
     """Load unchanged analytical helpers; replace only external host access."""
+    path, source = checked_b15_source()
+    tree = ast.parse(source.decode("utf-8"))
+    return build_railway_module(compile_railway(path, tree))
+
+
+def checked_b15_source():
+    """Verify the exact bytes that the fixture will parse."""
     contract = json.loads((ROOT / (
         "reference/contracts/phase1-transition-pilot.json"
     )).read_text())
     identity = contract["source_state"]["b15"]
     path = ROOT / identity["path"]
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == identity["sha256"]
-    tree = ast.parse(path.read_text())
+    source = path.read_bytes()
+    assert hashlib.sha256(source).hexdigest() == identity["sha256"]
+    return path, source
+
+
+def compile_railway(path, tree):
+    """Select the original B15 definitions without keeping fixture state."""
     functions = {
         node.name: node for node in tree.body
         if isinstance(node, ast.FunctionDef)
     }
-    namespace = {"math": math}
+    initializers = []
     for node in tree.body:
         if isinstance(node, ast.Assign):
             try:
-                value = ast.literal_eval(node.value)
+                ast.literal_eval(node.value)
             except (ValueError, TypeError):
                 continue
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    namespace[target.id] = value
+            if all(isinstance(target, ast.Name) for target in node.targets):
+                initializers.append(node)
     calculated = {
         "CROSSOVER_TANGENT_TOLERANCE", "CROSSOVER_CONNECTOR_MAX_SWEEP",
         "CROSSOVER_CONNECTOR_MAX_TOTAL_SWEEP", "CROSSOVER_TOPOLOGY_TANGENT_DOT",
@@ -50,12 +61,10 @@ def railway_module():
                         for t in node.targets)) or (
                 isinstance(node, ast.ClassDef)
                 and node.name == "_CrossoverCandidateFailure"):
-            exec(compile(ast.Module(body=[node], type_ignores=[]),
-                         str(path), "exec"), namespace)
+            initializers.append(node)
     required = {target.id for node in tree.body if isinstance(node, ast.Assign)
                 for target in node.targets if isinstance(target, ast.Name)
                 and target.id.startswith("CROSSOVER_")}
-    assert required <= namespace.keys(), required - namespace.keys()
     selected = set()
     pending = [
         "rea_c10_complete_rail_polylines", "turnout_mapping_metrics",
@@ -78,10 +87,22 @@ def railway_module():
             node.id for node in ast.walk(functions[name])
             if isinstance(node, ast.Name)
         )
-    exec(compile(ast.Module(
+    setup = compile(ast.Module(body=initializers, type_ignores=[]),
+                    str(path), "exec")
+    helpers = compile(ast.Module(
         body=[node for node in tree.body if isinstance(node, ast.FunctionDef)
               and node.name in selected], type_ignores=[],
-    ), str(path), "exec"), namespace)
+    ), str(path), "exec")
+    return setup, frozenset(required), helpers
+
+
+def build_railway_module(code):
+    """Create independent literals, classes and bindings for each host."""
+    setup, required, helpers = code
+    namespace = {"math": math}
+    exec(setup, namespace)
+    assert required <= namespace.keys(), required - namespace.keys()
+    exec(helpers, namespace)
 
     def point(x, y, z=0.0):
         return types.SimpleNamespace(x=float(x), y=float(y), z=float(z))
