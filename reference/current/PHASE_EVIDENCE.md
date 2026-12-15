@@ -633,6 +633,23 @@ All six tests gave the same PASS result with the same 45 JSON keys and their cod
 | `c75bc6a` | 25.44 (25.41 to 25.68) | 25.43 (25.40 to 25.67) | 36408 |
 | With the change | 11.52 (11.50 to 11.89) | 11.52 (11.49 to 11.89) | 37456 |
 
+## Test of `validate_phase9b_chair_s1j.py`
+
+In the [test with standalone Python](../../tests/validate_phase9b_chair_s1j.py), `request_rejections` supplied 32 different inputs for the same S1J package (`tracktemplate:test:synthetic-research-s1j`).
+For each input, `prepare_chair_s1j_model_research` did a check of the assembly and rejected the input.
+
+For these 32 inputs, the validator used `construct_chair_inner_jaw` one time and `construct_chair_outer_jaw` one time.
+In version `0c3605b`, the validator did each of these operations 32 times.
+The validator uses the result of each operation again only if all input values for the operation stay the same.
+
+We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests gave the same PASS result. The value of `rejections` was 61 in each test. We measured only this validator.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB (minimum to maximum) |
+| --- | ---: | ---: | ---: |
+| `0c3605b` | 23.22 (23.05 to 23.76) | 23.22 (23.05 to 23.75) | 40424 (40404 to 40500) |
+| With the change | 11.00 (10.97 to 11.31) | 11.00 (10.97 to 11.31) | 41044 (40836 to 42316) |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
