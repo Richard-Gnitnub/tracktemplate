@@ -383,6 +383,55 @@ RC1 stays `internal-qualification-only`. The S1 chair stays `reference-only`.
 This decision gives no approval to start FreeCAD, publish RC1 or change the seven commands.
 It gives no approval for physical fit, production output or a migration.
 
+## RC1 export tests for Exits 11-3 and 11-4
+
+On 2026-12-15, three local tests of `Core Generate SET-001` gave PASS results after independent review.
+The tests used the installed [D-P11-002 Addon](#phase-11-rc1-package-panel) in FreeCAD `1.1.4 R45039`.
+Each test used a copy of the same input file.
+The tests supplied the output directory automatically.
+The limits for each test were 4 GiB and five minutes.
+
+| Format | CSV | Total files | SHA-256 of the independent review receipt |
+| --- | --- | --- | --- |
+| STEP | On | 4 | `bb8c57a40db1578803ce2df7f58d1a71a8714a22df08b38a562f08333e7dea9a` |
+| STEP | Off | 3 | `ebe5bb51c88fa2d5b347808048c1bee09046e89a495914c488551dc93975f92b` |
+| STL | Off | 2 | `59f68bfeef25e16f8983f85479a8b9a820a8ebf71a137f7ae8a37bd5aca4d5bf` |
+
+FreeCAD read the two STEP files again in each STEP test.
+Each file had two solids. The check `shape.isValid()` gave `True` for each file.
+Only the dates and times in `FILE_NAME` were different from those in the [Phase 10 files](#installed-set-001-step-export).
+The CSV file showed `Success` for both STEP files.
+It showed `Skipped` for the cutting profile and the two centrelines.
+
+For the STL file, the value of `facets` was 8,392. All 419,684 bytes were the same as in the [Phase 10 STL file](#installed-set-001-stl-export).
+With CSV off, the command did not prepare CSV entries or write a CSV file.
+
+In each test, the command made all the files available in one directory operation.
+The file count includes `Core_Dependency_Manifest.json`.
+The checks of the ten dependencies, the file hashes and cleanup gave PASS results.
+The source, the previous output and the usual FreeCAD configuration files did not change.
+The USB backup includes the results, the GTK and Qt messages and the independent reviews.
+
+Evidence of correct output from FreeCAD is necessary for six more [RC1 tests](#rc1-defects-and-workflow-coverage-for-exits-11-1-to-11-3).
+Each test uses one format.
+
+| Command | CSV off | CSV on |
+| --- | --- | --- |
+| Core Generate SET-001 | DXF and SVG | None |
+| Selected Export XO-001 | DXF, STL and STEP | SVG |
+
+For these six tests, 22 checks without FreeCAD gave PASS results after independent review.
+The checks included six simulated errors in the export functions.
+Two checks used changes to the SET-001 input. Four checks used simulated errors during the XO-001 source check.
+In six checks, the output directory was already present.
+In four checks, the test removed the XO-001 selection.
+
+In each check, the command made no new files available.
+It kept the previous output and removed the temporary files.
+These checks give no evidence of document rollback in FreeCAD.
+The independent review receipt has SHA-256
+`a031d34acb4a84e0a1f1817c4f29572c0ce26b46ad6d7bccba844fa6ef4e0f19`.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
