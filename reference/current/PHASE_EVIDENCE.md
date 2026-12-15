@@ -496,8 +496,33 @@ The command to stop the timer and service gave code `5`. The message for the ser
 The timer and service both had `ActiveState=inactive`. FreeCAD closed all test documents. No test process stayed active.
 The independent review has SHA-256 `566da4c88b37f165da949c66cac632c4d8cf07f0c9f58e092f1f3fd3fdfb59e4`.
 
-The [GUI migration test](#rc1-defects-and-workflow-coverage-for-exits-11-1-to-11-3) stays necessary.
+The [GUI test](#rc1-migration-in-the-freecad-gui) gives the result for the same migration in FreeCAD.
 Exits 11-3 and 11-4 stay Pending. This result gives no approval to migrate a user's document.
+
+## RC1 migration in the FreeCAD GUI
+
+On 2026-12-15, the independent review of the [migration test](../../tests/freecad_validate_phase4_plain_line_transition_migration.py) gave **PASS WITH FINDINGS**.
+One local test at `93128e6` used the installed [RC1 Addon](#phase-11-rc1-package-panel) in FreeCAD `1.1.4 R45039`.
+The value of `window_visible` was `true`. The limits were 4 GiB and five minutes.
+
+The test software used the same 44 `assert` statements as in `FreeCADCmd`.
+For each copy of a B14, synthetic B15 or mixed document, one `Undo` removed the Entry and Exit records.
+One `Redo` put the Entry and Exit records back. The Addon rejected duplicate identities.
+After `Save`, FreeCAD opened each copy again. The data agreed with the data before `Save`.
+
+A simulated error during the second write to a different B14 copy left that copy and its history unchanged.
+All source files stayed unchanged. FreeCAD closed all test documents. No test process stayed active.
+After the command to stop the timer and service gave code `5`, the two values of `ActiveState` were `inactive`.
+
+**Finding for Exit 11-4.** The command output contained 33 errors with the text `<class 'NameError'>: name 'Gui' is not defined`.
+In a test without FreeCAD, `runpy.run_path` used a temporary `__main__`.
+This `__main__` did not contain `Gui`. The command output does not show which FreeCAD operations had this error.
+The cause and the effect on the GUI are unknown.
+
+The tests apply only to `plain-line-spacing-matched-transition-intent` on copies.
+They do not show that an operator can start a migration from the Workbench.
+
+The independent review has SHA-256 `e125910bcc5fd28b13ec8d1ab2c5393b3ef9c751abc8833aeff6b845c3048da8`.
 
 # Phase 10 Opening Record
 
