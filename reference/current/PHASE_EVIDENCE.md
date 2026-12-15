@@ -585,6 +585,21 @@ All six tests of the validator gave the same seven PASS results. We measured the
 | `9c9401a` | 49.34 (47.82 to 56.26) | 46.86 (45.13 to 48.96) |
 | With the change | 27.88 (26.41 to 35.56) | 27.62 (26.32 to 34.29) |
 
+## B14 and B15 in `validate_phase7_straight_route.py`
+
+The [validator](../../tests/validate_phase7_straight_route.py) uses bytecode again only if the path, file bytes, `FUNCTION_NAMES` and `CONSTANT_NAMES` stay the same.
+The validator used `load` 27 times for B14 and one time for B15.
+For these files, the number of times that `load` used `ast.parse` decreased from 56 to 2.
+In each version, the validator also used `ast.parse` four times for these files.
+
+We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests gave the same PASS result for `117 legacy cases`. We measured only this validator.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB |
+| --- | ---: | ---: | ---: |
+| `2040430` | 39.78 (38.45 to 40.03) | 36.62 (35.85 to 37.09) | 239124 |
+| With the change | 9.39 (7.63 to 9.86) | 8.43 (7.53 to 9.15) | 243548 |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>

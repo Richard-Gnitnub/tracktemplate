@@ -65,44 +65,60 @@ class Point:
 def _load_straight_namespace(path):
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(path))
+    program = _compile_straight(path, tree, FUNCTION_NAMES, CONSTANT_NAMES)
+    return _build_straight_namespace(program)
+
+
+def _compile_straight(path, tree, function_names, constant_names):
+    """Select the straight functions, literal values and comparison records."""
     definitions = {
         node.name: node
         for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name in FUNCTION_NAMES
+        if isinstance(node, ast.FunctionDef) and node.name in function_names
     }
-    assert set(definitions) == set(FUNCTION_NAMES)
+    assert set(definitions) == set(function_names)
     constants = {}
     constant_nodes = {}
     for node in tree.body:
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if isinstance(target, ast.Name) and target.id in CONSTANT_NAMES:
+            if isinstance(target, ast.Name) and target.id in constant_names:
                 constants[target.id] = ast.literal_eval(node.value)
                 constant_nodes[target.id] = ast.dump(
                     node.value, include_attributes=False
                 )
-    assert set(constants) == set(CONSTANT_NAMES)
+    assert set(constants) == set(constant_names)
     selected = [
         node for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name in FUNCTION_NAMES
+        if isinstance(node, ast.FunctionDef) and node.name in function_names
     ]
     module = ast.Module(body=selected, type_ignores=[])
+    functions = tuple(
+        (name, ast.dump(definitions[name], include_attributes=False))
+        for name in function_names
+    )
+    return (
+        compile(module, str(path), "exec"), tuple(constants.items()),
+        functions, tuple(constant_nodes.items()),
+    )
+
+
+def _build_straight_namespace(program):
+    """Give each caller fresh globals, literal values and evidence maps."""
+    code, constants, functions, constant_nodes = program
     namespace = {
         "bisect": bisect,
         "math": math,
         "uuid": uuid,
     }
-    namespace.update(constants)
-    exec(compile(module, str(path), "exec"), namespace)
+    namespace.update(copy.deepcopy(constants))
+    exec(code, namespace)
     namespace["vector_xy"] = lambda x, y: Point(x, y)
     namespace["new_straight_manager_id"] = lambda: "generated-manager-id"
     return namespace, {
-        "functions": {
-            name: ast.dump(definitions[name], include_attributes=False)
-            for name in FUNCTION_NAMES
-        },
-        "constants": constant_nodes,
+        "functions": dict(functions),
+        "constants": dict(constant_nodes),
     }
 
 
