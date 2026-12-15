@@ -5275,7 +5275,10 @@ def validate_phase11_opening_mutations() -> None:
     for name, old, new, diagnostic in (
         ("unopened", "| Open |", "| Not started |",
          "Only Phase 11 may be open under D-P11-001"),
-        ("premature-credit", "0/7", "1/7", "Phase 11 must open at zero evidenced exits"),
+        ("premature-credit", "1/7", "2/7",
+         "Only Exit 11-5 is evidenced under D-P11-003"),
+        ("lost-credit", "1/7", "0/7",
+         "Only Exit 11-5 is evidenced under D-P11-003"),
     ):
         changed = replace_once(plan, row, replace_once(row, old, new))
         expect_rejected(
@@ -5308,7 +5311,8 @@ def validate_phase11_opening_mutations() -> None:
         row = table_row_containing(evidence, f"| 11-{number} |")
         for name, old, new in (
             ("widened", criterion, "Accept without evidence."),
-            ("accepted", "Pending", "Evidenced"),
+            ("accepted", "Evidenced", "Pending") if number == 5
+            else ("accepted", "Pending", "Evidenced"),
         ):
             changed = replace_once(evidence, row, replace_once(row, old, new))
             expect_rejected(
@@ -5316,6 +5320,39 @@ def validate_phase11_opening_mutations() -> None:
                 lambda value=changed: progress._validate_phase11_opening(value, record),
                 "Phase 11 criteria or pending exit conditions drifted",
             )
+
+
+def validate_rc1_installation_mutations() -> None:
+    """Keep the 11-5 decision separate from broader qualification."""
+    evidence = read("reference/current/PHASE_EVIDENCE.md")
+    register = json.loads(read("reference/current/gate-decisions.json"))
+    records = register["decisions"]
+    record = next(item for item in records if item["id"] == "D-P11-003")
+    expect_rejected(
+        "rc1-installation/missing-decision",
+        lambda: progress._validate_current_decision_register(
+            {**register, "decisions": [r for r in records if r is not record]},
+        ),
+        "current decision chain incomplete or widened",
+    )
+    expect_rejected(
+        "rc1-installation/release-authority",
+        lambda: progress._validate_rc1_installation(
+            evidence, {**record, "authority": "Publish RC1."},
+        ),
+        "D-P11-003 direct installation authority or panel drifted",
+    )
+    for name, prefix, diagnostic in (
+        ("wrong-main", "dfb06c6aba91", "direct installation authority or panel"),
+        ("wrong-start", "54d09d2013d2", "evidence receipt missing or changed"),
+        ("wrong-s1", "b7bb741958a8", "evidence receipt missing or changed"),
+    ):
+        changed = replace_once(evidence, prefix, "0" * len(prefix))
+        expect_rejected(
+            "rc1-installation/" + name,
+            lambda value=changed: progress._validate_rc1_installation(value, record),
+            "D-P11-003 " + diagnostic,
+        )
 
 
 def validate_rc1_input_mutations() -> None:
@@ -10519,6 +10556,7 @@ def main() -> None:
     validate_phase10_exit4_acceptance_mutations()
     validate_phase10_closeout_mutations()
     validate_phase11_opening_mutations()
+    validate_rc1_installation_mutations()
     validate_rc1_input_mutations()
     validate_rc1_package_mutations()
     validate_phase9b_exit2_admission_mutations()
