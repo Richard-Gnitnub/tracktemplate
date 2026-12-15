@@ -3,6 +3,7 @@
 
 import ast
 import copy
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -202,10 +203,10 @@ def validate_signature(signature):
     assert baseline == saved
 
 
-def _frozen_calculation():
-    """Compile the final frozen pure closure, preserving historical aliases."""
-    assert hashlib.sha256(B15_PATH.read_bytes()).hexdigest() == B15_SHA256
-    tree = ast.parse(B15_PATH.read_text(encoding="utf-8"))
+@lru_cache(maxsize=1)
+def _calculation_code(path, source, caller_names):
+    """Compile the selected closure and historical callers without a host."""
+    tree = ast.parse(source.decode("utf-8"))
     functions, aliases, constants = {}, {}, {}
     for node in tree.body:
         if isinstance(node, ast.FunctionDef):
@@ -240,32 +241,100 @@ def _frozen_calculation():
             and isinstance(child.ctx, ast.Load)
             and (child.id in functions or child.id in constants)
         )
-    namespace = {
-        "math": math, "re": re, "time": time,
-        "hashlib": hashlib, "json": json,
-    }
-    exec(compile(ast.Module(
+    calculation = compile(ast.Module(
         body=sorted(nodes, key=lambda node: node.lineno), type_ignores=[],
-    ), str(B15_PATH), "exec"), namespace)
+    ), str(path), "exec")
     # Use the actual inherited cached caller and freshness guards, with only
     # document/extractor callbacks supplied by the in-memory test fixture.
     callers = []
     for name in (
-        *CALLERS, "_A8A7B13_GENERATION_CONTEXT_WITHOUT_SETTINGS_CHECK",
+        *caller_names, "_A8A7B13_GENERATION_CONTEXT_WITHOUT_SETTINGS_CHECK",
     ):
         node = copy.deepcopy(functions[name])
         node.name = name
         callers.append(node)
+    labels = []
     for name in (
         "CHAIR_STATUS_STALE", "CHAIR_STATUS_NOT_ANALYSED",
         "CHAIR_POSITION_MARKER_ROLE", "CHAIR_PROTECTED_MARKER_ROLE",
         "CHAIR_FOOTPRINT_MARKER_ROLE", "CHAIR_ANALYSIS_GROUP_ROLE",
     ):
-        namespace[name] = ast.literal_eval(constants[name].value)
-    exec(compile(ast.Module(
+        value = ast.literal_eval(constants[name].value)
+        assert isinstance(value, str)
+        labels.append((name, value))
+    operations = compile(ast.Module(
         body=callers, type_ignores=[],
-    ), str(B15_PATH), "exec"), namespace)
+    ), str(path), "exec")
+    return calculation, tuple(labels), operations
+
+
+def _load_calculation(path, expected_sha256, caller_names):
+    """Verify the exact source before lookup and bind fresh globals every time."""
+    source = path.read_bytes()
+    assert hashlib.sha256(source).hexdigest() == expected_sha256
+    calculation, labels, operations = _calculation_code(path, source, caller_names)
+    namespace = {
+        "math": math, "re": re, "time": time,
+        "hashlib": hashlib, "json": json,
+    }
+    exec(calculation, namespace)
+    namespace.update(labels)
+    exec(operations, namespace)
     return namespace
+
+
+def _frozen_calculation():
+    return _load_calculation(B15_PATH, B15_SHA256, CALLERS)
+
+
+def validate_calculation_reuse():
+    """Check code identity, source changes and isolation of the caller aliases."""
+    source = (
+        b"raise AssertionError('Unselected statement executed')\n"
+        b"CHAIR_STATUS_STALE = CHAIR_STATUS_NOT_ANALYSED = 'status'\n"
+        b"CHAIR_POSITION_MARKER_ROLE = CHAIR_PROTECTED_MARKER_ROLE = 'point'\n"
+        b"CHAIR_FOOTPRINT_MARKER_ROLE = CHAIR_ANALYSIS_GROUP_ROLE = 'group'\n"
+        b"VALUES = [[1]]\n"
+        b"def analyse_chair_position_records(): return VALUES[0][0]\n"
+        b"def original(): return analyse_chair_position_records()\n"
+        b"saved = original\n"
+        b"_A8A7B13_GENERATION_CONTEXT_WITHOUT_SETTINGS_CHECK = original\n"
+        b"def original(): return 3\n"
+    )
+    digest = hashlib.sha256(source).hexdigest()
+    with tempfile.TemporaryDirectory() as directory:
+        path = pathlib.Path(directory) / "sample.FCMacro"
+        path.write_bytes(source)
+        first = _load_calculation(path, digest, ("saved",))
+        first["VALUES"][0][0] = 9
+        second = _load_calculation(path, digest, ("saved",))
+        for name in ("analyse_chair_position_records", "saved"):
+            assert first[name].__code__ is second[name].__code__
+            assert first[name].__globals__ is first
+            assert second[name].__globals__ is second
+        assert first["saved"]() == 9 and second["saved"]() == 1
+        assert "original" not in second
+
+        changed = source.replace(b"[[1]]", b"[[2]]")
+        path.write_bytes(changed)
+        try:
+            _load_calculation(path, digest, ("saved",))
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("Unverified source reused a cached calculation")
+        updated = _load_calculation(
+            path, hashlib.sha256(changed).hexdigest(), ("saved",),
+        )
+        assert updated["saved"]() == 2
+        path.write_bytes(source)
+        assert _load_calculation(path, digest, ("saved",))["saved"]() == 1
+        latest = _load_calculation(path, digest, ("original",))
+        assert latest["original"]() == 3 and "saved" not in latest
+        other = path.with_name("other.FCMacro")
+        other.write_bytes(source)
+        moved = _load_calculation(other, digest, ("original",))
+        assert moved["original"].__code__.co_filename == str(other)
 
 
 def _deterministic(result):
