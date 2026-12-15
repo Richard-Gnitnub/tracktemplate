@@ -670,9 +670,9 @@ All six tests gave the same PASS result. We measured only this validator.
 ## B15 in `validate_chair_analysis_reuse.py`
 
 The [validator](../../tests/validate_chair_analysis_reuse.py) used [`_frozen_calculation`](../../tests/validate_chair_analysis_signature.py) to make 30 fixtures.
-For each fixture, `_load_calculation` made sure that the file bytes gave the value of `B15_SHA256`.
+For each fixture, `_load_calculation` made sure that the hash of the B15 file bytes was equal to `B15_SHA256`.
 The validator uses B15 bytecode again only if the path, file bytes and `CALLERS` stay the same.
-Each fixture has a new `namespace` with new functions.
+Each fixture has a new `namespace` with new items of type `types.FunctionType`.
 
 For these 30 fixtures, the number of times that the validator used `ast.parse` for B15 decreased from 30 to 1.
 In each version, the validator also used `ast.parse` for B15 one time in `validate_presentation_and_wrappers` and one time in `validate_binding`.
