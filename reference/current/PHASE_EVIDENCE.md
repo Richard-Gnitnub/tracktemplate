@@ -524,6 +524,21 @@ They do not show that an operator can start a migration from the Workbench.
 
 The independent review has SHA-256 `e125910bcc5fd28b13ec8d1ab2c5393b3ef9c751abc8833aeff6b845c3048da8`.
 
+## Exit 11-4 test with the corrected launcher
+
+On 2026-12-15, the independent review gave **PASS** for one local [migration test](#rc1-migration-in-the-freecad-gui) in FreeCAD `1.1.4 R45039`.
+The [launcher](../../tools/freecad_bridge/transition_migration.py) in [PR #422](https://github.com/Richard-Gnitnub/tracktemplate/pull/422) at `07c30f6` supplied `Gui` to the temporary `__main__`.
+The 164 inputs included the same [RC1 Addon](#phase-11-rc1-package-panel). The value of `window_visible` was `true`.
+
+The test used copies of B14, synthetic B15 and mixed files.
+All 44 `assert` statements from the first test gave the expected results without changes to the test criteria.
+None of the 33 previous `Gui` errors occurred again.
+The command output contained the two diagnostics `Failed to load module "xapp-gtk3-module"` and `Qt: Session management error: Could not open network socket`.
+All source files stayed unchanged. No test process stayed active.
+
+This result applies only to `plain-line-spacing-matched-transition-intent` on copies. Exit 11-4 stays Pending.
+The independent review has SHA-256 `d08c47feeaaf0831848e0a5dd4b67885471c8857e2ac1878c5656e870d5dcd09`.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
