@@ -626,7 +626,7 @@ The validator uses the result again only if all input values for the operation s
 The validator used `construct_chair_l1_outer_jaw` 32 times in each version.
 
 We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
-All six tests gave the same PASS result with the same 45 values in `rejections`. We measured only this validator.
+All six tests gave the same PASS result with the same 45 JSON keys and their codes in `rejections`. We measured only this validator.
 
 | Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB |
 | --- | ---: | ---: | ---: |
