@@ -602,12 +602,12 @@ All six tests gave the same PASS result for `117 legacy cases`. We measured only
 
 ## Test of `validate_phase9a_chair_rail_interface.py`
 
-In the [standalone test](../../tests/validate_phase9a_chair_rail_interface.py), `request_rejections` supplied 32 different inputs for the same package.
-For each input, `prepare_chair_rail_research` checked the assembly and rejected the input.
+In the [test with standalone Python](../../tests/validate_phase9a_chair_rail_interface.py), `request_rejections` supplied 32 different inputs for the same package.
+For each input, `prepare_chair_rail_research` did a check of the assembly and rejected the input.
 
 For these 32 inputs, the validator used `construct_chair_inner_jaw` and `construct_chair_outer_jaw` one time each.
-In the previous version, the validator used each function 32 times.
-The validator uses the result of each function again only if all input values for that function stay the same.
+In version `42556f0`, the validator did each of these operations 32 times.
+The validator uses the result of each operation again only if all input values for the operation stay the same.
 
 We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
 All six tests gave the same PASS result. We measured only this validator.
