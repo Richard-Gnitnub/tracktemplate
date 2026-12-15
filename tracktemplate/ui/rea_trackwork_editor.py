@@ -216,7 +216,7 @@ class ReaTrackworkEditorController:
         """Build the selected turnout in a separate reference document."""
         obj = self._preview_record(
             entity_id, self.can_build_b8_reference_turnout,
-            message="Select the reviewed left-hand facing Normal B8 "
+            message="Select the left-hand facing Normal B8 "
                     "turnout at 1500 mm and finish any open edit.",
         )
         return self.workflow.build_b8_reference_turnout(
@@ -300,7 +300,7 @@ class ReaTrackworkEditorController:
         """Preview one S1 at T4 using the current saved C9.25 turnout."""
         obj = self._preview_record(
             entity_id, self.can_preview_c925_s1_chair,
-            message="Select the reviewed left-hand facing C9.25 turnout.",
+            message="Select the left-hand facing C9.25 turnout.",
         )
         return self.workflow.preview_c925_s1_chair(
             self.document, obj, model_path, self._c925_s1_preview,
@@ -339,16 +339,16 @@ class ReaTrackworkEditorPanel:
         self.scroll_area.setWidget(self.widget)
         layout = qt_widgets.QVBoxLayout(self.widget)
 
-        research = qt_widgets.QLabel(
-            "Research. Source limits apply; production is unavailable. "
+        notice = qt_widgets.QLabel(
+            "Source limits apply. Production is unavailable. "
             "Use Rebuild display after reopening or changing a host."
         )
-        research.setWordWrap(True)
-        layout.addWidget(research)
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
         self.records_combo = qt_widgets.QComboBox()
         self.records_combo.setObjectName("TrackTemplateReaRecords")
         layout.addWidget(self.records_combo)
-        self.identity_label = qt_widgets.QLabel("New REA B/C research record")
+        self.identity_label = qt_widgets.QLabel("New REA B/C record")
         layout.addWidget(self.identity_label)
 
         self.kind_combo = qt_widgets.QComboBox()
@@ -609,12 +609,12 @@ class ReaTrackworkEditorPanel:
             self._refresh_choices()
             self._available = True
             self._set_editing(False)
-            self.identity_label.setText("New REA B/C research record")
+            self.identity_label.setText("New REA B/C record")
             self._loaded_numbers = {}
             self.exit_profile_combo.setCurrentIndex(0)
             self.rail_end_profile_combo.setCurrentIndex(0)
             self.last_error = None
-            self.status_label.setText("Research: ready for an explicit action.")
+            self.status_label.setText("")
         except (TypeError, ValueError, RuntimeError) as error:
             self._available = False
             self._report_error(error)
@@ -700,8 +700,7 @@ class ReaTrackworkEditorPanel:
                 widget.setText(text)
                 self._loaded_numbers[name] = (text, number)
         self.identity_label.setText(
-            "{} | {} | research".format(intent.entity_id,
-                                         intent.template_set_id),
+            "{} | {}".format(intent.entity_id, intent.template_set_id),
         )
         self._set_editing(True)
 
@@ -715,7 +714,7 @@ class ReaTrackworkEditorPanel:
                               if candidate is obj)
             self._refresh_choices(identifier)
             self.last_result, self.last_error = obj, None
-            self.status_label.setText("Created REA B/C research trackwork.")
+            self.status_label.setText("Trackwork created.")
         except (TypeError, ValueError, RuntimeError) as error:
             self._report_error(error)
 
@@ -726,7 +725,7 @@ class ReaTrackworkEditorPanel:
             )
             self._load_form(intent)
             self.last_error = None
-            self.status_label.setText("Editing REA B/C research trackwork.")
+            self.status_label.setText("Editing trackwork.")
         except (TypeError, ValueError, RuntimeError) as error:
             self._report_error(error)
 
@@ -737,7 +736,7 @@ class ReaTrackworkEditorPanel:
             self._refresh_choices(intent.entity_id)
             self._load_form(intent)
             self.last_result, self.last_error = obj, None
-            self.status_label.setText("REA B/C research changes applied.")
+            self.status_label.setText("Changes applied.")
         except (TypeError, ValueError, RuntimeError) as error:
             self._report_error(error)
 
@@ -750,7 +749,7 @@ class ReaTrackworkEditorPanel:
         self.ratio_edit.setText("")
         self.chainage_edit.setText("")
         self._loaded_numbers = {}
-        self.identity_label.setText("New REA B/C research record")
+        self.identity_label.setText("New REA B/C record")
         self.last_result = None
         if self._available:
             self.last_error = None
@@ -762,7 +761,7 @@ class ReaTrackworkEditorPanel:
                 self.records_combo.currentData(),
             )
             self.last_error = None
-            self.status_label.setText("REA B/C research display rebuilt.")
+            self.status_label.setText("Display rebuilt.")
         except (TypeError, ValueError, RuntimeError) as error:
             self._report_error(error)
 

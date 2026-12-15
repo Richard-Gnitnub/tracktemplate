@@ -152,6 +152,8 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(self.invoke(), "accepted")
         self.assertEqual(self.calls, [curve, manager, manager, other])
         self.assertIn("B/C", curve.text)
+        self.assertIn("not approved for production", curve.tooltip)
+        self.assertNotIn("research", curve.tooltip.lower())
         self.assertEqual(len(self.attachments), 1)
         self.assertIs(self.module.dialog_exec, self.original)
         self.assertIs(self.module.CurveInputDialog, curve_class)
@@ -230,7 +232,7 @@ class CompositionTests(unittest.TestCase):
         panel = manager._tracktemplate_rea_panel
         self.assertEqual(panel.choose_c925_s1_model(), path)
         get_file.assert_called_once_with(
-            manager, "Select the reviewed S1 chair model", "",
+            manager, "Select the S1 chair model", "",
             "FreeCAD documents (*.FCStd)",
         )
         args = path, object(), object(), Mock()

@@ -89,7 +89,7 @@ def _require_b8_intent(intent):
         or intent.reference_chainage_mm != REVIEWED_TOE_CHAINAGE_MM
     ):
         raise ValueError(
-            "Select a left-hand facing Normal B8 at the reviewed 1500 mm toe."
+            "Select a left-hand facing Normal B8 with its toe at 1500 mm."
         )
 
 
@@ -200,7 +200,7 @@ def _host_settings(document, host, intent):
             raise ValueError("The B8 host track configuration is missing.")
         width = _number(tracks[track - 2].get("width"))
     if (width, depth) != (_WIDTH_MM, B8_SOLID_TIMBER_DEPTH_MM):
-        raise ValueError("B8 requires the reviewed 32 mm width and 2 mm depth.")
+        raise ValueError("B8 requires a 32 mm width and 2 mm depth.")
     return settings, width, depth, (route_id, track, raw_configs, numbers)
 
 
@@ -314,7 +314,7 @@ def _check_occupancy(document, selected, intent):
 
 def _snapshot_b8_host(document, host, intent, record):
     if not _is_b8_host(document, host):
-        raise ValueError("Select the reviewed generated B8 centreline.")
+        raise ValueError("Select the generated B8 centreline.")
     settings, width, depth, configurations = _host_settings(
         document, host, intent,
     )
@@ -325,7 +325,7 @@ def _snapshot_b8_host(document, host, intent, record):
         length, dimensions, intent.orientation,
     )
     if not lower <= intent.reference_chainage_mm <= upper:
-        raise ValueError("The B8 host is too short for the reviewed turnout.")
+        raise ValueError("The host is too short for the B8 turnout.")
     _check_occupancy(document, record, intent)
     owners = (document, host, settings)
     identity = (
@@ -353,7 +353,7 @@ def snapshot_b8_source(document, obj):
 def prepare_b8_creation(document, host):
     """Validate the selected host and prepare a new reviewed B8 intent."""
     if not can_select_b8_creation_host(document, host):
-        raise ValueError("Select the reviewed generated B8 centreline.")
+        raise ValueError("Select the generated B8 centreline.")
     intent = ReaTrackworkIntent(
         entity_id="REA-" + uuid4().hex,
         entity_kind="turnout",

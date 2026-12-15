@@ -350,6 +350,9 @@ def _check_b8_composition():
 
         chooser.return_value = ""
         assert invoke() is None
+        chooser.assert_called_once_with(
+            gui.getMainWindow.return_value, "Select the B8 inputs folder", "",
+        )
         build.assert_not_called()
         chooser.return_value = "/reviewed/B8"
 
@@ -591,6 +594,9 @@ def validate():
         runpy.run_path(str(ENTRY))
         gui.addWorkbench.assert_called_once()
         workbench, = gui.addWorkbench.call_args.args
+        assert workbench.ToolTip == (
+            "Create and edit model railway track templates."
+        )
         native = _NativeWorkbench()
         gui.addCommand.assert_not_called()
         assert not hasattr(workbench, "__Workbench__")
