@@ -617,6 +617,22 @@ All six tests gave the same PASS result. We measured only this validator.
 | `42556f0` | 30.95 (30.63 to 30.98) | 30.95 (30.62 to 30.97) | 41680 |
 | With the change | 18.15 (17.56 to 18.22) | 18.15 (17.56 to 18.22) | 42232 |
 
+## Test of `validate_phase9b_chair_l1_model.py`
+
+In the [test with standalone Python](../../tests/validate_phase9b_chair_l1_model.py), `request_rejections` supplied 32 different inputs for the same L1 package.
+For these inputs, the validator used `construct_chair_l1_inner_jaw` one time.
+In version `c75bc6a`, the validator did this operation 32 times.
+The validator uses the result again only if all input values for the operation stay the same.
+The validator used `construct_chair_l1_outer_jaw` 32 times in each version.
+
+We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests gave the same PASS result with the same 45 JSON keys and their codes in `rejections`. We measured only this validator.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB |
+| --- | ---: | ---: | ---: |
+| `c75bc6a` | 25.44 (25.41 to 25.68) | 25.43 (25.40 to 25.67) | 36408 |
+| With the change | 11.52 (11.50 to 11.89) | 11.52 (11.49 to 11.89) | 37456 |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>

@@ -6,7 +6,7 @@ prove no source fidelity, physical fit or manufacturing tolerance.
 """
 
 import copy
-from dataclasses import fields, FrozenInstanceError
+from dataclasses import fields, FrozenInstanceError, replace
 from fractions import Fraction
 import hashlib
 import json
@@ -34,6 +34,7 @@ from validate_phase9a_chair_model_scale import (  # noqa: E402
     assert_diagnostic,
     request_rejections,
 )
+from validate_phase9a_chair_rail_interface import _reuse_request_jaw  # noqa: E402
 from validate_phase9a_chair_seat import (  # noqa: E402
     canonical_json,
     resign_package,
@@ -183,6 +184,34 @@ def validate_signature(model):
     assert model.request_json == canonical_json(REQUEST)
 
 
+def validate_inner_jaw_reuse(full_size):
+    """Keep exact L1 clipping and fresh bindings across repeated requests."""
+    original = dict(full_size.geometry.components)["inner-jaw"]
+    parameters = original.parameters
+    construct = chair_research.construct_chair_l1_inner_jaw
+    with _reuse_request_jaw("construct_chair_l1_inner_jaw") as info:
+        build = chair_research.construct_chair_l1_inner_jaw
+        first = build(parameters)
+        equivalent = replace(parameters)
+        second = build(equivalent)
+        assert first == second == original and first is not second
+        assert second.parameters is equivalent
+        assert info().misses == info().hits == 1
+
+        # The synthetic clamp is 9 mm minus the 1 mm inset. A float key
+        # would lose this change at the clipped centre sample.
+        delta = Fraction(1, 10 ** 17)
+        changed = replace(parameters, inner_outline_inset_mm=1 + delta)
+        variant = build(changed)
+        assert variant == construct(changed)
+        plinth = dict(variant.source_sections_mm)["plinth"]
+        assert plinth[21][0] == "plinth-21"
+        assert plinth[21][2] == 8 - delta
+        assert build(parameters) == original
+        assert info().misses == 3
+    assert chair_research.construct_chair_l1_inner_jaw is construct
+
+
 def validate_success():
     """Reconstruct without source reads; retain inputs and full-size state."""
     record, manifest = l1_tests.synthetic_l1_package_records()
@@ -235,6 +264,7 @@ def validate_success():
         assert (result.manifest_signature != first.manifest_signature) == (
             change_manifest
         )
+    validate_inner_jaw_reuse(full_size)
     return record, manifest
 
 
@@ -246,18 +276,23 @@ def validate_rejections(record, manifest):
         chair_model_research, "project_chair_assembly_to_model",
         side_effect=AssertionError("invalid input reached model projection"),
     ):
-        for name, request, code in request_rejections():
-            before = copy.deepcopy(request)
-            try:
-                chair_model_research.prepare_chair_l1_model_research(
-                    package, text, request,
-                )
-            except definitions.ChairDefinitionError as error:
-                assert_diagnostic(error, code)
-                observed[name] = error.code
-            else:
-                raise AssertionError(name + ": invalid request accepted")
-            assert request == before
+        # Only the request varies. The three outer-jaw parts retain their
+        # own parameter bindings, so rebuild them with each assembly.
+        with _reuse_request_jaw("construct_chair_l1_inner_jaw") as info:
+            for name, request, code in request_rejections():
+                before = copy.deepcopy(request)
+                try:
+                    chair_model_research.prepare_chair_l1_model_research(
+                        package, text, request,
+                    )
+                except definitions.ChairDefinitionError as error:
+                    assert_diagnostic(error, code)
+                    observed[name] = error.code
+                else:
+                    raise AssertionError(name + ": invalid request accepted")
+                assert request == before
+            assert len(observed) >= 32
+            assert info().misses == 1 and info().hits == len(observed) - 1
         observed.update(l1_tests.validate_rejections(
             record, manifest,
             lambda selected, related: (
