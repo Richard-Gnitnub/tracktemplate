@@ -1,37 +1,47 @@
 # TrackTemplate operator guide
 
-Use these procedures for the [development Addon and test conditions](current/PHASE_EVIDENCE.md#phase-10-exit-3-acceptance-panel).
-See the [project plan](PROJECT_PLAN.md) for beta status.
+For the internal RC1 test, use [direct installation](#direct-installation) only.
+[D-P11-002](current/PHASE_EVIDENCE.md#phase-11-rc1-package-panel) identifies the Addon for this test.
+The [project plan](PROJECT_PLAN.md) gives the release status.
 
 ## Before installation
 
 1. Get the Addon and its source commit from the packaging owner.
-   Get the FreeCAD host profile with approval for the test.
-   Get copies of the input documents for each workflow.
-2. Compare the FreeCAD version, platform and bundled stack with that profile.
-   See the [compatibility contract](contracts/phase1-compatibility.json).
-   If you find a difference, stop. Tell the packaging owner about the difference.
-3. Use **Save** for all documents with changes. Stop FreeCAD.
+   Get the approved test profile, the input files and the `companion` directory.
+   Keep the source files. Use only copies for the tests.
+2. Compare the FreeCAD and KDE Platform commits with the [approved host profile](current/PHASE_EVIDENCE.md#phase-10-beta-addon-admission-panel).
+   Use Flatpak FreeCAD `1.1.4 R45039` with CPython `3.13.16` and Qt and PySide `6.11.3`.
+   Use the contract in the Addon at `reference/contracts/phase1-compatibility.json`.
+   If a value is different, stop. Tell the packaging owner about the difference.
+3. Use **Save** for all open documents. Then stop FreeCAD.
 4. Make a copy of the FreeCAD user data and the source documents.
 
-The installation tests used development Addon `0.1.0` on Flatpak FreeCAD
-`1.1.4 R45039` with CPython `3.13.16` and Qt and PySide `6.11.3`.
-That host profile had approval for the tests only.
-The [installation evidence](current/PHASE_EVIDENCE.md#phase-10-exit-3-acceptance-panel)
-gives the source commit and the host profile.
+Do not put the supplied `companion` directory in the Addon.
+Open `companion/NOTICE.md` to read the licence and the two reference documents.
+Keep `LICENSE`, `reference/PROVENANCE.md` and `reference/LICENSING_BOUNDARIES.md` in that directory.
+The Addon does not contain the two reference documents.
 
 ## Addon installation and replacement
 
 ### Direct installation
 
-1. Find `Mod` in the FreeCAD user data for the supplied profile.
-2. If you replace an Addon, move the previous `tracktemplate_dev` directory to a different location.
-   Keep that location separate from `Mod`.
-3. Put a copy of the supplied Addon directory in `Mod`.
-   Use `tracktemplate_dev` as the directory name.
-   Make sure that `package.xml` is in the top level of `tracktemplate_dev`.
+1. Find `Mod` in the user data for the test profile.
+   For a new installation, start with an empty `Mod` directory.
+2. For a replacement, move the previous `tracktemplate_dev` directory to a location that is not in `Mod`.
+   If you cannot move the directory, stop. Do not change the previous installation.
+3. Put a copy of the supplied `tracktemplate_dev` directory in `Mod`.
+   Make sure that `Mod/tracktemplate_dev/package.xml` shows TrackTemplate version `0.1.0`.
+4. In `Mod/tracktemplate_dev`, use `sha256sum development-addon-manifest.json`.
+   Compare the result with the [RC1 manifest SHA-256](current/PHASE_EVIDENCE.md#phase-11-rc1-package-panel).
+   If the result is different from the RC1 value, do not start FreeCAD.
+   Tell the packaging owner about the difference.
+   If the values are different and you replaced an Addon, [restore the previous installation](#if-a-check-fails).
+
+The beta has the same version number and a different manifest.
 
 ### Addon Manager with local Git
+
+This procedure applies only to the [previous installation tests](current/PHASE_EVIDENCE.md#phase-10-exit-3-acceptance-panel).
 
 1. Start FreeCAD with the supplied profile.
 2. Use the local Git repository from the packaging owner as the Addon Manager source.
@@ -42,16 +52,20 @@ gives the source commit and the host profile.
 
 The [Addon Manager test](current/PHASE_EVIDENCE.md#two-routes-for-addon-installation)
 used the Addon Manager installation API with a local Git repository.
-Use the applicable test evidence for installation from the public catalogue.
+The test did not use the public catalogue.
 
 ## First start
 
-1. Start FreeCAD. Select **TrackTemplate (Development)** in the Workbench
-   selector.
-2. Make sure that FreeCAD shows the **TrackTemplate** menu.
-3. Open a copy of the supplied 360 mm Exit document.
-   Make sure that FreeCAD shows the Exit with a length of 360 mm.
-4. Close the copy. Keep the source document and the previous Addon.
+1. For RC1, make sure that Richard gave approval for this FreeCAD test.
+   Use the approved test profile with only this Addon in `Mod`.
+   Start FreeCAD without access to the development checkout.
+2. In the Workbench selector, select **TrackTemplate (Development)**.
+3. Make sure that the **TrackTemplate** menu shows **Edit Transition**.
+4. Open a copy of `inputs/exit/edited-transition.FCStd`.
+   Make sure that the document contains one Exit.
+   The [first start check](current/PHASE_EVIDENCE.md#rc1-installation-and-recovery) reads the saved data with the FreeCAD API.
+   The identity for this Exit is `SET-001/curve-track/2/transition/exit`. The nominal length is 360 mm.
+5. Do not use **Save**. Close the copy.
 
 ## Workbench commands
 
@@ -78,11 +92,18 @@ gives the tested inputs and results.
 
 ### Straight B8 reference turnout
 
-1. Open the supplied straight centreline document. Select the centreline.
-   Use **Create B8 Turnout** to make the straight Normal B8 record.
-2. Select the turnout record. Use **Build B8 Reference Turnout**.
-3. Select the directory with `models/B8-J2-X9-98-chairs.FCStd` and
-   `fit/solid-fit-plan.json`. Make sure that FreeCAD opens the reference turnout in a different document.
+For **Create B8 Turnout**, use a document with one straight centreline.
+The `inputs/B8` directory does not contain this document.
+The `inputs/B8` directory supplies the model and the plan for **Build B8 Reference Turnout** only.
+
+1. Open a copy of the centreline document.
+   The test used a 5000 mm centreline.
+   The centreline started at X = 0 and Y = 0. Its direction was +X.
+   The template width was 32 mm and the timber depth was 2 mm.
+2. Select the centreline. Use **Create B8 Turnout** to make the straight Normal B8 record.
+3. Select the new turnout record. Use **Build B8 Reference Turnout**.
+4. Select `inputs/B8`. This directory must contain `models/B8-J2-X9-98-chairs.FCStd` and `fit/solid-fit-plan.json`.
+5. Make sure that FreeCAD opens the reference turnout in a different document.
 
 The [B8 source conditions](current/PHASE_EVIDENCE.md#build-b8-reference-turnout-in-the-workbench)
 identify the required centreline and the limits of the reference model.
