@@ -61,9 +61,18 @@ gives the tested inputs and results.
 ### Transitions
 
 1. Open a document. Use **Create Transition** to set the values for one Entry or Exit.
-2. Select the transition in the active document. Use **Edit Transition** to change its values.
-   Use **Save As** to keep the input file.
-3. Select one transition. Use **Validate Transition**.
+2. Use **Edit Transition** to show the red centreline.
+3. Move the mouse pointer to the red centreline.
+   If you use the standard FreeCAD shortcuts, push **G** two times to open **Clarify Selection**.
+   In the `TransitionPreviewCentreline` menu, select the transition.
+4. Use **Edit Transition** again. Make sure that the editor shows the correct identity and length.
+   If **Apply** is not available, do steps 3 and 4 again.
+   If you select only the transition object, **Apply** is not available.
+5. Set the new length in **Transition length (mm)**. Select **Apply**.
+   Use **Save As** with a different filename to keep the input file.
+6. Close the new file. Open the new file again.
+   In the active document, select one full transition object.
+   Use **Validate Transition**.
    Read the result and the measured centreline length.
    If the result shows an error, keep the diagnostic with the document copy.
 

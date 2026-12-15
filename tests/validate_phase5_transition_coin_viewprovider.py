@@ -316,6 +316,17 @@ def _validate_restore_style_attach():
     assert view_object.Proxy is proxy
     assert proxy.attached is True
     assert view_object.SwitchNode.children == [proxy.selection_root]
+    # FreeCAD can request the unset mode twice when Edit reopens a preview.
+    original_mode = view_object.DisplayMode
+    for _ in range(2):
+        assert proxy.setDisplayMode("") == proxy.getDefaultDisplayMode()
+    assert view_object.DisplayMode == original_mode
+    assert proxy.getDisplayModes(view_object) == [original_mode]
+    for invalid in (" ", None):
+        _expect_state_error(
+            lambda: proxy.setDisplayMode(invalid),
+            "unknown-coin-view-mode",
+        )
     assert proxy.dispose() is True
 
 
