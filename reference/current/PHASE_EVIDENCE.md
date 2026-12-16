@@ -843,6 +843,21 @@ These results do not show that the shapes are the same.
 We did not start FreeCAD.
 [Exit 11-4](#phase-11-exit-conditions) is Pending.
 
+## Exit 11-6 tests with `NC`
+
+In the [tests](../../tests/validate_licensing_controls.py), we used six values for `package_license` in a package manifest.
+We used the same six values for `license_expression` in a package manifest and an output manifest.
+Each input with `license_expression` had `output_affecting=True`.
+The values included `NC` and `CC-BY-NC-SA-4.0`.
+
+We did each test with and without `--require-project-cleared`.
+Before the change, [`validate_dependency_manifest.py`](../../tools/validate_dependency_manifest.py) gave no errors in the 36 tests.
+After the change, it rejected the status `project-cleared` in all 36 tests.
+
+The status in the [S1 manifest](../manifests/s1-chair-pilot.dependency-manifest.json) stays `unknown`.
+These tests give no approval for production output.
+[Exit 11-6](#phase-11-exit-conditions) is Pending.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
