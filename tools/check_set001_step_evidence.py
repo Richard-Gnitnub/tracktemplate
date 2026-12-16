@@ -8,10 +8,12 @@ from pathlib import Path
 import re
 
 
-STEP_FILES = frozenset({
-    "Curve_Set_001_Combined_Solid_Assembly.step",
-    "Curve_Set_001_Track_Template_Compound.step",
-})
+# Phase 1 B14 Generate and final selected-export overwrite, respectively.
+_B14_PRODUCT_COUNTERS = {
+    "Curve_Set_001_Combined_Solid_Assembly.step": (2, 6),
+    "Curve_Set_001_Track_Template_Compound.step": (1, 5),
+}
+STEP_FILES = frozenset(_B14_PRODUCT_COUNTERS)
 XO001_STEP_BASENAME = (
     "Straight_Integrated_managed_crossover_Set_001_"
     "Integrated_Crossover_Template_01.step"
@@ -65,15 +67,42 @@ def _comparison_records(path):
 
 def compare_step_records(reference, observed):
     """Report changed direction components without judging shape equivalence."""
+    return _compare_step_records(reference, observed, b14_overwrite=False)
+
+
+def compare_b14_overwrite(reference, overwrite):
+    """Compare a final B14 selected export and report both PRODUCT counters."""
+    return _compare_step_records(reference, overwrite, b14_overwrite=True)
+
+
+def _check_product(records, counter):
+    # Check the whole seventh DATA record, including both copies of
+    # the counter, the translator version and the context reference.
+    label = f"Open CASCADE STEP translator 7.8 {counter}".encode("ascii")
+    expected = b"\n#7 = PRODUCT('%s',\n  '%s','',(#8))" % (label, label)
+    if len(records) < 7 or records[6] != expected:
+        raise ValueError("Unexpected STEP PRODUCT at DATA record 7")
+
+
+def _compare_step_records(reference, observed, *, b14_overwrite):
     if Path(reference).name != Path(observed).name:
         raise ValueError("Expected matching SET-001 STEP filenames")
     old_hash, old_header, old_time, original = _comparison_records(reference)
     new_hash, new_header, new_time, output = _comparison_records(observed)
     if old_header != new_header:
         raise ValueError("STEP header differs outside the FILE_NAME timestamp")
+    report = {
+        "reference_sha256": old_hash, "observed_sha256": new_hash,
+        "timestamp_changed": old_time != new_time,
+    }
+    if b14_overwrite:
+        counters = _B14_PRODUCT_COUNTERS[Path(reference).name]
+        _check_product(original, counters[0])
+        _check_product(output, counters[1])
+        report["product_counters"] = list(counters)
     changes = []
     for index, (left, right) in enumerate(zip(original, output, strict=True), 1):
-        if left == right:
+        if left == right or (b14_overwrite and index == 7):
             continue
         before = _DIRECTION.fullmatch(left)
         after = _DIRECTION.fullmatch(right)
@@ -88,10 +117,8 @@ def compare_step_records(reference, observed):
                     "before": old, "after": new,
                     "absolute_delta": str(abs(Decimal(new) - Decimal(old))),
                 })
-    return {
-        "reference_sha256": old_hash, "observed_sha256": new_hash,
-        "timestamp_changed": old_time != new_time, "changes": changes,
-    }
+    report["changes"] = changes
+    return report
 
 
 def check_xo001_step_files(directory):
