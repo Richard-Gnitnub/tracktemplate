@@ -434,7 +434,7 @@ def _validate_dependency(value, index, errors):
     )
 
     if decision is not None and decision.get("status") == "project-cleared":
-        if license_expression.upper() == "NOASSERTION":
+        if license_expression.strip().upper() == "NOASSERTION":
             errors.append(path + " cannot be project-cleared with NOASSERTION")
         if attestation is None or attestation.get("status") == "missing":
             errors.append(path + " cannot be project-cleared without authority evidence")
@@ -524,7 +524,8 @@ def validate_document(document, require_project_cleared=False):
     status = decision.get("status") if decision is not None else None
     if status == "project-cleared":
         if kind == "package" and subject is not None:
-            if str(subject.get("package_license", "")).upper() == "NOASSERTION":
+            package_license = str(subject.get("package_license", ""))
+            if package_license.strip().upper() == "NOASSERTION":
                 errors.append(
                     "$.subject.package_license cannot be NOASSERTION for project-cleared status"
                 )
