@@ -845,12 +845,12 @@ We did not start FreeCAD.
 
 ## Exit 11-6 tests with `NC`
 
-In the [tests](../../tests/validate_licensing_controls.py), we used six values for `package_license` in a package manifest.
-We used the same six values for `license_expression` in a package manifest and an output manifest.
-Each input with `license_expression` had `output_affecting=True`.
-The values included `NC` and `CC-BY-NC-SA-4.0`.
+In the [tests](../../tests/validate_licensing_controls.py), we used 6 examples for `package_license` in a package manifest.
+We used the same 6 examples for `license_expression` in a package manifest and an output manifest.
+In these 36 tests, each input with `license_expression` had `output_affecting=True`.
+The examples included `NC` and `CC-BY-NC-SA-4.0`.
 
-We did each test with and without `--require-project-cleared`.
+We did 18 tests with `--require-project-cleared` and the same 18 tests without it.
 Before the change, [`validate_dependency_manifest.py`](../../tools/validate_dependency_manifest.py) gave no errors in the 36 tests.
 After the change, it rejected the status `project-cleared` in all 36 tests.
 
