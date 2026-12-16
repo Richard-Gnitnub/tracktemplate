@@ -92,6 +92,8 @@ def build_steps(
             (
                 str(python_executable),
                 str(root / "tools" / "run_standalone_validators.py"),
+                "--workers",
+                "2",
                 "--profile",
                 "ci",
             ),

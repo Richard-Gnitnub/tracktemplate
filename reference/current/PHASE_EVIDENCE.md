@@ -703,6 +703,26 @@ In one paired block, the value of `wall` increased by 0.13 s.
 | `a3a2e60` | 27.77 (26.65 to 28.02) | 26.93 (24.41 to 27.09) | 243776 (243560 to 243804) |
 | With the change | 23.08 (20.39 to 28.15) | 21.46 (20.21 to 26.33) | 245608 (245080 to 248176) |
 
+## Local tests with `run_regression_pipeline.py`
+
+[`run_regression_pipeline.py`](../../tools/run_regression_pipeline.py) starts `run_standalone_validators.py` with `--workers 2` and `--profile ci` for `standalone-contracts`.
+The [test](../../tests/validate_regression_pipeline.py) makes sure that all three validation profiles use this command after `validation-preflight-and-ruff` and `python-syntax`.
+
+We measured the `standalone` validation profile with standalone Python `3.12.3` (2026-12-16).
+The first test stopped before the end. The table gives the results of the four subsequent tests.
+The values from `os.getloadavg()` changed during the tests.
+
+In each of these four tests, the same 239 validators gave PASS results.
+For each validator, we made sure that the hash of its command output was equal to `output_sha256`.
+The median of `wall` decreased by 308.11 s. The medians of `cpu` and `sampled_tree_peak_kib` increased.
+
+| Version | Test | `wall` in s | `cpu` in s | `sampled_tree_peak_kib` in KiB |
+| --- | ---: | ---: | ---: | ---: |
+| `5f9a345` | 1 | 554.04 | 542.05 | 460364 |
+| `5f9a345` | 2 | 683.16 | 597.06 | 447016 |
+| With `--workers 2` | 1 | 341.94 | 609.10 | 754512 |
+| With `--workers 2` | 2 | 279.05 | 549.58 | 754456 |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
