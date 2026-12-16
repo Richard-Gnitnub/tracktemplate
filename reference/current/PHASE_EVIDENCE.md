@@ -541,23 +541,24 @@ The independent review has SHA-256 `d08c47feeaaf0831848e0a5dd4b67885471c8857e2ac
 
 ## Exit 11-4 check after a SET-001 DXF error
 
-On 2026-12-16, the independent review gave **PASS** for one local test of [“rollback”](#phase-11-exit-conditions) in the FreeCAD `1.1.4 R45039` GUI.
+On 2026-12-16, the independent review gave **PASS** for one local [“real-GUI” test of “rollback”](#phase-11-exit-conditions) in FreeCAD `1.1.4 R45039`.
 The test used the installed [RC1 Addon](#phase-11-rc1-package-panel) and a copy of the [SET-001 input](#rc1-output-tests-for-exits-11-3-and-11-4) with SHA-256 prefix `82b896b3`.
-The test software supplied the directory. The values of `selection_before` and `preselection_before` were `[]` and `null`.
+The test software supplied the directory. It recorded `[]` for `selection_before` and `null` for `preselection_before`.
 
-With CSV off, `Core Generate SET-001` wrote two DXF files to a temporary directory.
-The test software simulated an `OSError` immediately after the command wrote the second file.
+With `Include CSV inventory` off, `Core Generate SET-001` wrote two DXF files to a temporary directory.
+The test software simulated an `OSError` after the command wrote the second file.
 FreeCAD showed `not-published`. The command made no new files available.
 
 The five previous DXF files and their manifest kept the same bytes and identities.
-FreeCAD closed the two temporary documents. The command removed the temporary directory.
+For the two temporary `App.Document` objects, `temporary_documents_closed` was `true`. The command removed the temporary directory.
 
-The source document stayed active. The object data, view data and source file did not change.
-The `Undo` and `Redo` records stayed the same.
-The command stayed available. The editor mode for `RailwayCurveSettings.Label` did not include `ReadOnly`.
+After the error, `ActiveDocument` was the source `App.Document`.
+The source file and the data for each object and its `ViewObject` did not change.
+The checks of `UndoCount`, `UndoNames`, `RedoCount` and `RedoNames` showed no change.
+The command was available after the error. For `RailwayCurveSettings`, the result of `getEditorMode("Label")` did not include `ReadOnly`.
 
-After the error, the test software did not change the source document or use `Save`.
-It did not open the file again. The result applies only to this error. Exit 11-4 stays Pending.
+After the error, the test software did not change the source `App.Document` or use `Save`.
+It did not use `openDocument` again. The result is only for this error. Exit 11-4 stays Pending.
 The independent review has SHA-256 `be7e3aabf0b20871d26898b60531ee5ad74a3633cd825c9d42aea90fd45c81ee`.
 
 ## B15 in `validate_phase9b_p_dependent_recalculation.py`
