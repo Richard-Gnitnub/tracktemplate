@@ -561,27 +561,28 @@ After the error, the test software did not change the source `App.Document` or u
 It did not use `openDocument` again. The result is only for this error. Exit 11-4 stays Pending.
 The independent review has SHA-256 `be7e3aabf0b20871d26898b60531ee5ad74a3633cd825c9d42aea90fd45c81ee`.
 
-## Exit 11-4 check when the SET-001 DXF output directory is already there
+## Exit 11-4 check with a directory at the path for SET-001 DXF output
 
 On 2026-12-16, the independent review gave **PASS** for one local [“real-GUI” test](#phase-11-exit-conditions) of [“publication without replacement”](#phase-9b-exit-5-acceptance-panel) in FreeCAD `1.1.4 R45039`.
-The test used the same installed [RC1 Addon](#phase-11-rc1-package-panel) and a copy of the same input as the [previous DXF error test](#exit-11-4-check-after-a-set-001-dxf-error).
-The test software supplied the path. It recorded `[]` for `selection_before` and `null` for `preselection_before`.
+The installed [RC1 Addon](#phase-11-rc1-package-panel) was the same as in the [previous test of a DXF error](#exit-11-4-check-after-a-set-001-dxf-error).
+This test used a copy of the same input.
+The test software supplied the path for `Select Core Generate output folder`. It recorded `[]` for `selection_before` and `null` for `preselection_before`.
 
 With `Include CSV inventory` off, `Core Generate SET-001` wrote five DXF files and their manifest to a temporary directory.
-The test software used the start and end points of the 6,296 `LINE` items in sequence to calculate the hashes.
+The test software used the two end points of each of the 6,296 `LINE` items in sequence to calculate the hashes.
 These hashes agreed with those for the [previous DXF output](#rc1-output-tests-for-exits-11-3-and-11-4).
 The ten items in `dependencies` agreed with those in the previous manifest.
 
 The test software then made the output directory and put `competing.txt` in it.
-The command used `renameat2` once. The result was `EEXIST` (17).
+The command used `renameat2` one time. The result was `EEXIST` (17).
 FreeCAD showed `not-published`. The command made no new files available.
 
 The output directory and `competing.txt` kept their identities. The bytes in `competing.txt` did not change.
 The five previous DXF files and their manifest kept the same bytes and identities.
-The command closed all five temporary documents and removed the temporary directory.
+For the five `temporary_document` entries in `writer_calls`, `temporary_documents_closed` was `true`. The command removed the temporary directory.
 
 After the error, `ActiveDocument` was the source `App.Document`.
-The source file, the object data, the `ViewObject` data and the selection did not change.
+The source file and the selection did not change. The data for each item in `Objects` and its `ViewObject` did not change.
 The checks of `UndoCount`, `UndoNames`, `RedoCount` and `RedoNames` showed no change.
 The command was available. For `RailwayCurveSettings`, the result of `getEditorMode("Label")` did not include `ReadOnly`.
 
