@@ -40,6 +40,21 @@ RUNTIME = {"freecad": {
 }}
 QUALIFICATION = {"runtime": RUNTIME, "development_checkpoint": "10.2A8A7B16"}
 
+# SET-001 manifests for input 82b896b3, results.json e3b5fc79b859.
+# See RC1 output tests for Exits 11-3 and 11-4 in PHASE_EVIDENCE.md.
+REVIEWED_MODEL_HASHES = {
+    ("dxf", False):
+        "e78cd5152ee174b7ac54b796ddceee2607b1d620673c6250996976df349eaa06",
+    ("svg", False):
+        "5223c2f9aa3c70ef759e6ddcd9a334f841c211be3efda10bacd71699e45dce32",
+    ("stl", False):
+        "a831f73399d9fa08b02a2fa15e6ffbbe140176b915ca0ebf7bd0e19b1bd755a4",
+    ("step", False):
+        "8b28aeecf52a82a2df911553131810bc1a72f09d75960339f322f2128378eae6",
+    ("step", True):
+        "3678b83a7538535cbc5c10e14ef51b75eaa874a25b9112cfa49a66d69dadc944",
+}
+
 
 def _metadata(path):
     payload = path.read_bytes()
@@ -213,6 +228,43 @@ class ExportRoute(TestCase):
                          settings_index)
         self.assertEqual(len(set(paths)), len(FORMATS))
         self.assertEqual(set(self.output.iterdir()), {self.prior, *paths})
+
+    def test_manifest_identity_tracks_export_choices(self):
+        # Use the saved lengths in mm. The usual fixture rounds them.
+        settings = self.document.getObject("Settings")
+        tracks = json.loads(settings.TrackConfigurationJSON)
+        tracks[0].update(
+            entry_transition_length=559.4102547270278,
+            exit_transition_length=559.4102547270278,
+        )
+        settings.TrackConfigurationJSON = json.dumps(tracks)
+
+        other = self.output.with_name("other")
+        other.mkdir()
+        input_id = "tracktemplate:core-canonical-input"
+        cases = [(fmt, False, self.output) for fmt in FORMATS]
+        cases.extend([("step", True, self.output), ("step", False, other)])
+        for fmt, include_csv, folder in cases:
+            with self.subTest(fmt=fmt, csv=include_csv, folder=folder.name):
+                self.prompt.return_value = (fmt, include_csv)
+                self.pick_directory.return_value = str(folder)
+                result = self._run()
+                self.assertEqual(result["publication_state"], "published")
+                output = Path(result["output_directory"])
+                self.assertEqual(output.parent, folder)
+                manifest = json.loads((output / DEPENDENCY).read_bytes())
+                expected = REVIEWED_MODEL_HASHES[fmt, include_csv]
+                subject = manifest["subject"]
+                self.assertEqual(subject["canonical_model_sha256"], expected)
+                source, = (
+                    item["source"] for item in manifest["dependencies"]
+                    if item["identifier"] == input_id
+                )
+                self.assertEqual(source["evidence_sha256"], expected)
+                self.assertEqual(
+                    source["locator"],
+                    f"core-generate-curved-plain-line-v1:{expected}",
+                )
 
     def test_csv_is_optional_and_part_of_the_same_set(self):
         self.prompt.return_value = ("step", True)
