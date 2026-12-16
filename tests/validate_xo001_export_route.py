@@ -210,6 +210,40 @@ class ExportRoute(TestCase):
         self.box.addButton.assert_not_called()
         self._assert_previous_only()
 
+    def test_replacing_whole_selection_after_csv_blocks_publication(self):
+        self.prompt.return_value = ("svg", True)
+        replacement = SimpleNamespace(Document=self.document)
+        self.assertEqual(replacement, self.outline)
+        self.assertIsNot(replacement, self.outline)
+        selection = self.gui.Selection.getSelectionEx
+        write_csv = xo001_export.write_core_export_csv
+        staged = set()
+
+        def replace_after_csv(path, rows):
+            write_csv(path, rows)
+            staged.update(item.name for item in Path(path).parent.iterdir())
+            selection.return_value = [
+                SimpleNamespace(Object=replacement, SubElementNames=()),
+            ]
+
+        with patch.object(
+            xo001_export, "write_core_export_csv", replace_after_csv,
+        ):
+            result = self._run()
+
+        self.assertEqual(staged, {f"{PAYLOAD}.svg", CSV})
+        self.assertIs(selection.return_value[0].Object, replacement)
+        self.assertEqual(result["publication_state"], "not-published")
+        self.assertEqual(result["successful_files"], 0)
+        self.assertEqual(result["output_directory"], str(self.parent))
+        self.assertEqual(result["manifest_path"], "")
+        details = "\n".join(result["failure_details"])
+        self.assertIn("document, selection or Workbench changed", details)
+        self.box.setDetailedText.assert_called_with(details)
+        self.box.addButton.assert_not_called()
+        self.qt_gui.QDesktopServices.openUrl.assert_not_called()
+        self._assert_previous_only()
+
     def test_completed_result_opens_only_the_published_folder(self):
         self.box.clickedButton.return_value = self.box.addButton.return_value
         result = self._run()
