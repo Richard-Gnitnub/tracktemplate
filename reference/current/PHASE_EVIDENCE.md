@@ -833,12 +833,12 @@ We [compared](../../tools/check_set001_step_evidence.py) the STEP files from the
 For each RC1 file, we used the Phase 7 file with the same filename.
 The results were the same with CSV on and off.
 
-In each file, all 12,605 `CARTESIAN_POINT` items were the same.
+In each RC1 file, all 12,605 `CARTESIAN_POINT` items were the same as those in the Phase 7 file.
 In 32 of the 10,510 `DIRECTION` items, one value was different.
 The maximum value of `absolute_delta` was `1E-15`.
 The only other differences were the date and time in `FILE_NAME`.
 
-The [tests](../../tests/validate_set001_step_evidence.py) do not set a tolerance for these differences.
+The [tests](../../tests/validate_set001_step_evidence.py) do not give a tolerance for these differences.
 These results do not show that the shapes are the same.
 We did not start FreeCAD.
 [Exit 11-4](#phase-11-exit-conditions) is Pending.
