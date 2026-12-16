@@ -38,7 +38,8 @@ CALLERS = ("_rea_c10_local_point", "_rea_c10_offset_from_inner",
 INNER = "_rea_c10_inner_gauge_face"
 
 
-@lru_cache(maxsize=1)
+# Readiness alternates explicit callers and the full railway fixture.
+@lru_cache(maxsize=2)
 def _straight_code(path, source, names=None):
     """Compile one selection. Only the full fixture needs railway setup."""
     tree = ast.parse(source.decode("utf-8"))
@@ -115,11 +116,20 @@ def validate_code_reuse():
             left = types.ModuleType("left")
             right = types.ModuleType("right")
             actual_functions(left, ("extra",))
+            # The offline readiness cases alternate both selections.
+            third = railway_module(False)
+            assert third is not first and third is not second
+            metric = third.turnout_mapping_metrics
+            assert metric.__code__ is original.__code__
+            assert metric.__globals__ is vars(third)
+            assert metric() == 1
+            assert not hasattr(third, "extra")
             actual_functions(right, ("extra",))
             assert left.extra.__code__ is right.extra.__code__
             assert left.extra.__globals__ is vars(left)
             assert right.extra.__globals__ is vars(right)
             assert not hasattr(left, "turnout_mapping_metrics")
+            assert left.extra() == right.extra() == 3
             with unittest.TestCase().assertRaises(AssertionError):
                 actual_functions(left, ("missing",))
 
@@ -127,10 +137,15 @@ def validate_code_reuse():
             (root / "test.FCMacro").write_bytes(changed)
             with unittest.TestCase().assertRaises(AssertionError):
                 actual_functions(right, ("extra",))
+            with unittest.TestCase().assertRaises(AssertionError):
+                railway_module(False)
             install(changed)
             assert railway_module(False).turnout_mapping_metrics() == 2
+            # The changed source must displace the oldest selection.
             install(source)
-            assert railway_module(False).turnout_mapping_metrics() == 1
+            restored = railway_module(False).turnout_mapping_metrics
+            assert restored() == 1
+            assert restored.__code__ is not original.__code__
             install(source, "other.FCMacro")
             other = railway_module(False).turnout_mapping_metrics
             assert other.__code__.co_filename == str(root / "other.FCMacro")
