@@ -591,6 +591,34 @@ It did not use `openDocument` again.
 The result is only for this error. Exit 11-4 stays Pending.
 The independent review has SHA-256 `d46a94311332ba423285c971ddfcec99f7be44cb8a2ab4279e7c9c7a047b6441`.
 
+## Exit 11-4 check when the source changes after the command writes the SET-001 DXF files
+
+On 2026-12-16, the independent review gave **PASS** for one local [“real-GUI” test](#phase-11-exit-conditions) in FreeCAD `1.1.4 R45039`.
+The test used the installed [RC1 Addon](#phase-11-rc1-package-panel) and a copy of the [SET-001 input](#rc1-output-tests-for-exits-11-3-and-11-4) with SHA-256 prefix `82b896b3`.
+The test software supplied the output directory. It recorded `[]` for `selection_before` and `null` for `preselection_before`.
+
+With `Include CSV inventory` off, `Core Generate SET-001` wrote five DXF files to a temporary directory.
+The test software used the two end points of each of the 6,296 `LINE` items in sequence to calculate the hashes.
+These hashes agreed with those for the [previous DXF output](#rc1-output-tests-for-exits-11-3-and-11-4).
+The five names in the `temporary_document` entries were not in the result of `app.listDocuments()`.
+Then the test software changed `RailwayTrackCentreline_00.Placement`.
+This change moved the `T01` centreline by +1 mm along X.
+
+The diagnostic included `the prepared document changed during export.` FreeCAD showed `not-published`.
+The command did not write a new manifest.
+The command made no new files available and removed the temporary directory.
+The five previous DXF files, their manifest and `previous.txt` kept the same bytes and identities.
+
+After the error, `ActiveDocument` was the source `App.Document`. The centreline kept its new position.
+The only entry for `Undo` was `SET-001 source change`. There was no entry for `Redo`.
+The input file and the selection did not change.
+
+The command was available. For `RailwayCurveSettings`, the result of `getEditorMode("Label")` did not include `ReadOnly`.
+The test software did not use `Undo` or `Save`. It did not use `openDocument` again.
+
+The result is only for this change at this step. Exit 11-4 stays Pending.
+The independent review has SHA-256 `3ee34f8d79c80d11cf5b0074e5180107172d68941e04aafb3cc96651c40a3e4a`.
+
 ## B15 in `validate_phase9b_p_dependent_recalculation.py`
 
 The [validator](../../tests/validate_phase9b_p_dependent_recalculation.py) uses `_legacy_code` to get the B15 bytecode for `is_any_generated_output`, `is_generated_group` and `remove_all_generated_outputs`.
