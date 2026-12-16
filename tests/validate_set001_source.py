@@ -232,7 +232,38 @@ def _fixture_unchanged(doc, source):
     source.verify_current()
 
 
+def _check_centreline_placement():
+    """Check both snapshots as the T01 centreline moves and returns."""
+    doc = make_fixture()
+    shape = doc.getObject("Engraving1").Shape
+
+    def placement(x_mm):
+        return SimpleNamespace(toMatrix=lambda: SimpleNamespace(
+            A=(1, 0, 0, x_mm, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
+        ))
+
+    # Set the root explicitly in every state so the BRep bytes stay equal.
+    shape.Placement = placement(0)
+    brep = shape.exportBrepToString()
+    original = read_set001_source(doc)
+    original.verify_current()
+    doc.getObject("ProductionSchedule").Label = "Schedule for review"
+    original.verify_current()
+
+    shape.Placement = placement(1)
+    assert shape.exportBrepToString() == brep
+    _refuses(original.verify_current, "document changed during export")
+    moved = read_set001_source(doc)
+    moved.verify_current()
+
+    shape.Placement = placement(0)
+    assert shape.exportBrepToString() == brep
+    original.verify_current()
+    _refuses(moved.verify_current, "document changed during export")
+
+
 def main():
+    _check_centreline_placement()
     doc = make_fixture()
     assert can_read_set001_source(doc)
     assert not can_read_set001_source(None)
