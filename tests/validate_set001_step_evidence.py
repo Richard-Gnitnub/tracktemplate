@@ -18,6 +18,7 @@ from check_set001_step_evidence import (  # noqa: E402
     check_step_shape,
     check_xo001_step_files,
     check_xo001_step_shape,
+    compare_b14_overwrite,
     compare_step_records,
 )
 
@@ -47,6 +48,16 @@ _RECORDS = _STEP.replace(
     b"#5 = CARTESIAN_POINT('',(0.,1.,0.));\n"
     b"#6 = DIRECTION('',(1.,6.249996075684E-06,0.));\nENDSEC;\nEND-ISO",
 )
+_PRODUCT = (
+    b"#7 = PRODUCT('Open CASCADE STEP translator 7.8 1',\n"
+    b"  'Open CASCADE STEP translator 7.8 1','',(#8));\n"
+    b"#8 = PRODUCT_CONTEXT('',#9,'mechanical');\n"
+    b"#9 = APPLICATION_CONTEXT('design');\n"
+)
+_GENERATE = _RECORDS.replace(
+    b"ENDSEC;\nEND-ISO", _PRODUCT + b"ENDSEC;\nEND-ISO",
+)
+_OVERWRITE = _GENERATE.replace(b"7.8 1", b"7.8 5")
 _XO_REFERENCE = {
     "solids": 3,
     "bounds_mm": [[0, 988.296323], [-66, 922.295255], [0, 1]],
@@ -105,14 +116,73 @@ class CheckStepEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "regular SET-001 STEP file"):
             check_step_file(linked)
 
-    def _compare(self, observed, *, original=_RECORDS, name=_INDIVIDUAL):
-        reference = self.folder / _INDIVIDUAL
+    def _pair(self, original, observed, reference_name, name):
+        reference = self.folder / reference_name
         reference.write_bytes(original)
         directory = self.folder / "output"
         directory.mkdir(exist_ok=True)
         output = directory / name
         output.write_bytes(observed)
-        return compare_step_records(reference, output)
+        return reference, output
+
+    def _compare(self, observed, *, original=_RECORDS, name=_INDIVIDUAL):
+        pair = self._pair(original, observed, _INDIVIDUAL, name)
+        return compare_step_records(*pair)
+
+    def test_b14_overwrite_reports_counters_and_direction_changes(self):
+        for name, original, selected, counters in (
+            (_INDIVIDUAL, _GENERATE, _OVERWRITE, [1, 5]),
+            (_COMBINED, _GENERATE.replace(b"7.8 1", b"7.8 2"),
+             _OVERWRITE.replace(b"7.8 5", b"7.8 6"), [2, 6]),
+        ):
+            with self.subTest(name=name):
+                pair = self._pair(original, selected, name, name)
+                with self.assertRaisesRegex(ValueError, "DATA record 7"):
+                    compare_step_records(*pair)
+                self.assertEqual(compare_b14_overwrite(*pair)["changes"], [])
+                later = selected.replace(b"12:16:51", b"21:12:32")
+                later = later.replace(b"075684E", b"07568E")
+                pair = self._pair(original, later, name, name)
+                report = compare_b14_overwrite(*pair)
+                self.assertEqual(report["product_counters"], counters)
+                self.assertTrue(report["timestamp_changed"])
+                self.assertEqual(
+                    report["reference_sha256"], sha256(original).hexdigest(),
+                )
+                self.assertEqual(
+                    report["observed_sha256"], sha256(later).hexdigest(),
+                )
+                self.assertEqual(report["changes"], [{
+                    "entity": "#6", "axis": "Y",
+                    "before": "6.249996075684E-06",
+                    "after": "6.24999607568E-06", "absolute_delta": "4E-18",
+                }])
+
+    def test_b14_overwrite_rejects_other_record_changes(self):
+        cases = (
+            (_GENERATE, _GENERATE),
+            (_GENERATE, _OVERWRITE.replace(b"7.8 5", b"7.8 3")),
+            (_GENERATE, _OVERWRITE.replace(b"7.8 5", b"7.8 6", 1)),
+            (_GENERATE.replace(b"7.8 1", b"7.8 2"), _OVERWRITE),
+            (_GENERATE, _OVERWRITE.replace(b"7.8 5", b"7.9 5")),
+            (_GENERATE, _OVERWRITE.replace(b"(#8)", b"(#9)")),
+            (_GENERATE, _OVERWRITE.replace(b"#7 =", b"#10 =")),
+            (_GENERATE, _OVERWRITE.replace(b"0.,1.,0.", b"0.,2.,0.")),
+            (_GENERATE, _OVERWRITE.replace(b"#8 =", b"#10=OTHER();\n#8 =")),
+            (_GENERATE, _OVERWRITE.replace(
+                b"#9 = APPLICATION_CONTEXT('design');\n", b"",
+            )),
+            (_RECORDS, _RECORDS),
+        )
+        for index, (original, selected) in enumerate(cases):
+            with self.subTest(case=index), self.assertRaises(ValueError):
+                compare_b14_overwrite(
+                    *self._pair(original, selected, _INDIVIDUAL, _INDIVIDUAL)
+                )
+        with self.assertRaises(ValueError):
+            compare_b14_overwrite(
+                *self._pair(_GENERATE, _OVERWRITE, _INDIVIDUAL, _COMBINED)
+            )
 
     def test_direction_changes_have_no_acceptance_threshold(self):
         later = _RECORDS.replace(b"12:16:51", b"15:30:10")
