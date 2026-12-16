@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,9 @@ from tools import validation_execution_policy as execution_policy  # noqa: E402
 
 
 SENTINEL = "TRACKTEMPLATE_REGRESSION_PIPELINE="
+SYNTAX_SENTINEL = "Tracked Python and FCMacro parsing passed"
+STANDALONE_SENTINEL = "TRACKTEMPLATE_STANDALONE_VALIDATION="
+GUI_SENTINEL = "TRACKTEMPLATE_PHASE5_VIEWPROVIDER_GUI="
 PROFILES = (
     "standalone",
     "transition",
@@ -85,7 +89,7 @@ def build_steps(
                 str(python_executable),
                 str(root / "tools" / "validate_python_syntax.py"),
             ),
-            "Tracked Python and FCMacro parsing passed",
+            SYNTAX_SENTINEL,
         ),
         PipelineStep(
             "standalone-contracts",
@@ -97,7 +101,7 @@ def build_steps(
                 "--profile",
                 "ci",
             ),
-            "TRACKTEMPLATE_STANDALONE_VALIDATION=",
+            STANDALONE_SENTINEL,
         ),
     ]
 
@@ -204,7 +208,7 @@ def build_steps(
                             / "run-phase5-transition-viewprovider"
                         ),
                     ),
-                    "TRACKTEMPLATE_PHASE5_VIEWPROVIDER_GUI=",
+                    GUI_SENTINEL,
                     environment=(
                         ("TRACKTEMPLATE_VALIDATION_MEMORY_MAX_MIB",
                          str(memory_max_mib)),
@@ -281,13 +285,55 @@ def _display_path(path, root):
         return str(path)
 
 
+def _success_line(line, sentinel):
+    """Match the complete message emitted by the step."""
+    if not line.startswith(sentinel):
+        return False
+    suffix = line[len(sentinel):].rstrip("\n")
+    if sentinel == SYNTAX_SENTINEL:
+        return re.fullmatch(r" \([1-9][0-9]* files\)", suffix) is not None
+    if not sentinel.endswith("="):
+        return not suffix
+
+    try:
+        record = json.loads(suffix)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(record, dict):
+        return False
+    if sentinel == STANDALONE_SENTINEL:
+        total = record.get("total_count")
+        return (
+            record.get("profile") == "ci"
+            and type(total) is int
+            and total > 0
+            and type(record.get("passed_count")) is int
+            and record.get("passed_count") == total
+            and type(record.get("failed_count")) is int
+            and record.get("failed_count") == 0
+            and record.get("failed") == []
+        )
+    if sentinel == GUI_SENTINEL:
+        ready = record.get("gui_ready")
+        result = record.get("result")
+        return (
+            isinstance(ready, dict)
+            and ready.get("main_window_visible") is True
+            and ready.get("splash_visible") is False
+            and isinstance(result, dict)
+            and bool(result)
+        )
+    return record.get("status") == "passed"
+
+
 def _log_contains(path, sentinel):
     with path.open(
         "r",
         encoding="utf-8",
         errors="replace",
     ) as stream:
-        return any(sentinel in line for line in stream)
+        next(stream, None)  # The pipeline records the command first.
+        return any(_success_line(line, sentinel) for line in stream)
 
 
 def _validate_steps(steps):
