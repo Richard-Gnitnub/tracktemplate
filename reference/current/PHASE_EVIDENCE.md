@@ -685,6 +685,24 @@ All six tests gave the same PASS result. We measured only this validator.
 | `ee32563` | 19.31 (19.30 to 19.33) | 19.31 (19.30 to 19.33) | 241788 (241732 to 241880) |
 | With the change | 3.37 (3.27 to 3.42) | 3.34 (3.24 to 3.42) | 241056 (240740 to 241648) |
 
+## B15 in `validate_hosted_native_geometry.py`
+
+The [validator](../../tests/validate_hosted_native_geometry.py) uses [`_straight_code`](../../tests/validate_rea_straight_consumers.py) for two selections of B15 bytecode.
+For each selection, `_straight_code` uses the bytecode again only if the path, file bytes and `names` stay the same.
+In each version, `checked_b15_source` did seven checks of the hash of the B15 file bytes.
+
+The number of times that `_straight_code` used `ast.parse` for B15 decreased from six to two.
+In each version, [`station_fixture_source`](../../tests/validate_phase7_straight_route.py) also used `ast.parse` three times for B15.
+
+We did the local tests (2026-12-16) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests of the validator gave the same 79 PASS results. We measured only this validator.
+In one paired block, the value of `wall` increased by 0.13 s.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB (minimum to maximum) |
+| --- | ---: | ---: | ---: |
+| `a3a2e60` | 27.77 (26.65 to 28.02) | 26.93 (24.41 to 27.09) | 243776 (243560 to 243804) |
+| With the change | 23.08 (20.39 to 28.15) | 21.46 (20.21 to 26.33) | 245608 (245080 to 248176) |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
