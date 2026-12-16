@@ -14,8 +14,15 @@ sys.path.insert(0, str(ROOT))
 
 from tracktemplate import freecad_composition  # noqa: E402
 from tracktemplate.adapters.freecad import xo001_export, xo001_source  # noqa: E402
+from tracktemplate.adapters.freecad.xo001_source import (  # noqa: E402
+    read_xo001_source,
+)
 from tracktemplate.ui import export_format  # noqa: E402
 from validate_core_export_atomic_files import witness  # noqa: E402
+from validate_xo001_source import (  # noqa: E402
+    INTEGRATION_SIGNATURE,
+    make_fixture,
+)
 
 
 PAYLOAD = "Straight_Integrated_managed_crossover_Set_001_Integrated_Crossover_Template_01"
@@ -196,6 +203,56 @@ class ExportRoute(TestCase):
             self._run()
         self.writer.assert_not_called()
         self._assert_previous_only()
+
+    def test_source_change_after_staging_blocks_publication(self):
+        self.enterContext(patch.object(
+            xo001_source, "_INTEGRATION_SIGNATURE", INTEGRATION_SIGNATURE,
+        ))
+        self.read_source.side_effect = read_xo001_source
+        for fmt in CATEGORIES:
+            with self.subTest(fmt=fmt):
+                self._check_staged_source_change(fmt)
+
+    def _check_staged_source_change(self, fmt):
+        self.document, self.outline, solid, _ = make_fixture()
+        self.app.ActiveDocument = self.document
+        self.selection.Object = self.outline
+        self.prompt.return_value = (fmt, fmt == "svg")
+        member = solid if CATEGORIES[fmt] == "Solid" else self.outline
+        original = member.Shape.content
+        before = read_xo001_source(self.document, self.outline)
+
+        def stage_then_edit(document, task, destination):
+            self.assertIs(document, self.document)
+            self.assertEqual(task["format"], fmt)
+            record, = task["records"]
+            self.assertEqual(record["source_name"], member.Name)
+            self.assertIsNot(record["shape"], member.Shape)
+            self.assertFalse(Path(task["path"]).parent.exists())
+            Path(destination).write_bytes(b"Staged payload\n")
+            member.Shape.content = "Edited during export"
+            self.assertEqual(record["shape"].content, original)
+
+        self.writer.reset_mock()
+        self.writer.side_effect = stage_then_edit
+        result = self._run()
+
+        self.writer.assert_called_once()
+        self.assertEqual(result["publication_state"], "not-published")
+        self.assertEqual(result["successful_files"], 0)
+        self.assertEqual(result["output_directory"], str(self.parent))
+        self.assertEqual(result["manifest_path"], "")
+        details = "\n".join(result["failure_details"])
+        self.assertIn("prepared source changed during export", details)
+        self.box.setDetailedText.assert_called_with(details)
+        self.box.addButton.assert_not_called()
+        self._assert_previous_only()
+        selected, = self.gui.Selection.getSelectionEx.return_value
+        self.assertIs(selected.Object, self.outline)
+        self.assertFalse(selected.SubElementNames)
+        self.assertEqual(member.Shape.content, "Edited during export")
+        member.Shape.content = original
+        before.verify_current()
 
     def test_selection_change_inside_last_writer_blocks_publication(self):
         def change_selection(*args):
