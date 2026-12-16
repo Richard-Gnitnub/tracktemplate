@@ -827,6 +827,22 @@ With the correct sentinel and a PASS result, it started the next step.
 We did these tests without FreeCAD.
 [Exit 11-4](#phase-11-exit-conditions) is Pending.
 
+## Exit 11-4 differences between the SET-001 STEP files
+
+We [compared](../../tools/check_set001_step_evidence.py) the STEP files from the [two RC1 tests](#rc1-output-tests-for-exits-11-3-and-11-4) with the Phase 7 files in `20260927T111528813133Z-pair/modular/create-time-export-success`.
+For each RC1 file, we used the Phase 7 file with the same filename.
+The results were the same with CSV on and off.
+
+In each RC1 file, all 12,605 `CARTESIAN_POINT` items were the same as those in the Phase 7 file.
+In 32 of the 10,510 `DIRECTION` items, one value was different.
+The maximum value of `absolute_delta` was `1E-15`.
+The only other differences were the date and time in `FILE_NAME`.
+
+The [tests](../../tests/validate_set001_step_evidence.py) do not give a tolerance for these differences.
+These results do not show that the shapes are the same.
+We did not start FreeCAD.
+[Exit 11-4](#phase-11-exit-conditions) is Pending.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
