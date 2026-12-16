@@ -18,6 +18,7 @@ from check_set001_step_evidence import (  # noqa: E402
     check_step_shape,
     check_xo001_step_files,
     check_xo001_step_shape,
+    compare_step_records,
 )
 
 
@@ -37,6 +38,15 @@ _STEP = (
 )
 _THIRD_SOLID = b"#5=MANIFOLD_SOLID_BREP('third',#6);\n#6=CLOSED_SHELL('',());\n"
 _XO_STEP = _STEP.replace(b"#3=CLOSED_SHELL", _THIRD_SOLID + b"#3=CLOSED_SHELL")
+_RECORDS = _STEP.replace(
+    b"FILE_SCHEMA",
+    b"FILE_NAME('Open CASCADE Shape Model','2026-09-27T12:16:51',('FreeCAD'),(\n"
+    b"    'FreeCAD'),'processor','FreeCAD','Unknown');\nFILE_SCHEMA",
+).replace(
+    b"ENDSEC;\nEND-ISO",
+    b"#5 = CARTESIAN_POINT('',(0.,1.,0.));\n"
+    b"#6 = DIRECTION('',(1.,6.249996075684E-06,0.));\nENDSEC;\nEND-ISO",
+)
 _XO_REFERENCE = {
     "solids": 3,
     "bounds_mm": [[0, 988.296323], [-66, 922.295255], [0, 1]],
@@ -94,6 +104,54 @@ class CheckStepEvidence(unittest.TestCase):
         linked.symlink_to(target)
         with self.assertRaisesRegex(ValueError, "regular SET-001 STEP file"):
             check_step_file(linked)
+
+    def _compare(self, observed, *, original=_RECORDS, name=_INDIVIDUAL):
+        reference = self.folder / _INDIVIDUAL
+        reference.write_bytes(original)
+        directory = self.folder / "output"
+        directory.mkdir(exist_ok=True)
+        output = directory / name
+        output.write_bytes(observed)
+        return compare_step_records(reference, output)
+
+    def test_direction_changes_have_no_acceptance_threshold(self):
+        later = _RECORDS.replace(b"12:16:51", b"15:30:10")
+        for payload in (_RECORDS, later):
+            report = self._compare(payload)
+            self.assertEqual(report["changes"], [])
+            self.assertEqual(report["timestamp_changed"], payload != _RECORDS)
+        changed = later.replace(b"075684E", b"07568E").replace(b"(1.,6.", b"(-1.,6.")
+        self.assertEqual(self._compare(changed), {
+            "reference_sha256": sha256(_RECORDS).hexdigest(),
+            "observed_sha256": sha256(changed).hexdigest(),
+            "timestamp_changed": True,
+            "changes": [
+                {"entity": "#6", "axis": "X", "before": "1.", "after": "-1.",
+                 "absolute_delta": "2"},
+                {"entity": "#6", "axis": "Y", "before": "6.249996075684E-06",
+                 "after": "6.24999607568E-06", "absolute_delta": "4E-18"},
+            ],
+        })
+
+    def test_comparison_rejects_unrelated_differences(self):
+        with self.assertRaises(ValueError):
+            self._compare(_RECORDS, name=_COMBINED)
+        for before, after in (
+            (b"processor", b"other"), (b"12:16:51", b"missing"),
+            (b"0.,1.,0.", b"0.,1.001,0."),
+            (b"'first',#3", b"'first',#4"), (b"#6 =", b"#7 ="),
+            (b"075684E", b"075684E+X"), (b"END-ISO-10303-21;\n", b"END-ISO-10303-21;"),
+            (b"#6 =", b"#7=OTHER();\n#6 ="),
+        ):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                self._compare(_RECORDS.replace(before, after))
+
+    def test_direction_text_inside_a_comment_is_not_a_record(self):
+        comment = _RECORDS.replace(b"\n#6 =", b"/*\n#6 =").replace(
+            b"\nENDSEC;\nEND-ISO", b"\n*/\nENDSEC;\nEND-ISO",
+        )
+        with self.assertRaises(ValueError):
+            self._compare(comment.replace(b"075684E", b"07568E"), original=comment)
 
     def test_incomplete_envelope_or_record(self):
         for payload, diagnostic in (

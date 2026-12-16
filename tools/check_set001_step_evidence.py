@@ -24,17 +24,74 @@ _ENTITY = re.compile(rb"#([0-9]+)\s*=\s*(.+)", re.DOTALL)
 _SOLID = re.compile(
     rb"MANIFOLD_SOLID_BREP\s*\(\s*''\s*,\s*#[0-9]+\s*\)",
 )
+_FILE_TIME = re.compile(
+    rb"^FILE_NAME\('Open CASCADE Shape Model','(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)',"
+    rb"\('FreeCAD'\),\($", re.MULTILINE,
+)
+_REAL = rb"([+-]?\d+\.\d*(?:E[+-]?\d+)?)"
+_DIRECTION = re.compile(
+    rb"\n(#\d+) = DIRECTION\('',\(" + b",".join([_REAL] * 3) + rb"\)\)",
+)
 
 
 def check_step_file(path):
     """Return the evidence for a complete, regular SET-001 Part 21 file."""
+    return _read_set001_step(path)[1]
+
+
+def _read_set001_step(path):
     path = Path(path)
     if path.name not in STEP_FILES or path.is_symlink() or not path.is_file():
         raise ValueError("Expected a regular SET-001 STEP file")
-    evidence = _step_file_evidence(path)
+    content = path.read_bytes()
+    evidence = _step_file_evidence(content)
     if evidence["solid_entities"] != _EXPECTED_SOLIDS:
         raise ValueError("Expected two STEP solid declarations")
-    return evidence
+    return content, evidence
+
+
+def _comparison_records(path):
+    # Only the retained writer's layout is supported. Never split a comment
+    # or quoted DATA value into apparent entity records.
+    content, evidence = _read_set001_step(path)
+    header, data = content.split(b"\nDATA;\n")
+    if b"/*" in content or any(b";" in text[0] for text in _TEXT.finditer(data)):
+        raise ValueError("Unsupported STEP record layout")
+    times = _FILE_TIME.findall(header)
+    if len(times) != 1:
+        raise ValueError("Expected one FreeCAD FILE_NAME timestamp")
+    return evidence["sha256"], _FILE_TIME.sub(b"FILE_NAME", header), times[0], data.split(b";")
+
+
+def compare_step_records(reference, observed):
+    """Report changed direction components without judging shape equivalence."""
+    if Path(reference).name != Path(observed).name:
+        raise ValueError("Expected matching SET-001 STEP filenames")
+    old_hash, old_header, old_time, original = _comparison_records(reference)
+    new_hash, new_header, new_time, output = _comparison_records(observed)
+    if old_header != new_header:
+        raise ValueError("STEP header differs outside the FILE_NAME timestamp")
+    changes = []
+    for index, (left, right) in enumerate(zip(original, output, strict=True), 1):
+        if left == right:
+            continue
+        before = _DIRECTION.fullmatch(left)
+        after = _DIRECTION.fullmatch(right)
+        if before is None or after is None or before[1] != after[1]:
+            raise ValueError(f"Unexpected STEP difference at DATA record {index}")
+        for component, axis in enumerate("XYZ", 2):
+            if before[component] != after[component]:
+                old = before[component].decode("ascii")
+                new = after[component].decode("ascii")
+                changes.append({
+                    "entity": before[1].decode("ascii"), "axis": axis,
+                    "before": old, "after": new,
+                    "absolute_delta": str(abs(Decimal(new) - Decimal(old))),
+                })
+    return {
+        "reference_sha256": old_hash, "observed_sha256": new_hash,
+        "timestamp_changed": old_time != new_time, "changes": changes,
+    }
 
 
 def check_xo001_step_files(directory):
@@ -47,14 +104,13 @@ def check_xo001_step_files(directory):
     path = directory / XO001_STEP_BASENAME
     if path.is_symlink() or not path.is_file():
         raise ValueError("Expected a regular XO-001 STEP file")
-    evidence = _step_file_evidence(path)
+    evidence = _step_file_evidence(path.read_bytes())
     if evidence["solid_entities"] != _XO001_SOLIDS:
         raise ValueError("Expected three XO-001 STEP solid declarations")
     return evidence
 
 
-def _step_file_evidence(path):
-    content = path.read_bytes()
+def _step_file_evidence(content):
     # Remove text and comments before looking for section or entity names.
     # An entity name inside a header string is not a solid declaration.
     code = _TEXT.sub(
