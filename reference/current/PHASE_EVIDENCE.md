@@ -539,6 +539,27 @@ The test did not change any source file. No test process stayed active.
 This result is only for `plain-line-spacing-matched-transition-intent` on copies. Exit 11-4 stays Pending.
 The independent review has SHA-256 `d08c47feeaaf0831848e0a5dd4b67885471c8857e2ac1878c5656e870d5dcd09`.
 
+## Exit 11-4 check after a SET-001 DXF error
+
+On 2026-12-16, the independent review gave **PASS** for one local test of [“rollback”](#phase-11-exit-conditions) in the FreeCAD `1.1.4 R45039` GUI.
+The test used the installed [RC1 Addon](#phase-11-rc1-package-panel) and a copy of the [SET-001 input](#rc1-output-tests-for-exits-11-3-and-11-4) with SHA-256 prefix `82b896b3`.
+The test software supplied the directory. The values of `selection_before` and `preselection_before` were `[]` and `null`.
+
+With CSV off, `Core Generate SET-001` wrote two DXF files to a temporary directory.
+The test software simulated an `OSError` immediately after the command wrote the second file.
+FreeCAD showed `not-published`. The command made no new files available.
+
+The five previous DXF files and their manifest kept the same bytes and identities.
+FreeCAD closed the two temporary documents. The command removed the temporary directory.
+
+The source document stayed active. The object data, view data and source file did not change.
+The `Undo` and `Redo` records stayed the same.
+The command stayed available. The editor mode for `RailwayCurveSettings.Label` did not include `ReadOnly`.
+
+After the error, the test software did not change the source document or use `Save`.
+It did not open the file again. The result applies only to this error. Exit 11-4 stays Pending.
+The independent review has SHA-256 `be7e3aabf0b20871d26898b60531ee5ad74a3633cd825c9d42aea90fd45c81ee`.
+
 ## B15 in `validate_phase9b_p_dependent_recalculation.py`
 
 The [validator](../../tests/validate_phase9b_p_dependent_recalculation.py) uses `_legacy_code` to get the B15 bytecode for `is_any_generated_output`, `is_generated_group` and `remove_all_generated_outputs`.
