@@ -374,6 +374,7 @@ def validate_binding():
 
 
 def main():
+    signature_proof.validate_calculation_reuse()
     validate_live_operation()
     validate_presentation_and_wrappers()
     validate_binding()

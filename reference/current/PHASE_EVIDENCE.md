@@ -667,6 +667,24 @@ All six tests gave the same PASS result. We measured only this validator.
 | `730bb3c` | 21.82 (21.45 to 22.02) | 21.82 (21.44 to 21.98) | 42372 (42188 to 42804) |
 | With the change | 9.60 (9.23 to 9.74) | 9.60 (9.22 to 9.74) | 43540 (43396 to 44720) |
 
+## B15 in `validate_chair_analysis_reuse.py`
+
+The [validator](../../tests/validate_chair_analysis_reuse.py) used [`_frozen_calculation`](../../tests/validate_chair_analysis_signature.py) to make 30 fixtures.
+For each fixture, `_load_calculation` made sure that the hash of the B15 file bytes was equal to `B15_SHA256`.
+The validator uses B15 bytecode again only if the path, file bytes and `CALLERS` stay the same.
+Each fixture has a new `namespace` with new items of type `types.FunctionType`.
+
+For these 30 fixtures, the number of times that the validator used `ast.parse` for B15 decreased from 30 to 1.
+In each version, the validator also used `ast.parse` for B15 one time in `validate_presentation_and_wrappers` and one time in `validate_binding`.
+
+We did the local tests (2026-12-15) in three paired blocks. We started standalone Python `3.12.3` for each test of the validator.
+All six tests gave the same PASS result. We measured only this validator.
+
+| Version | Median of `wall` in s (minimum to maximum) | Median of `cpu` in s (minimum to maximum) | Median of `ru_maxrss` in KiB (minimum to maximum) |
+| --- | ---: | ---: | ---: |
+| `ee32563` | 19.31 (19.30 to 19.33) | 19.31 (19.30 to 19.33) | 241788 (241732 to 241880) |
+| With the change | 3.37 (3.27 to 3.42) | 3.34 (3.24 to 3.42) | 241056 (240740 to 241648) |
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
