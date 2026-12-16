@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import pathlib
 import sys
 import tempfile
@@ -197,6 +198,84 @@ def _validate_execution_and_logs():
         assert pipeline.SENTINEL in missing_output.getvalue()
 
 
+def _validate_success_markers():
+    steps = pipeline.build_steps(
+        "transition-gui", memory_max_mib=4096, timeout_seconds=120
+    )
+    ruff, syntax, suite, preflight, persistence = (
+        step.sentinel for step in steps[:5]
+    )
+    gui = steps[-1].sentinel
+    passed = '{"status":"passed"}'
+
+    def summary(**changes):
+        record = {
+            "profile": "ci", "failed": [], "failed_count": 0,
+            "passed_count": 2, "total_count": 2,
+        }
+        return suite + json.dumps({**record, **changes})
+
+    gui_result = (
+        '{"gui_ready":{"main_window_visible":true,"splash_visible":false},'
+        '"result":{"document_object_count":1}}'
+    )
+    with tempfile.TemporaryDirectory(prefix="tt-markers-") as directory:
+        root = pathlib.Path(directory)
+        program = root / "child.py"
+        later = pipeline.PipelineStep(
+            "later", (sys.executable, "-c", "print('DONE')"), "DONE"
+        )
+        for index, (marker, output, expected) in enumerate((
+            (suite, None, False),
+            (suite, "Error: missing " + suite, False),
+            (suite, suite + "missing", False),
+            (suite, "Expected " + summary(), False),
+            (suite, summary(profile="local"), False),
+            (suite, summary(total_count=0, passed_count=0), False),
+            (suite, summary(failed_count=False), False),
+            (suite, summary(failed_count=1, failed=["failed.py"]), False),
+            (suite, summary(passed_count=1), False),
+            (suite, summary(), True),
+            (ruff, ruff + '{"status":"failed"}', False),
+            (ruff, ruff + passed, True),
+            (preflight, preflight + passed, True),
+            (syntax, syntax + " incorrectly", False),
+            (syntax, syntax + " (0 files)", False),
+            (syntax, syntax + " (12 files)", True),
+            (persistence, persistence + " expected", False),
+            (persistence, persistence, True),
+            (gui, gui + "{}", False),
+            (gui, gui + gui_result.replace("true", "false"), False),
+            (gui, gui + gui_result, True),
+        )):
+            # Only the silent child has the marker in its command line.
+            command = (sys.executable, str(program))
+            if output is None:
+                command += (marker,)
+                _write_program(program, "pass")
+            else:
+                _write_program(program, f"print({output!r})")
+            first = pipeline.PipelineStep("first", command, marker)
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = pipeline.run_pipeline(
+                    profile="standalone",
+                    steps=(first, later),
+                    root=root,
+                    run_directory=root / str(index),
+                )
+            step = result["results"][0]
+            assert step["return_code"] == 0
+            assert step["sentinel_found"] is expected, (marker, output)
+            log = (root / step["log"]).read_text(encoding="utf-8")
+            assert marker in log
+            if expected:
+                assert result["passed"] == ["first", "later"]
+            else:
+                assert step["failure_reason"] == "missing-success-sentinel"
+                assert result["skipped"] == ["later"]
+                assert not (root / str(index) / "02-later.log").exists()
+
+
 def _validate_canonical_routing():
     validation = (ROOT / "reference" / "VALIDATION.md").read_text(
         encoding="utf-8"
@@ -268,6 +347,7 @@ def _validate_resource_failure_cannot_pass():
 def validate():
     _validate_profiles()
     _validate_execution_and_logs()
+    _validate_success_markers()
     _validate_canonical_routing()
     _validate_resource_failure_cannot_pass()
     print("Programmatic regression pipeline contract passed")

@@ -814,6 +814,19 @@ After the change, it rejected the status `project-cleared` in all 18 tests.
 These tests give no approval for production output.
 [Exit 11-6](#phase-11-exit-conditions) is Pending.
 
+## Exit 11-4 tests of the sentinel for `standalone-contracts`
+
+In one [test](../../tests/validate_regression_pipeline.py), only the command contained `TRACKTEMPLATE_STANDALONE_VALIDATION=`.
+In a second test, only a diagnostic contained it.
+In the two tests, `return_code` was `0`.
+
+Before the change, [`run_regression_pipeline.py`](../../tools/run_regression_pipeline.py) started the next step in the two tests.
+After the change, it gave `missing-success-sentinel` and stopped before the next step.
+With the correct sentinel and a PASS result, it started the next step.
+
+We did these tests without FreeCAD.
+[Exit 11-4](#phase-11-exit-conditions) is Pending.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
