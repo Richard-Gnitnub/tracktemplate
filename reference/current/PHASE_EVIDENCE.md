@@ -806,7 +806,7 @@ The median of `wall` decreased by 308.11 s. The medians of `cpu` and `sampled_tr
 ## Exit 11-6 tests with `NOASSERTION`
 
 In the [tests](../../tests/validate_licensing_controls.py), we used `" NOASSERTION"`, `"NOASSERTION "` and `"\tnoAssertion\n"` for `package_license` and `license_expression`.
-We did the tests with and without `--require-project-cleared`.
+We did the tests with `require_project_cleared=False` and with `require_project_cleared=True`.
 
 Before the change, [`validate_dependency_manifest.py`](../../tools/validate_dependency_manifest.py) gave no errors in the 18 tests.
 After the change, it rejected the status `project-cleared` in all 18 tests.
