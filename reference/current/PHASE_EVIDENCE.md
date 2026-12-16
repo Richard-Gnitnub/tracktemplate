@@ -705,7 +705,7 @@ In one paired block, the value of `wall` increased by 0.13 s.
 
 ## Local tests with `run_regression_pipeline.py`
 
-[`run_regression_pipeline.py`](../../tools/run_regression_pipeline.py) uses `--workers 2` with `--profile ci` for `standalone-contracts`.
+[`run_regression_pipeline.py`](../../tools/run_regression_pipeline.py) starts `run_standalone_validators.py` with `--workers 2` and `--profile ci` for `standalone-contracts`.
 The [test](../../tests/validate_regression_pipeline.py) makes sure that all three validation profiles use this command after `validation-preflight-and-ruff` and `python-syntax`.
 
 We measured the `standalone` validation profile with standalone Python `3.12.3` (2026-12-16).
