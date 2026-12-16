@@ -138,6 +138,55 @@ def _expect_error(document, expected_text, require_project_cleared=False):
     assert any(expected_text in error for error in errors), errors
 
 
+def _check_nc_clearance():
+    for value in (
+        "NC", "\tnc\n", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0",
+        " cc-by-nc-nd-3.0-de ", "CC BY-NC-SA 4.0",
+    ):
+        package = _clear_package_manifest()
+        package["subject"]["package_license"] = value
+        for strict in (False, True):
+            _expect_error(
+                package, "$.subject.package_license cannot be NC", strict,
+            )
+            assert package["subject"]["package_license"] == value
+
+        for document in (_clear_package_manifest(), _clear_output_manifest()):
+            dependency = document["dependencies"][0]
+            dependency["license_expression"] = value
+            for strict in (False, True):
+                _expect_error(
+                    document,
+                    "$.dependencies[0] cannot be project-cleared with NC",
+                    strict,
+                )
+                assert dependency["license_expression"] == value
+
+    # A restricted record can still describe its inputs truthfully.
+    restricted = _clear_package_manifest()
+    restricted["project_status"] = _decision("restricted")
+    restricted["subject"]["package_license"] = "CC-BY-NC-SA-4.0"
+    dependency = restricted["dependencies"][0]
+    dependency["project_status"] = _decision("restricted")
+    dependency["license_expression"] = "NC"
+    dependency["permissions"]["commercial_use"] = "restricted"
+    assert validator.validate_document(restricted) == []
+    _expect_error(restricted, "restricted rather than project-cleared", True)
+
+    # A comparison input does not contribute to the generated file.
+    output = _clear_output_manifest()
+    comparison = _clear_dependency()
+    comparison.update(
+        identifier="external-comparison",
+        role="comparison-only",
+        output_affecting=False,
+        license_expression="CC-BY-NC-4.0",
+        project_status=_decision("reference-only"),
+    )
+    output["dependencies"].append(comparison)
+    assert validator.validate_document(output, require_project_cleared=True) == []
+
+
 def validate():
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
@@ -168,6 +217,7 @@ def validate():
     output = _clear_output_manifest()
     assert validator.validate_document(package, require_project_cleared=True) == []
     assert validator.validate_document(output, require_project_cleared=True) == []
+    _check_nc_clearance()
 
     changed = copy.deepcopy(package)
     changed["dependencies"][0]["project_status"]["status"] = "unknown"

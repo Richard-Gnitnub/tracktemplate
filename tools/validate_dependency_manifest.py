@@ -96,6 +96,12 @@ NON_COPYRIGHT_PASS_STATUSES = (
 ATTESTATION_STATUSES = ("recorded", "not-required", "missing")
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+# Match a single NC declaration. Do not infer terms from substrings
+# in custom identifiers or interpret compound licence expressions.
+_NC_LICENSE = re.compile(
+    r"NC|CC[- ]BY-NC(?:-ND|-SA)?(?:[- ][0-9]+\.[0-9]+(?:-[A-Z]{2,3})?)?",
+    re.IGNORECASE | re.ASCII,
+)
 
 ROOT_KEYS = {
     "schema_version",
@@ -439,6 +445,8 @@ def _validate_dependency(value, index, errors):
         if attestation is None or attestation.get("status") == "missing":
             errors.append(path + " cannot be project-cleared without authority evidence")
         if output_affecting:
+            if _NC_LICENSE.fullmatch(license_expression.strip()):
+                errors.append(path + " cannot be project-cleared with NC")
             if permissions is None or permissions.get("access") != "permitted":
                 errors.append(path + " project-cleared input requires permitted access")
             if permissions is None or permissions.get("adaptation") not in (
@@ -528,6 +536,11 @@ def validate_document(document, require_project_cleared=False):
             if package_license.strip().upper() == "NOASSERTION":
                 errors.append(
                     "$.subject.package_license cannot be NOASSERTION for project-cleared status"
+                )
+            if _NC_LICENSE.fullmatch(package_license.strip()):
+                errors.append(
+                    "$.subject.package_license cannot be NC "
+                    "for project-cleared status"
                 )
         _require_non_copyright_pass(review, "$.non_copyright_review", errors)
         for index, dependency in enumerate(dependencies):
