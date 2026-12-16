@@ -217,6 +217,27 @@ def validate():
     changed["subject"]["package_license"] = "NOASSERTION"
     _expect_error(changed, "package_license cannot be NOASSERTION")
 
+    for value in (" NOASSERTION", "NOASSERTION ", "\tnoAssertion\n"):
+        for strict in (False, True):
+            changed = copy.deepcopy(package)
+            changed["subject"]["package_license"] = value
+            _expect_error(
+                changed,
+                "package_license cannot be NOASSERTION",
+                require_project_cleared=strict,
+            )
+            assert changed["subject"]["package_license"] == value
+
+            for template in (package, output):
+                changed = copy.deepcopy(template)
+                changed["dependencies"][0]["license_expression"] = value
+                _expect_error(
+                    changed,
+                    "cannot be project-cleared with NOASSERTION",
+                    require_project_cleared=strict,
+                )
+                assert changed["dependencies"][0]["license_expression"] == value
+
     changed = copy.deepcopy(output)
     changed["subject"]["artifacts"][0]["sha256"] = "not-a-hash"
     _expect_error(changed, "lowercase SHA-256")
