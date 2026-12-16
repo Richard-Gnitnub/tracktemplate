@@ -22,17 +22,28 @@ def _write_program(path, *lines):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _step_names(profile):
-    return tuple(
-        step.name
-        for step in pipeline.build_steps(
-            profile,
-            root=ROOT,
-            python_executable="python-under-test",
-            memory_max_mib=4096,
-            timeout_seconds=120,
-        )
+def _validate_profile(profile, expected_names):
+    steps = pipeline.build_steps(
+        profile,
+        root=ROOT,
+        python_executable="python-under-test",
+        memory_max_mib=4096,
+        timeout_seconds=120,
     )
+    assert tuple(step.name for step in steps) == expected_names
+    assert steps[2] == pipeline.PipelineStep(
+        "standalone-contracts",
+        (
+            "python-under-test",
+            str(ROOT / "tools" / "run_standalone_validators.py"),
+            "--workers",
+            "2",
+            "--profile",
+            "ci",
+        ),
+        "TRACKTEMPLATE_STANDALONE_VALIDATION=",
+    )
+    return steps
 
 
 def _validate_profiles():
@@ -52,19 +63,11 @@ def _validate_profiles():
         "transition",
         "transition-gui",
     )
-    assert _step_names("standalone") == standalone
-    assert _step_names("transition") == transition
-    assert _step_names("transition-gui") == transition + (
-        "freecad-gui-preflight",
-        "transition-viewprovider-gui",
-    )
-
-    gui_steps = pipeline.build_steps(
+    _validate_profile("standalone", standalone)
+    _validate_profile("transition", transition)
+    gui_steps = _validate_profile(
         "transition-gui",
-        root=ROOT,
-        python_executable="python-under-test",
-        memory_max_mib=4096,
-        timeout_seconds=120,
+        transition + ("freecad-gui-preflight", "transition-viewprovider-gui"),
     )
     assert gui_steps[0].command == (
         "python-under-test",
@@ -77,7 +80,6 @@ def _validate_profiles():
         "python-under-test",
         str(ROOT / "tools" / "validate_python_syntax.py"),
     )
-    assert gui_steps[2].command[-2:] == ("--profile", "ci")
     assert gui_steps[3].command[-2:] == ("--stage", "freecad")
     assert gui_steps[-2].command[-2:] == ("--stage", "freecad-gui")
     assert gui_steps[-1].command == (
