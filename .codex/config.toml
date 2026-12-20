@@ -1,0 +1,8 @@
+# Private Templot5 desktop. Only templot_start launches Wine.
+[mcp_servers.templot]
+command = "sh"
+args = ["-ec", '''
+root=$(git rev-parse --show-toplevel)
+exec python3 -I -B "$root/tools/templot_mcp.py"
+''']
+tool_timeout_sec = 100
