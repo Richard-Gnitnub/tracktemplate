@@ -858,6 +858,28 @@ The status in the [S1 manifest](../manifests/s1-chair-pilot.dependency-manifest.
 These tests give no approval for production output.
 [Exit 11-6](#phase-11-exit-conditions) is Pending.
 
+## Exit 11-4 differences in the SET-001 STEP files from B14
+
+The B14 files from 2026-07-19 had the [32 differences in `DIRECTION`](#exit-11-4-differences-between-the-set-001-step-files).
+We used the 2 STEP files in `success_output` from each of the 3 [`Generate` tests](../benchmarks/2026-07-19-b14-ordinary-track-create-time-export-series.md).
+For each of the 3 [`Export selected production items` tests](../benchmarks/2026-07-19-b14-ordinary-track-selected-export-series.md), we used the 2 STEP files in `overwrite_export`.
+We [compared](../../tools/check_set001_step_evidence.py) each file from `success_output` with each file from `overwrite_export` that had the same filename.
+
+In all 18 pairs, the same 32 `DIRECTION` items had different values.
+The values from `success_output` were the same as those from Phase 7.
+The values from `overwrite_export` were the same as those from RC1 with CSV on and off.
+
+In each B14 pair, the date in `FILE_NAME` was the same.
+The time in `FILE_NAME` was different.
+The only other differences were two numbers in `#7 = PRODUCT`.
+In the [tests](../../tests/validate_set001_step_evidence.py), we did a check of the two numbers in each file.
+For `Curve_Set_001_Track_Template_Compound.step`, the two numbers changed from 1 to 5.
+For `Curve_Set_001_Combined_Solid_Assembly.step`, the two numbers changed from 2 to 6.
+
+These results do not show the cause of the differences or that the shapes are the same.
+We did not start FreeCAD.
+[Exit 11-4](#phase-11-exit-conditions) is Pending.
+
 # Phase 10 Opening Record
 
 <a id="phase-10-opening-panel"></a>
